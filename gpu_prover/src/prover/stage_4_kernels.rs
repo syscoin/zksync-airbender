@@ -76,7 +76,10 @@ pub struct ColIdxsToChallengeIdxsMap {
 pub(super) struct ChallengesTimesEvalsSums {
     at_z_sum_neg: E4,
     at_z_omega_sum_neg: E4,
+    deep_poly_beta: E4,
 }
+
+const _: [(); 48] = [(); std::mem::size_of::<ChallengesTimesEvalsSums>()];
 
 cuda_kernel!(
     DeepQuotient,
@@ -116,6 +119,7 @@ deep_quotient!(ab_deep_quotient_kernel);
 pub(super) fn prepare_async_challenge_data(
     evals: &[E4],
     alpha: E4,
+    deep_poly_beta: E4,
     omega_inv: E2,
     num_terms_at_z: usize,
     num_terms_at_z_omega: usize,
@@ -155,6 +159,7 @@ pub(super) fn prepare_async_challenge_data(
     *challenges_times_evals_sums = ChallengesTimesEvalsSums {
         at_z_sum_neg: challenges_times_evals_at_z_sum_neg,
         at_z_omega_sum_neg: challenges_times_evals_at_z_omega_sum_neg,
+        deep_poly_beta,
     };
 }
 
@@ -396,6 +401,7 @@ pub(crate) mod tests {
         let evals = &prover_data.deep_poly_result.values_at_z;
         let z = prover_data.deep_poly_result.z;
         let alpha = prover_data.deep_poly_result.alpha;
+        let deep_poly_beta = prover_data.deep_poly_result.beta;
         // Repackage row-major data as column-major for GPU
         let domain_index = 0;
         let num_setup_cols = circuit.setup_layout.total_width;
@@ -520,6 +526,7 @@ pub(crate) mod tests {
             prepare_async_challenge_data(
                 evals,
                 alpha,
+                deep_poly_beta,
                 twiddles.omega_inv,
                 num_terms_at_z,
                 num_terms_at_z_omega,

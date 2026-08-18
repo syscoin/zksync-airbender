@@ -223,32 +223,30 @@ impl StageFourOutput {
             callbacks,
             context,
         )?;
-        let mut alpha = unsafe { context.alloc_host_uninit::<E4>() };
-        let alpha_accessor = alpha.get_mut_accessor();
-        let get_alpha = move || unsafe {
+        // two challenges: alpha to batch the DEEP terms, and beta for the (1 + beta * x)
+        // degree lift applied by the quotient kernel
+        let mut deep_poly_challenges = unsafe { context.alloc_host_uninit::<[E4; 2]>() };
+        let deep_poly_challenges_accessor = deep_poly_challenges.get_mut_accessor();
+        let get_deep_poly_challenges = move || unsafe {
             let num_entries_from_pow = if deep_poly_alpha_pow_bits == 0 {
                 0usize
             } else {
                 1
             };
             let num_entries =
-                (num_entries_from_pow + 1 * 4).next_multiple_of(BLAKE2S_DIGEST_SIZE_U32_WORDS);
+                (num_entries_from_pow + 2 * 4).next_multiple_of(BLAKE2S_DIGEST_SIZE_U32_WORDS);
             let mut transcript_challenges = vec![0u32; num_entries];
             Transcript::draw_randomness(seed_accessor.get_mut(), &mut transcript_challenges);
             if deep_poly_alpha_pow_bits != 0 {
                 // Skip first challenge used for pow
                 transcript_challenges.remove(0);
             }
-            let alpha_coeffs = transcript_challenges
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .next()
-                .unwrap()
-                .map(BF::from_nonreduced_u32);
-            alpha_accessor.set(E4::from_coeffs_in_base(&alpha_coeffs));
+            let mut it = transcript_challenges.as_chunks::<4>().0.iter();
+            let mut get_challenge =
+                || E4::from_coeffs_in_base(&it.next().unwrap().map(BF::from_nonreduced_u32));
+            deep_poly_challenges_accessor.set([get_challenge(), get_challenge()]);
         };
-        callbacks.schedule(get_alpha, stream)?;
+        callbacks.schedule(get_deep_poly_challenges, stream)?;
         let mut d_denom_at_z = context.alloc(trace_len, AllocationPlacement::BestFit)?;
         compute_deep_denom_at_z_on_main_domain(
             &mut d_denom_at_z,
@@ -267,9 +265,11 @@ impl StageFourOutput {
         let h_challenges_times_evals_accessor = h_challenges_times_evals.get_mut_accessor();
         let omega_inv = PRECOMPUTATIONS.omegas_inv[log_domain_size as usize];
         let get_challenges = move || unsafe {
+            let [alpha, deep_poly_beta] = *deep_poly_challenges_accessor.get();
             prepare_async_challenge_data(
                 values_at_z_accessor.get(),
-                *alpha_accessor.get(),
+                alpha,
+                deep_poly_beta,
                 omega_inv,
                 num_terms_at_z,
                 num_terms_at_z_omega,
