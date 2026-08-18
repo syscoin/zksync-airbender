@@ -104,9 +104,10 @@ where
         verifier_common::transcript_challenge_array_size(2usize * 4, Self::QUOTIENT_ALPHA_POW_BITS);
     pub const QUOTIENT_Z_TRANSCRIPT_CHALLENGE_ARRAY_SIZE: usize =
         verifier_common::transcript_challenge_array_size(1usize * 4, Self::QUOTIENT_Z_POW_BITS);
+    // two challenges: alpha to batch the DEEP terms, and beta for the (1 + beta * x) degree lift
     pub const DEEP_POLY_ALPHA_TRANSCRIPT_CHALLENGE_ARRAY_SIZE: usize =
         verifier_common::transcript_challenge_array_size(
-            1usize * 4,
+            2usize * 4,
             Self::DEEP_POLY_ALPHA_POW_BITS,
         );
     pub const LAST_FRI_FOLDING_POW_BITS: usize =
