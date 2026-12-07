@@ -1,3 +1,5 @@
+mod nevm_export;
+
 use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
@@ -118,6 +120,8 @@ enum RunMachine {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Encode a statement-bound L1 proof for submission to the split NEVM verifier.
+    ExportNevmProof(nevm_export::ExportArgs),
     /// Generate proof artifact for a single input.
     Prove {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
@@ -383,6 +387,12 @@ fn run_cli() {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::ExportNevmProof(args) => {
+            if let Err(error) = nevm_export::run(args) {
+                eprintln!("NEVM proof export failed: {error}");
+                std::process::exit(1);
+            }
+        }
         Commands::Prove {
             bin,
             text,
