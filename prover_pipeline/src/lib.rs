@@ -1385,7 +1385,28 @@ impl TrustedParams {
         );
     }
 
-    fn resolve(&self, program: ChainProgram) -> &TrustedProgramParams {
+    /// Recursion identity for a split NEVM verifier deployed with zero extra unrolled layers.
+    /// Derives every stage from the trusted program records and the checked-in verifier binaries.
+    pub fn nevm_zero_unrolled_recursion_hash(&self) -> Result<[u32; 8], String> {
+        let mode = SoundnessMode::PessimisticConjecture;
+        if self.schema_version != 1 || self.soundness_mode != mode {
+            return Err("NEVM requires version 1 pessimistic trusted parameters".into());
+        }
+        let layers = 3 + compression_schedule(mode).len();
+        let tag = BlakeMode::Compression.tag();
+        let expected = expected_chain_end_params(
+            ProofTarget::L1,
+            mode,
+            layers,
+            tag,
+            tag,
+            tag,
+            &mut |program| Ok(self.resolve(program)?.end_params),
+        )?;
+        Ok(rebuild_chain(&expected)?.hash())
+    }
+
+    fn resolve(&self, program: ChainProgram) -> Result<&TrustedProgramParams, String> {
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {
@@ -1407,9 +1428,11 @@ impl TrustedParams {
             .filter(|record| record.machine == machine && record.program_hash == hash);
         let record = entries
             .next()
-            .expect("trusted params have no record for this program hash and machine");
-        assert!(entries.next().is_none(), "duplicate trusted program params");
-        record
+            .ok_or("trusted params have no record for this program hash and machine")?;
+        if entries.next().is_some() {
+            return Err("duplicate trusted program params".into());
+        }
+        Ok(record)
     }
 }
 
@@ -1468,7 +1491,7 @@ fn verify_accepted_artifact(
         &artifact.blake_final,
         &mut |program| match trusted {
             Some(trusted) => {
-                let record = trusted.resolve(program);
+                let record = trusted.resolve(program)?;
                 trusted_setups = Some(&record.setups);
                 Ok(record.end_params)
             }

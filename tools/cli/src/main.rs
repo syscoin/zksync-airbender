@@ -240,6 +240,9 @@ enum Commands {
         target: ProofTarget,
         #[arg(long, value_enum)]
         backend: Option<ProverBackend>,
+        /// Print the split NEVM verifier identity for a worker using zero extra unrolled layers.
+        #[arg(long)]
+        nevm_recursion_hash: bool,
         #[arg(short, long)]
         output: String,
     },
@@ -534,8 +537,16 @@ fn run_cli() {
             target,
             backend,
             output,
+            nevm_recursion_hash,
         } => {
             let source = program_source(bin, text, elf);
+            if nevm_recursion_hash
+                && (target < ProofTarget::Compression
+                    || soundness_mode != SoundnessMode::PessimisticConjecture)
+            {
+                eprintln!("NEVM recursion identity requires a compression or L1 target in pessimistic-conjecture mode");
+                std::process::exit(1);
+            }
             let params = prover_pipeline::compute_trusted_params(
                 &source,
                 soundness_mode,
@@ -543,6 +554,16 @@ fn run_cli() {
                 backend.unwrap_or_else(default_backend_for_build),
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
+            if nevm_recursion_hash {
+                let hash = params
+                    .nevm_zero_unrolled_recursion_hash()
+                    .expect("release recursion identity");
+                let bytes: Vec<_> = hash.into_iter().flat_map(u32::to_le_bytes).collect();
+                println!(
+                    "NEVM recursion identity (zero extra unrolled layers): {}",
+                    hex::encode(bytes)
+                );
+            }
             prover_pipeline::serialize_to_file(&params, &output);
         }
         Commands::Run {
