@@ -3,7 +3,6 @@
 #![feature(generic_const_exprs)]
 #![feature(vec_push_within_capacity)]
 #![feature(allocator_api)]
-#![feature(widening_mul)]
 #![feature(maybe_uninit_array_assume_init)]
 #![feature(likely_unlikely)]
 #![feature(pointer_is_aligned_to)]
