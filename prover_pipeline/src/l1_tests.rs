@@ -320,22 +320,17 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
     // Standard chain; no L1 setup record may be synthesized on the caller's behalf.
     let encoded = serde_json::to_vec(&trusted).unwrap();
     let trusted: TrustedParams = serde_json::from_slice(&encoded).unwrap();
-    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        verify_artifact_with_trusted_params_in_mode(
-            &artifact,
-            &source,
-            trusted.soundness_mode,
-            Some(&trusted),
-        )
-    }))
+    let missing = "trusted params have no record for this program hash and machine";
+    let error = verify_artifact_with_trusted_params_in_mode(
+        &artifact,
+        &source,
+        trusted.soundness_mode,
+        Some(&trusted),
+    )
     .expect_err("missing L1 records must refuse");
-    let message = failure
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| failure.downcast_ref::<&str>().copied())
-        .unwrap_or_default();
-    assert!(
-        message.contains("trusted params have no record for this program hash and machine"),
-        "{message}"
+    assert_eq!(error, missing);
+    assert_eq!(
+        trusted.nevm_zero_unrolled_recursion_hash().unwrap_err(),
+        missing
     );
 }
