@@ -93,11 +93,14 @@ impl<T: Copy + 'static, A: HostTraceAllocator> TracerRanges<T, A> {
         if core::hint::unlikely(self.current.start == self.current.end) {
             // SAFETY: capacity precondition: producer pre-queued enough
             // `PtrRange`s for this snapshot's writes.
-            self.current = self.queue.pop_front().unwrap_unchecked();
+            self.current = self
+                .queue
+                .pop_front()
+                .expect("trace replay exceeded its reservations");
         }
         // SAFETY: `self.current.start` points into a live `PtrRange` reserved
         // for this tracer; `T == U` debug-checked above.
-        *(self.current.start as *mut U) = value;
+        (self.current.start as *mut U).write(value);
         self.current.start = self.current.start.add(1);
         self.count += 1;
     }
@@ -319,4 +322,56 @@ impl<A: HostTraceAllocator> WitnessTracer for UnifiedTracer<A> {
     }
 
     impl_write_delegation!();
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+    use crate::messages::TraceDisposition;
+    use crate::tracing::PendingChunk;
+    use execution_prover_model::allocator::CpuTraceAllocator;
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn replay_publishes_only_after_all_ranges_finish() {
+        let mut chunk = PendingChunk::new(3, CpuTraceAllocator::new(4096));
+        let mut first = TracerRanges::new([chunk.reserve(2)].into());
+        let mut last = TracerRanges::new([chunk.reserve(1)].into());
+        // SAFETY: each writer uses its own reserved range and the same row type.
+        unsafe {
+            last.write(NonZeroU32::new(3).unwrap());
+            first.write(NonZeroU32::new(1).unwrap());
+            first.write(NonZeroU32::new(2).unwrap());
+        }
+        drop(last);
+        drop(first);
+        let rows = chunk.into_rows(TraceDisposition::Publish);
+        assert_eq!(rows.iter().map(|v| v.get()).collect::<Vec<_>>(), [1, 2, 3]);
+    }
+
+    #[test]
+    #[should_panic(expected = "incomplete trace replay")]
+    fn incomplete_replay_cannot_publish() {
+        let mut chunk = PendingChunk::new(2, CpuTraceAllocator::new(4096));
+        let mut range = TracerRanges::new([chunk.reserve(2)].into());
+        // SAFETY: the reservation has room for this row.
+        unsafe { range.write(NonZeroU32::new(1).unwrap()) };
+        drop(range);
+        let _ = chunk.into_rows(TraceDisposition::Publish);
+    }
+
+    #[test]
+    #[should_panic(expected = "replay still owns trace storage")]
+    fn outstanding_writer_cannot_publish() {
+        let mut chunk = PendingChunk::<NonZeroU32, _>::new(1, CpuTraceAllocator::new(4096));
+        let _writer = chunk.reserve(1);
+        let _ = chunk.into_rows(TraceDisposition::Publish);
+    }
+
+    #[test]
+    fn cancelled_replay_recycles_without_materializing_rows() {
+        let mut chunk = PendingChunk::<NonZeroU32, _>::new(2, CpuTraceAllocator::new(4096));
+        drop(chunk.reserve(2));
+        assert!(chunk.into_rows(TraceDisposition::Discard).is_empty());
+    }
 }

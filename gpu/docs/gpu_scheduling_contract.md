@@ -146,7 +146,7 @@ access semantics** vs. the stream-ordered pool above: the scheduling thread
 writes once during construction, and every stream operation thereafter only
 reads.
 
-Each `StaticPinnedBox` (`alloc_static_pinned_box_uninit`) is its own
+Each `StaticPinnedBox` (`alloc_static_pinned_vec`) is its own
 `cudaHostAlloc`, released with `cudaFreeHost` on drop. Use it only for data
 allocated once per context or circuit (setup, decoder); per-request sources use
 `Transfer::stage` (see *H2D copies*).
@@ -161,8 +161,8 @@ overhead (an extra CPU hop, a serialization point on `exec_stream`, profile
 noise).
 
 **Construction invariant.** Fill the buffer with direct scheduling-thread
-writes during construction (e.g. `alloc_static_pinned_box_uninit` +
-`copy_from_slice`). Once any
+writes during construction (e.g. `alloc_static_pinned_vec` +
+`extend_from_slice`). Once any
 `memory_copy_async` reading it has been **enqueued**, the buffer is frozen:
 no further scheduling-thread mutation, no callback writes, no use as a DMA
 destination, no kernel writes. The buffer stays owned by its handle until

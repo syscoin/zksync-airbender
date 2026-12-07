@@ -1,5 +1,5 @@
-use era_cudart::{memory::memory_copy_async, result::CudaResult, slice::DeviceSlice};
-use gpu_core::primitives::static_host::{alloc_static_pinned_box_uninit, StaticPinnedBox};
+use era_cudart::{result::CudaResult, slice::DeviceSlice};
+use gpu_core::primitives::static_host::{copy_static_pinned_from_device, StaticPinnedBox};
 use gpu_hash::blake2s::Digest;
 use gpu_prover_context::ProverContext;
 
@@ -31,11 +31,10 @@ pub(crate) fn copy_partial_trees_to_pinned_host(
     assert_eq!(backing.len() % instances_count, 0);
     let per_coset = backing.len() / instances_count;
     let mut result = Vec::with_capacity(instances_count);
+    context.get_exec_stream().synchronize()?;
     for coset_index in 0..instances_count {
         let segment = &backing[coset_index * per_coset..(coset_index + 1) * per_coset];
-        let mut host_tree = alloc_static_pinned_box_uninit(per_coset)?;
-        memory_copy_async(&mut host_tree[..], segment, context.get_exec_stream())?;
-        result.push(host_tree);
+        result.push(copy_static_pinned_from_device(segment)?);
     }
     Ok(result)
 }

@@ -4,7 +4,7 @@ use crate::upstream::{ProofProfile, UnrolledCircuitWitnessEvalFn};
 use era_cudart::result::CudaResult;
 use execution_prover::config::{assert_profiles_for_circuit, SoundnessMode};
 use execution_prover::setup::CanonicalCircuitSetup;
-use gpu_core::primitives::static_host::{alloc_static_pinned_box_uninit, StaticPinnedBox};
+use gpu_core::primitives::static_host::{alloc_static_pinned_vec, StaticPinnedBox};
 use gpu_trace::witness::circuit_type::CircuitType;
 use gpu_trace::witness::trace_unrolled::ExecutorFamilyDecoderData;
 use std::sync::Arc;
@@ -15,11 +15,9 @@ pub(crate) fn decoder_host<D: Copy + Default + Into<ExecutorFamilyDecoderData>>(
     if rows.is_empty() {
         return Ok(None);
     }
-    let mut buf = alloc_static_pinned_box_uninit::<ExecutorFamilyDecoderData>(rows.len())?;
-    for (slot, src) in buf.iter_mut().zip(rows.iter().copied()) {
-        *slot = src.unwrap_or_default().into();
-    }
-    Ok(Some(Arc::new(buf)))
+    let mut buf = alloc_static_pinned_vec::<ExecutorFamilyDecoderData>(rows.len())?;
+    buf.extend(rows.iter().map(|src| src.unwrap_or_default().into()));
+    Ok(Some(Arc::new(buf.into_boxed_slice())))
 }
 
 #[derive(Clone)]

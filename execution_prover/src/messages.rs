@@ -21,10 +21,36 @@ pub struct InitsAndTeardownsData<A: GoodAllocator> {
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
 }
 
+#[derive(Copy, Clone)]
+pub(crate) enum TraceDisposition {
+    Publish,
+    Discard,
+}
+
+pub struct PendingTracingData<A: GoodAllocator>(
+    Box<dyn FnOnce(TraceDisposition) -> TracingDataHost<A> + Send>,
+);
+
+impl<A: GoodAllocator> PendingTracingData<A> {
+    pub(crate) fn new(
+        f: impl FnOnce(TraceDisposition) -> TracingDataHost<A> + Send + 'static,
+    ) -> Self {
+        Self(Box::new(f))
+    }
+
+    pub fn publish(self) -> TracingDataHost<A> {
+        (self.0)(TraceDisposition::Publish)
+    }
+
+    pub(crate) fn discard(self) -> Vec<A> {
+        (self.0)(TraceDisposition::Discard).into_allocators()
+    }
+}
+
 pub struct TracingData<A: GoodAllocator> {
     pub circuit_type: CircuitType,
     pub sequence_id: usize,
-    pub tracing_data: TracingDataHost<A>,
+    pub tracing_data: PendingTracingData<A>,
     pub participating_snapshot_indexes: BTreeSet<usize>,
 }
 

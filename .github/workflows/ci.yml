@@ -18,6 +18,23 @@ on:
 permissions: read-all
 
 jobs:
+  host_storage:
+    name: Host storage regression tests
+    runs-on: ubuntu-latest
+    env:
+      ZKSYNC_USE_CUDA_STUBS: "1"
+      RUST_MIN_STACK: 1073741824
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+      - run: cargo test -p execution_prover --lib tracing::tracer::range_tests
+      - run: cargo test -p execution_prover --lib workers::simulation_runner::tests -- --test-threads=1
+      - run: cargo test -p execution_prover --lib prover::proth120::tests
+      - run: cargo test -p gpu_core --lib static_host::tests
+      - run: cargo check --lib -p gpu_gkr -p gpu_execution_prover
+
   lean:
     name: Lean FV
     uses: ./.github/workflows/lean-formal-verification.yml
@@ -182,7 +199,6 @@ jobs:
             args: "--target x86_64-unknown-linux-gnu"
           - name: host-features
             rustflags: "-D warnings"
-            # gpu_core and gpu_ntt have no features of their own.
             features: "--features $(python3 .github/scripts/clippy_features.py)"
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
@@ -196,7 +212,7 @@ jobs:
           components: clippy
           rustflags: ""
           cache-key: ${{ matrix.name }}
-      # The bench-only dev-dependency era_criterion_cuda of gpu_core and gpu_ntt needs a CUDA toolkit.
+      # GPU benchmark targets require a CUDA toolkit.
       - name: Clippy
         run: |
           cargo clippy --workspace --all-targets --exclude gpu_core --exclude gpu_ntt ${{ matrix.args }} ${{ matrix.features }}

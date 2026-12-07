@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// Allocator for one reusable trace block of fixed capacity.
-pub trait HostTraceAllocator: GoodAllocator {
+pub trait HostTraceAllocator: GoodAllocator + 'static {
     fn capacity(&self) -> usize;
 }
 

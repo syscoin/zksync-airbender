@@ -1,7 +1,7 @@
 """Print every workspace feature that builds on the host, as a `cargo --features` list.
 
 A feature is left out when it enables one of `EXCLUDED`, directly or through other workspace
-features. The guest-only features do not compile on the host; the Miri features need test
+features. GPU microbenchmarks require a real CUDA toolkit. The guest-only features do not compile on the host; the Miri features need test
 inputs that miri.yml generates before it lints those targets.
 """
 
@@ -9,6 +9,8 @@ import json
 import subprocess
 
 EXCLUDED = {
+    "gpu_core/bench",
+    "gpu_ntt/bench",
     "field/modular_ops",
     "riscv_common/boot_sequence",
     "full_statement_verifier/miri_fsv",
