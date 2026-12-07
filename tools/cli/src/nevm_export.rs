@@ -101,7 +101,9 @@ pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(&raw)?;
     file.as_file().sync_all()?;
-    file.persist_noclobber(&args.output)?;
+    // PersistError owns the temporary file. Release it before the CLI exits on error.
+    file.persist_noclobber(&args.output)
+        .map_err(std::io::Error::from)?;
     #[cfg(unix)]
     fs::File::open(dir)?.sync_all()?;
     println!("Wrote {} bytes of NEVM wrap calldata", raw.len());
