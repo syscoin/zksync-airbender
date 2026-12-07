@@ -5,11 +5,11 @@ use prover::definitions::SoundnessMode;
 use prover_pipeline::{
     verify_artifact_with_trusted_params_in_mode, ProgramSource, ProofArtifact, ProofTarget,
 };
-use std::{env, fs, path::Path, process::Command};
+use std::{env, fs, io::Write, path::Path, process::Command};
 
 const MODE: SoundnessMode = SoundnessMode::PessimisticConjecture;
 
-fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) {
+fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) -> Vec<u8> {
     let artifact: ProofArtifact = if artifact_path.extension().is_some_and(|ext| ext == "zlib") {
         proof_fixtures::read_file(artifact_path)
     } else {
@@ -30,13 +30,18 @@ fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) {
     );
 
     let bundle = artifact.l1.expect("L1 artifact must contain a wrap proof");
-    let calldata = verifier_evm::encoding::encode_single_tx(
-        &common::load_circuit(MODE),
-        &bundle.proof,
-        &bundle.operation_mode,
-        &common::prover_config(MODE),
-        &common::format_params(MODE),
-    );
+    let circuit = common::load_circuit(MODE);
+    let config = common::prover_config(MODE);
+    let encode = |format| {
+        verifier_evm::encoding::encode_single_tx(
+            &circuit,
+            &bundle.proof,
+            &bundle.operation_mode,
+            &config,
+            &format,
+        )
+        .bytes
+    };
 
     // Preserve the generated project's relative fixture paths in a disposable directory.
     let scratch = tempfile::tempdir().unwrap();
@@ -61,7 +66,11 @@ fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) {
         project.join("test/StatementBoundControl.t.sol"),
     )
     .unwrap();
-    fs::write(data.join(common::CALLDATA), hex::encode(calldata.bytes)).unwrap();
+    fs::write(
+        data.join(common::CALLDATA),
+        hex::encode(encode(common::format_params(MODE))),
+    )
+    .unwrap();
     fs::write(data.join(common::VERIFIED_MARK), hex::encode(expected)).unwrap();
 
     let output = Command::new("forge")
@@ -93,17 +102,27 @@ fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) {
         results.values().all(|test| test["status"] == "Success"),
         "incomplete EVM qualification"
     );
+    // The pinned Osaka verifier externalizes the same pessimistic setup at a level-9 frontier.
+    encode(verifier_evm::encoding::FormatParams {
+        setup_frontier_level: 9,
+    })
 }
 
 #[test]
 #[ignore = "requires Forge 1.9.0, solc 0.8.38 and CPU setup generation"]
 fn upstream_pessimistic_control() {
+    use sha3::{Digest, Keccak256};
     let mark = fs::read_to_string(common::data_path(MODE, common::VERIFIED_MARK)).unwrap();
     let expected = hex::decode(mark.trim()).unwrap().try_into().unwrap();
-    qualify(
+    let osaka = qualify(
         &proof_fixtures::chain_artifact(MODE.file_suffix(), "l1"),
         ProgramSource::legacy_binaries_from_bin("../examples/basic_fibonacci/app.bin"),
         &expected,
+    );
+    // Keccak256 of the public wire calldata at upstream e4ae847b2aace4595d204a4858e2c2edaeb21c44.
+    assert_eq!(
+        hex::encode(Keccak256::digest(osaka)),
+        "a6aad704d43ccd651833672568be2678d8ae1993b7128032a1e5f98c315e6555"
     );
 }
 
@@ -121,7 +140,7 @@ fn candidate_pessimistic_wrap() {
     let mut mark = [0; 64];
     mark[..32].copy_from_slice(&expected_word("SYSCOIN_EXPECTED_PUBLIC_INPUT"));
     mark[32..].copy_from_slice(&expected_word("SYSCOIN_EXPECTED_RECURSION_HASH"));
-    qualify(
+    let osaka = qualify(
         Path::new(&required("SYSCOIN_L1_ARTIFACT")),
         ProgramSource::legacy_binaries(
             required("SYSCOIN_GUEST_BIN"),
@@ -129,4 +148,10 @@ fn candidate_pessimistic_wrap() {
         ),
         &mark,
     );
+    if let Some(output) = env::var_os("SYSCOIN_OSAKA_CALLDATA_HEX") {
+        fs::File::create_new(output)
+            .expect("create new Osaka calldata file")
+            .write_all(hex::encode(osaka).as_bytes())
+            .expect("write Osaka calldata");
+    }
 }

@@ -27,6 +27,12 @@ recursion hash before proving. Set the same guest paths and run
 `cargo test --release -p prover_pipeline --lib l1_tests::derive_pessimistic_l1_hash_without_unrolled_prefix -- --ignored --exact --nocapture`.
 This recomputes setup from the release guest and the pinned verifier programs.
 
+Set `SYSCOIN_OSAKA_CALLDATA_HEX` to a new output path to encode the qualified
+candidate for upstream commit `e4ae847b2aace4595d204a4858e2c2edaeb21c44`.
+That verifier uses the same pessimistic proof and a level-9 setup frontier.
+The public control reproduces its published wire hash. Execute those bytes
+against the split verifier and receipt adapter for Osaka qualification.
+
 The test verifies the compression sidecar against the guest, checks both
 authenticated words, and submits the full Proth120 calldata to the pinned EVM
 verifier in a disposable Forge VM. The local registry checks the verifier
