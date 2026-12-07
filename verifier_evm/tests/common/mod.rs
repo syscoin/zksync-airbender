@@ -27,6 +27,11 @@ pub fn prover_config(mode: SoundnessMode) -> ProverConfig {
 }
 
 pub fn load(mode: SoundnessMode) -> (Circuit, Proof, OperationMode) {
+    let bundle = load_bundle(proof_fixtures::chain_artifact(mode.file_suffix(), "l1"));
+    (load_circuit(mode), bundle.proof, bundle.operation_mode)
+}
+
+pub fn load_circuit(mode: SoundnessMode) -> Circuit {
     let layout_dir = match mode {
         SoundnessMode::PessimisticConjecture => "unified_reduced_machine_proth120_2_21",
         SoundnessMode::EthproofsSoundnessCalc => "unified_reduced_machine_proth120_2_22",
@@ -34,10 +39,8 @@ pub fn load(mode: SoundnessMode) -> (Circuit, Proof, OperationMode) {
     let layout = Path::new("../circuit_defs/unrolled_circuits")
         .join(layout_dir)
         .join("generated/layout.json");
-    let circuit = serde_json::from_reader(std::fs::File::open(layout).expect("circuit layout"))
-        .expect("deserialize circuit");
-    let bundle = load_bundle(proof_fixtures::chain_artifact(mode.file_suffix(), "l1"));
-    (circuit, bundle.proof, bundle.operation_mode)
+    serde_json::from_reader(std::fs::File::open(layout).expect("circuit layout"))
+        .expect("deserialize circuit")
 }
 
 pub fn final_pc(mode: SoundnessMode) -> u32 {

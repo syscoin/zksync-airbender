@@ -10,6 +10,37 @@ fn source() -> ProgramSource {
 }
 
 #[test]
+#[ignore = "derives settlement's expected recursion hash from the release guest and pinned FSVs"]
+fn derive_pessimistic_l1_hash_without_unrolled_prefix() {
+    let get = |name| std::env::var(name).unwrap_or_else(|_| panic!("missing {name}"));
+    let source =
+        ProgramSource::legacy_binaries(get("SYSCOIN_GUEST_BIN"), get("SYSCOIN_GUEST_TEXT"));
+    let guest = load_program(&source).unwrap();
+    let mode = SoundnessMode::PessimisticConjecture;
+    let worker = worker::Worker::new();
+    let blake = BlakeMode::Compression.tag();
+    // The base, bridge and unified final precede the mode's compression stages.
+    let ends = expected_chain_end_params(
+        ProofTarget::L1,
+        mode,
+        3 + compression_schedule(mode).len(),
+        blake,
+        blake,
+        blake,
+        &mut recomputed_end_params(&guest, &worker, mode),
+    )
+    .unwrap();
+    let hash: String = rebuild_chain(&ends)
+        .unwrap()
+        .hash()
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    println!("SYSCOIN_EXPECTED_RECURSION_HASH={hash}");
+}
+
+#[test]
 fn ethproofs_l1_wrap_gkr_security_margins() {
     use ::prover::cs::{definitions::NUM_REGISTERS, gkr_compiler::GKRCircuitArtifact};
     use ::prover::field::Proth120;

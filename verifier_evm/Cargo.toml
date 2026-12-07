@@ -23,6 +23,8 @@ indoc = "2"
 
 [dev-dependencies]
 proof_fixtures = { workspace = true }
+prover_pipeline.workspace = true
+tempfile.workspace = true
 setups = { workspace = true }
 verifier_common = { workspace = true }
 riscv_transpiler = { workspace = true }
