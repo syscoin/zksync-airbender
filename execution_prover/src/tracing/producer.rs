@@ -1,5 +1,5 @@
-use super::PtrRange;
-use crate::messages::{TracingData, WorkerResult};
+use super::{PendingChunk, PtrRange};
+use crate::messages::{PendingTracingData, TracingData, WorkerResult};
 use crossbeam_channel::{Receiver, Sender};
 use execution_prover_model::allocator::HostTraceAllocator;
 use execution_prover_model::circuit_type::CircuitType;
@@ -22,9 +22,8 @@ use riscv_transpiler::witness::{
 use std::cmp::min;
 use std::collections::{BTreeSet, VecDeque};
 use std::mem::take;
-use std::sync::Arc;
 
-pub(crate) trait TracingDataProducerType: Sized {
+pub(crate) trait TracingDataProducerType: Copy + Send + Sync + 'static {
     fn produce_tracing_data<A: HostTraceAllocator>(
         circuit_type: CircuitType,
         holder: ChunkedTraceHolder<Self, A>,
@@ -101,7 +100,7 @@ pub(crate) struct TracingDataProducer<T: TracingDataProducerType, A: HostTraceAl
     free_allocators: Receiver<A>,
     results: Sender<WorkerResult<A>>,
     current_circuit_index: usize,
-    chunks: VecDeque<Arc<Vec<T, A>>>,
+    chunks: VecDeque<PendingChunk<T, A>>,
     participating_snapshot_indexes: BTreeSet<usize>,
 }
 
@@ -134,42 +133,23 @@ impl<T: TracingDataProducerType, A: HostTraceAllocator> TracingDataProducer<T, A
             let next_circuit_boundary = (start + 1).next_multiple_of(cycles_per_circuit);
             let next_circuit_index = next_circuit_boundary / cycles_per_circuit;
             assert_eq!(next_circuit_index, self.current_circuit_index + 1);
-            if self.chunks.back().is_none_or(|v| v.len() == v.capacity()) {
+            if self
+                .chunks
+                .back()
+                .is_none_or(|chunk| chunk.remaining() == 0)
+            {
                 let allocator = self
                     .free_allocators
                     .recv()
                     .expect("tracing allocator channel closed while growing a trace chunk");
                 let capacity = allocator.capacity() / size_of::<T>();
-                let chunk = Arc::new(Vec::with_capacity_in(capacity, allocator));
+                let chunk = PendingChunk::new(capacity, allocator);
                 self.chunks.push_back(chunk)
             };
             let chunk = self.chunks.back_mut().unwrap();
-            // SAFETY: prior `Arc::clone`s of `chunk` live inside `PtrRange`s
-            // queued for the tracer/consumer threads, but those threads run
-            // strictly after this producer finishes the snapshot, so no
-            // concurrent access to the `Vec` exists right now.
-            let chunk_mut = unsafe { Arc::get_mut_unchecked(chunk) };
-            let spare_capacity = chunk_mut.spare_capacity_mut();
             let end = min(end, next_circuit_boundary);
-            let diff = min(spare_capacity.len(), end - start);
-            assert_ne!(diff, 0);
-            // SAFETY: `start_ptr..end_ptr` is `diff` elements inside
-            // `spare_capacity` (bounded by `diff <= spare_capacity.len()`).
-            // `set_len` extends the Vec over memory the tracer fills via the
-            // raw `PtrRange` before any reader sees the chunk via Vec
-            // accessors; `T: Copy + 'static` so no `Drop` runs on slots that
-            // remain unwritten until then.
-            let ptr_range = unsafe {
-                let start_ptr = spare_capacity.as_mut_ptr() as *mut T;
-                let end_ptr = start_ptr.add(diff);
-                chunk_mut.set_len(chunk_mut.len() + diff);
-                PtrRange {
-                    start: start_ptr,
-                    end: end_ptr,
-                    _chunk: Some(chunk.clone()),
-                }
-            };
-            trace_ranges.push_back(ptr_range);
+            let diff = min(chunk.remaining(), end - start);
+            trace_ranges.push_back(chunk.reserve(diff));
             self.participating_snapshot_indexes.insert(snapshot_index);
             start += diff;
             if start.is_multiple_of(cycles_per_circuit) {
@@ -182,8 +162,14 @@ impl<T: TracingDataProducerType, A: HostTraceAllocator> TracingDataProducer<T, A
 
     fn produce_and_send_result(&mut self) {
         let chunks = self.chunks.drain(..).collect_vec();
-        let holder = ChunkedTraceHolder { chunks };
-        let tracing_data = T::produce_tracing_data(self.circuit_type, holder);
+        let circuit_type = self.circuit_type;
+        let tracing_data = PendingTracingData::new(move |disposition| {
+            let chunks = chunks
+                .into_iter()
+                .map(|chunk| chunk.into_rows(disposition))
+                .collect();
+            T::produce_tracing_data(circuit_type, ChunkedTraceHolder { chunks })
+        });
         let participating_snapshot_indexes = take(&mut self.participating_snapshot_indexes);
         let data = TracingData {
             circuit_type: self.circuit_type,

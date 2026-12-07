@@ -47,7 +47,7 @@ impl<'a, B: ExecutionBackend> RequestContext<'a, B> {
                 &circuit_type
             );
             assert_eq!(sequence_id_value.get_or_insert(sequence_id), &sequence_id);
-            Some(tracing_data)
+            Some(tracing_data.publish())
         } else {
             None
         };

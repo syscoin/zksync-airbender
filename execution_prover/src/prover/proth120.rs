@@ -76,7 +76,7 @@ fn collect_l1_wrap_trace<A: HostTraceAllocator>(
         "L1Wrap trace has unfinished replay snapshots"
     );
     let TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(tracing_data)) =
-        trace.tracing_data
+        trace.tracing_data.publish()
     else {
         panic!("L1Wrap requires a unified trace");
     };
@@ -251,9 +251,11 @@ mod tests {
             WorkerResult::TracingData(TracingData {
                 circuit_type: CircuitType::L1Wrap21,
                 sequence_id: 0,
-                tracing_data: TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(
-                    ChunkedTraceHolder { chunks: vec![] },
-                )),
+                tracing_data: crate::messages::PendingTracingData::new(|_| {
+                    TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(
+                        ChunkedTraceHolder { chunks: vec![] },
+                    ))
+                }),
                 participating_snapshot_indexes: BTreeSet::from([0, 2]),
             }),
             WorkerResult::InitsAndTeardownsData(InitsAndTeardownsData {
