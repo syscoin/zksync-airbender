@@ -206,7 +206,6 @@ jobs:
             args: "--target x86_64-unknown-linux-gnu"
           - name: host-features
             rustflags: "-D warnings"
-            # gpu_core and gpu_ntt have no features of their own.
             features: "--features $(python3 .github/scripts/clippy_features.py)"
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
