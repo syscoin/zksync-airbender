@@ -17,17 +17,17 @@ field = { workspace = true }
 fft = { workspace = true }
 era_cudart = "=0.156.0"
 era_cudart_sys = "=0.156.0"
+era_criterion_cuda = { version = "0.2", optional = true }
 itertools = { workspace = true }
 log = "0.4"
 
 [features]
 # Builds the field micro-benchmark (`benches/field.rs`) + its CUDA archive
 # (`native/baby_bear/bench/field.cu` → `gpu_core_bench_native`).
-bench = []
+bench = ["dep:era_criterion_cuda"]
 
 [dev-dependencies]
 criterion = "0.5"
-era_criterion_cuda = "0.2"
 
 [build-dependencies]
 cc = "1"
