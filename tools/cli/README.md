@@ -35,6 +35,7 @@ cargo build --release -p cli --no-default-features \
 - `continue-proof`
 - `verify`
 - `trusted-params`
+- `export-nevm-proof`
 - `run`
 
 ## Program Input Files
@@ -188,6 +189,31 @@ cargo run --release -p cli -- verify \
 There is no native verifier for the Proth120 proof: `verify` on an L1 artifact
 checks the compression sidecar, the recursion chain and the bundle's operation mode,
 and says that the Proth proof was not verified.
+
+## Registered V33 NEVM batch
+
+A single GPU worker can prove through the terminal wrap in one invocation. This
+keeps prover setup in the same process across stages. Set `FSV_DIR` to the pinned
+worker's `tools/gkr_verifier/full_statement_verifiers` directory. Use the guest and
+trusted parameters for the registered settlement verifier. Take `BATCH_ID` and
+`EXPECTED_STATEMENT` from the server's registered batch and `EXPECTED_RECURSION`
+from the independently verified deployment configuration.
+
+```bash
+RECURSION_UNROLLED_LAYERS=0 cli prove \
+  --bin guest/app.bin --text guest/app.text \
+  --batch-id "$BATCH_ID" --input-file job/prover-input.json --input-type prover-input-json \
+  --backend gpu --soundness-mode pessimistic-conjecture --target l1 \
+  --output-dir output --output-file l1.json
+
+cli export-nevm-proof --proof output/l1.json \
+  --bin guest/app.bin --text guest/app.text --trusted-params trusted.json \
+  --expected-statement "$EXPECTED_STATEMENT" --expected-recursion "$EXPECTED_RECURSION" \
+  --output output/nevm.bin
+```
+
+The export checks the compression proof and both expected words. Send the raw
+output to the corresponding deployed NEVM verifier for terminal proof verification.
 
 ## Trusted Params
 
