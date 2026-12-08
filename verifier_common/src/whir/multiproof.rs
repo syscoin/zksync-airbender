@@ -30,8 +30,8 @@
 //! siblings the walk reads, in the order it reads them.
 //!
 //! A leaf queried twice is hashed twice (both openings carry the leaf data):
-//! the first occurrence pushes its leaf hash, the second pops it and requires
-//! equality before walking as the single representative.
+//! a separate word-aligned slot retains the leaf hash across equal queries.
+//! The sibling stack can already be full when a leaf repeats.
 
 use crate::lazy_vec::LazyVec;
 use blake2s_u32::{DelegatedBlake2sState, BLAKE2S_DIGEST_SIZE_U32_WORDS};
@@ -53,6 +53,9 @@ pub struct MerkleMultiproofStack<const MAX_DEPTH: usize> {
     /// The top entry's level ([`NO_LEVEL`] when empty): the walk compares
     /// against it at every level, so it is kept as one plain word.
     top_level: usize,
+    duplicate_leaf: [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS],
+    // Word-sized for the reduced machine, which does not support byte loads.
+    duplicate_pending: usize,
 }
 
 impl<const MAX_DEPTH: usize> MerkleMultiproofStack<MAX_DEPTH> {
@@ -64,6 +67,8 @@ impl<const MAX_DEPTH: usize> MerkleMultiproofStack<MAX_DEPTH> {
             levels: [0; MAX_DEPTH],
             len: 0,
             top_level: NO_LEVEL,
+            duplicate_leaf: [0; BLAKE2S_DIGEST_SIZE_U32_WORDS],
+            duplicate_pending: 0,
         }
     }
 
@@ -77,52 +82,60 @@ impl<const MAX_DEPTH: usize> MerkleMultiproofStack<MAX_DEPTH> {
         self.top_level = if self.len == 0 {
             NO_LEVEL
         } else {
-            unsafe { *self.levels.get_unchecked(self.len - 1) }
+            self.levels[self.len - 1]
         };
     }
 
     #[inline(always)]
-    fn push(&mut self, level: usize, hash: &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) {
-        debug_assert!(self.len < MAX_DEPTH);
-        unsafe {
-            self.hashes.get_unchecked_mut(self.len).write(*hash);
-            *self.levels.get_unchecked_mut(self.len) = level;
+    fn push(&mut self, level: usize, hash: &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) -> bool {
+        if self.len >= MAX_DEPTH {
+            return false;
         }
+        self.hashes[self.len].write(*hash);
+        self.levels[self.len] = level;
         self.len += 1;
         self.top_level = level;
+        true
     }
 
     #[inline(always)]
-    fn pop_into(&mut self, dst: &mut [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) {
-        debug_assert!(self.len > 0);
-        self.len -= 1;
-        unsafe {
-            *dst = self.hashes.get_unchecked(self.len).assume_init();
+    fn pop_into(&mut self, dst: &mut [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) -> bool {
+        if self.len == 0 {
+            return false;
         }
+        self.len -= 1;
+        // SAFETY: push initializes both entries before increasing len.
+        *dst = unsafe { self.hashes[self.len].assume_init() };
         self.refresh_top_level();
+        true
     }
 
     #[inline(always)]
-    fn pop_equals(&mut self, hash: &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) -> bool {
-        debug_assert!(self.len > 0);
-        self.len -= 1;
-        self.refresh_top_level();
+    fn retain_duplicate(&mut self, hash: &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) {
+        self.duplicate_leaf = *hash;
+        self.duplicate_pending = 1;
+    }
+
+    #[inline(always)]
+    fn consume_duplicate(&mut self, hash: &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]) -> bool {
+        if self.duplicate_pending == 0 {
+            return false;
+        }
+        self.duplicate_pending = 0;
         // Array equality can lower to memcmp, whose byte loads are unsupported
         // by the reduced machine. Volatile reads keep this a word comparison.
-        unsafe {
-            let saved = self.hashes.get_unchecked(self.len).assume_init_ref();
-            let mut difference = 0u32;
-            for i in 0..BLAKE2S_DIGEST_SIZE_U32_WORDS {
-                difference |=
-                    saved.as_ptr().add(i).read_volatile() ^ hash.as_ptr().add(i).read_volatile();
-            }
-            difference == 0
+        let mut difference = 0u32;
+        for (saved, current) in self.duplicate_leaf.iter().zip(hash) {
+            // SAFETY: both references point to initialized, aligned digest words.
+            difference |=
+                unsafe { core::ptr::read_volatile(saved) ^ core::ptr::read_volatile(current) };
         }
+        difference == 0
     }
 
     #[inline(always)]
     pub const fn is_empty(&self) -> bool {
-        self.len == 0
+        self.len == 0 && self.duplicate_pending == 0
     }
 }
 
@@ -235,13 +248,14 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
     nd_source: &mut I,
 ) -> bool {
     if prev_index_equal {
-        // The previous query opened the same leaf and left its hash on top.
-        if !stack.pop_equals(hasher.read_state_for_output_ref()) {
+        if !stack.consume_duplicate(hasher.read_state_for_output_ref()) {
             return false;
         }
+    } else if stack.duplicate_pending != 0 {
+        return false;
     }
     if next_index == index {
-        stack.push(0, hasher.read_state_for_output_ref());
+        stack.retain_duplicate(hasher.read_state_for_output_ref());
         return true;
     }
 
@@ -258,7 +272,9 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
                 // The left sibling's subtree holds earlier queries: its hash
                 // was pushed by the last of them.
                 let proof_buf = hasher.get_merkle_path_proof_buffer(true);
-                stack.pop_into(proof_buf);
+                if !stack.pop_into(proof_buf) {
+                    return false;
+                }
                 hasher.compress_node::<true>(true);
                 node >>= 1;
                 level += 1;
@@ -267,8 +283,7 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
         } else if (next_index >> level) == node + 1 {
             // The right sibling's subtree holds later queries: the last of
             // them continues from here with this hash as its left sibling.
-            stack.push(level, hasher.read_state_for_output_ref());
-            return true;
+            return stack.push(level, hasher.read_state_for_output_ref());
         }
         {
             let proof_buf = hasher.get_merkle_path_proof_buffer(is_right);
@@ -358,16 +373,33 @@ mod tests {
     fn duplicate_digest_equality_checks_every_word() {
         let digest: Digest = core::array::from_fn(|i| 0x1234_5678u32.rotate_left(i as u32));
         let mut stack = MerkleMultiproofStack::<2>::new();
-        stack.push(0, &digest);
-        assert!(stack.pop_equals(&digest));
+        stack.retain_duplicate(&digest);
+        assert!(stack.consume_duplicate(&digest));
         assert!(stack.is_empty());
         for i in 0..digest.len() {
             let mut changed = digest;
             changed[i] ^= u32::MAX;
-            stack.push(0, &digest);
-            assert!(!stack.pop_equals(&changed), "mismatched word {i}");
+            stack.retain_duplicate(&digest);
+            assert!(!stack.consume_duplicate(&changed), "mismatched word {i}");
             assert!(stack.is_empty());
         }
+    }
+
+    #[test]
+    fn retained_leaf_is_independent_of_sibling_capacity() {
+        let sibling = [1; BLAKE2S_DIGEST_SIZE_U32_WORDS];
+        let leaf = [2; BLAKE2S_DIGEST_SIZE_U32_WORDS];
+        let mut frontier = MerkleMultiproofStack::<1>::new();
+        assert!(frontier.push(0, &sibling));
+        frontier.retain_duplicate(&leaf);
+        assert!(frontier.consume_duplicate(&leaf));
+        assert!(!frontier.push(0, &leaf));
+        let mut restored = Digest::default();
+        assert!(frontier.pop_into(&mut restored));
+        assert_eq!(restored, sibling);
+        assert!(frontier.is_empty());
+        assert!(!frontier.pop_into(&mut restored));
+        assert!(!frontier.consume_duplicate(&leaf));
     }
 
     fn leaf_hash(hasher: &mut DelegatedBlake2sState, leaf: &[u32; 4]) -> Digest {
