@@ -137,6 +137,14 @@ fn load_binary_section(path: &str) -> Vec<u32> {
 #[test]
 #[ignore = "CPU RISC-V execution of the registered FSV guests"]
 fn unified_recursion_layer_transpiler_accepts_valid_proof() {
+    for &mode in SoundnessMode::ALL {
+        for blake in [BlakeMode::Compression, BlakeMode::BlakeSpecialOpcodes] {
+            check_unified_recursion_guest(mode, blake);
+        }
+    }
+}
+
+fn check_unified_recursion_guest(mode: SoundnessMode, blake: BlakeMode) {
     use common_constants::rom::ROM_SECOND_WORD_BITS;
     use full_statement_verifier::host_utils::load_fsv_exact;
     use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
@@ -146,54 +154,47 @@ fn unified_recursion_layer_transpiler_accepts_valid_proof() {
     use verifier_common::field::baby_bear::base::BabyBearField;
     use verifier_common::fsv_binaries::{FsvDescriptor, FsvProgram};
 
-    for &mode in SoundnessMode::ALL {
-        let guest = load_fsv_exact(
-            proof_fixtures::root().join("tools/gkr_verifier/full_statement_verifiers"),
-            &FsvDescriptor::new(
-                mode,
-                FsvProgram::UnifiedRecursionLayer,
-                BlakeMode::Compression,
-            ),
-        );
-        for chain in ["unified", "unrolled_unified"] {
-            let artifact = ChainArtifact::load(mode, chain);
-            let oracle_responses = build_stream(&artifact, BlakeMode::Compression);
-            let expected_output = native_verify_unified_in_mode(
-                build_stream(&artifact, verifier_common::BLAKE_MODE),
-                false,
-                mode,
-            )
-            .unwrap();
-            assert_eq!(expected_output[8..16], artifact.chain_hash);
-            let instructions: Vec<Instruction> =
-                preprocess_bytecode::<ReducedMachineDecoderConfig, true>(guest.text());
-            let tape = SimpleTape::new(&instructions);
-            let mut ram = RamWithRomRegion::<{ ROM_SECOND_WORD_BITS }>::from_rom_content(
-                guest.bin(),
-                1 << 30,
+    let guest = load_fsv_exact(
+        proof_fixtures::root().join("tools/gkr_verifier/full_statement_verifiers"),
+        &FsvDescriptor::new(mode, FsvProgram::UnifiedRecursionLayer, blake),
+    );
+    for chain in ["unified", "unrolled_unified"] {
+        let artifact = ChainArtifact::load(mode, chain);
+        let oracle_responses = build_stream(&artifact, blake);
+        let expected_output = native_verify_unified_in_mode(
+            build_stream(&artifact, verifier_common::BLAKE_MODE),
+            false,
+            mode,
+        )
+        .unwrap();
+        assert_eq!(expected_output[8..16], artifact.chain_hash);
+        let instructions: Vec<Instruction> =
+            preprocess_bytecode::<ReducedMachineDecoderConfig, true>(guest.text());
+        let tape = SimpleTape::new(&instructions);
+        let mut ram =
+            RamWithRomRegion::<{ ROM_SECOND_WORD_BITS }>::from_rom_content(guest.bin(), 1 << 30);
+        // Inline Blake rounds take more guest instructions than a delegated compression.
+        let cycles_bound = 1 << 25;
+        let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
+        let mut snapshotter = SimpleSnapshotter::<
+            DelegationsAndFamiliesCounters,
+            { ROM_SECOND_WORD_BITS },
+        >::new_with_cycle_limit(cycles_bound, state);
+        let mut non_determinism = QuasiUARTSource::new_with_reads(oracle_responses);
+        let finished =
+            VM::<DelegationsAndFamiliesCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
+                &mut state,
+                &mut ram,
+                &mut snapshotter,
+                &tape,
+                cycles_bound,
+                &mut non_determinism,
             );
-            let cycles_bound = 1 << 24;
-            let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
-            let mut snapshotter = SimpleSnapshotter::<
-                DelegationsAndFamiliesCounters,
-                { ROM_SECOND_WORD_BITS },
-            >::new_with_cycle_limit(cycles_bound, state);
-            let mut non_determinism = QuasiUARTSource::new_with_reads(oracle_responses);
-            let finished =
-                VM::<DelegationsAndFamiliesCounters>::run_basic_unrolled::<_, _, _, BabyBearField>(
-                    &mut state,
-                    &mut ram,
-                    &mut snapshotter,
-                    &tape,
-                    cycles_bound,
-                    &mut non_determinism,
-                );
-            assert!(finished);
-            let actual_output: [u32; 16] = std::array::from_fn(|i| state.registers[10 + i].value);
-            assert_eq!(actual_output, expected_output);
-            let cycles = (state.timestamp - common_constants::INITIAL_TIMESTAMP)
-                / common_constants::TIMESTAMP_STEP;
-            println!("FSV unified recursion {mode:?} {chain}: {cycles} cycles");
-        }
+        assert!(finished);
+        let actual_output: [u32; 16] = std::array::from_fn(|i| state.registers[10 + i].value);
+        assert_eq!(actual_output, expected_output);
+        let cycles = (state.timestamp - common_constants::INITIAL_TIMESTAMP)
+            / common_constants::TIMESTAMP_STEP;
+        println!("FSV unified recursion {mode:?} {blake:?} {chain}: {cycles} cycles");
     }
 }
