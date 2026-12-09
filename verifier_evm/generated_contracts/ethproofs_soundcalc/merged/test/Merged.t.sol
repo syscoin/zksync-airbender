@@ -115,7 +115,7 @@ contract MergedTest is MergedBase {
         bytes memory code = wrapVerifier.code;
         require(
             keccak256(_slice(code, _setupOffset(), code.length))
-                == 0x08533672f76282afef58266afb1c35b581bd89810804a18156b076c06d6dc551,
+                == 0xe400798a010756acce91aa553db247f050d877a2c91b7e3449cad6a4a52383f2,
             "embedded setup bytes changed"
         );
         bytes memory prefix = type(GkrWhirVerifierCode).runtimeCode;
