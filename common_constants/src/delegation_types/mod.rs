@@ -9,3 +9,5 @@ pub use self::blake2s_g_function::*;
 pub use self::blake2s_with_control::*;
 pub use self::keccak_f1600::*;
 pub use self::keccak_special5::*;
+
+pub mod sha256_round;

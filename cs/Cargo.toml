@@ -38,6 +38,7 @@ debug_logs = []
 # Use the original arithmetization of the Blake2s round function delegation (3-column lookup
 # tables only) instead of the default `wider_tables` one. Only selects the implementation.
 legacy_blake_round_function = []
+experimental_sha256_round = []
 
 default = ["compiler"]
 

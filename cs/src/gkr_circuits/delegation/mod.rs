@@ -14,3 +14,6 @@ mod keccak_f1600_artifacts;
 mod keccak_f1600_gadgets;
 pub mod keccak_special5;
 pub mod keccak_theta_rho;
+
+#[cfg(feature = "experimental_sha256_round")]
+pub mod sha256_round;
