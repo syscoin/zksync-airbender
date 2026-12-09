@@ -14,6 +14,9 @@ admit the CSR. V33's native SHRINCS cache (zkOS #19) is not a circuit delegation
 The V33 candidate ports the V7 SHA-256 round relation, not the V7 generated
 quotient, ROM, CUDA or verification artifacts. Its exact ABI is:
 
+- `0x7d0` is the experimental SHA-256 round CSR. The V7 number `0x7cb`
+  remains exclusively V33 KeccakSpecial5. Stock V33 rejects `0x7d0`;
+  this circuit definition does not change the admitted registry.
 - `x10` points to eight read/write working-state words in RAM, with **32-byte
   alignment** (the V7 prototype required only 4-byte alignment);
 - `x11` points to one 4-byte-aligned schedule word in RAM, outside that state;

@@ -1,7 +1,27 @@
-//! Experimental V33 SHA-256 round ABI inherited from Syscoin's V7 prototype.
+//! Experimental V33 SHA-256 round ABI, ported from Syscoin's V7 prototype.
 //! Defining the ROM boundary and transition here does not admit the CSR.
 
-pub const CSR: u16 = 0x7cb;
+use crate::delegation_types::{
+    BIGINT_OPS_WITH_CONTROL_CSR_REGISTER, BLAKE2S_DELEGATION_CSR_REGISTER,
+    BLAKE2S_G_FUNCTION_DELEGATION_CSR_REGISTER, KECCAK_CHI5_CSR_REGISTER,
+    KECCAK_COLUMN_PARITY_CSR_REGISTER, KECCAK_SPECIAL5_CSR_REGISTER, KECCAK_THETA_RHO_CSR_REGISTER,
+};
+
+// V7's 0x7cb is already KeccakSpecial5 in V33. This ID is reserved for
+// the experiment, not admitted by the stock prover or verifier.
+pub const CSR: u16 = 0x7d0;
+const _: () = {
+    let csr = CSR as u32;
+    assert!(csr > crate::NON_DETERMINISM_CSR);
+    assert!(csr < crate::internal_features::TRANSPILER_MARKER_CSR);
+    assert!(csr != BIGINT_OPS_WITH_CONTROL_CSR_REGISTER);
+    assert!(csr != BLAKE2S_DELEGATION_CSR_REGISTER);
+    assert!(csr != BLAKE2S_G_FUNCTION_DELEGATION_CSR_REGISTER);
+    assert!(csr != KECCAK_CHI5_CSR_REGISTER);
+    assert!(csr != KECCAK_COLUMN_PARITY_CSR_REGISTER);
+    assert!(csr != KECCAK_SPECIAL5_CSR_REGISTER);
+    assert!(csr != KECCAK_THETA_RHO_CSR_REGISTER);
+};
 pub const STATE_REGISTER: u32 = 10;
 pub const SCHEDULE_REGISTER: u32 = 11;
 pub const CONSTANT_REGISTER: u32 = 12;

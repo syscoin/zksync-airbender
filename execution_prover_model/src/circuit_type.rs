@@ -256,6 +256,18 @@ mod tests {
 
         assert_eq!(err.raw, u16::MAX);
     }
+
+    #[test]
+    fn stock_registry_keeps_keccak_and_rejects_experimental_sha() {
+        use common_constants::delegation_types::sha256_round;
+
+        assert_eq!(
+            DelegationCircuitType::try_from(0x7cb),
+            Ok(DelegationCircuitType::KeccakSpecial5),
+        );
+        let err = DelegationCircuitType::try_from(sha256_round::CSR).unwrap_err();
+        assert_eq!(err.raw, sha256_round::CSR);
+    }
 }
 
 impl TryFrom<u16> for DelegationCircuitType {
