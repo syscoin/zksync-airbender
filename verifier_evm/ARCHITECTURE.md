@@ -15,7 +15,7 @@ for generation, deployment, file-backed proof submission and rejection controls.
 ## Offline zkSYS qualification
 
 With Forge 1.9.0 and solc 0.8.38 installed, run the checked-in pessimistic
-control with `cargo test --release -p verifier_evm --test syscoin_l1_qualification upstream_pessimistic_control -- --ignored --exact`.
+control with `cargo test --release -p verifier_evm --test syscoin_l1_qualification repository_pessimistic_control -- --ignored --exact`.
 For a candidate, use the same command with `candidate_pessimistic_wrap`. Set
 `SYSCOIN_L1_ARTIFACT`, `SYSCOIN_GUEST_BIN`, and `SYSCOIN_GUEST_TEXT` to absolute
 paths. Supply `SYSCOIN_EXPECTED_PUBLIC_INPUT` from the settlement batch and
@@ -30,8 +30,12 @@ This recomputes setup from the release guest and the pinned verifier programs.
 Set `SYSCOIN_OSAKA_CALLDATA_HEX` to a new output path to encode the qualified
 candidate for upstream commit `e4ae847b2aace4595d204a4858e2c2edaeb21c44`.
 That verifier uses the same pessimistic proof and a level-9 setup frontier.
-The public control reproduces its published wire hash. Execute those bytes
-against the split verifier and receipt adapter for Osaka qualification.
+The repository control pins the regenerated fixture in that same layout.
+To reproduce the original upstream wire hash, run `upstream_pessimistic_control`
+with its original fixture at Syscoin Airbender revision
+`2432ea32c399077ebcbc0b0fa07cccf3b206e733`; the two fixtures are not interchangeable.
+Execute candidate bytes against the split verifier and receipt adapter for
+Osaka qualification.
 
 The test verifies the compression sidecar against the guest, checks both
 authenticated words, and submits the full Proth120 calldata to the pinned EVM
