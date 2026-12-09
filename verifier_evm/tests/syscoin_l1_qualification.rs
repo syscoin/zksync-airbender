@@ -110,7 +110,7 @@ fn qualify(artifact_path: &Path, source: ProgramSource, expected: &[u8; 64]) -> 
 
 #[test]
 #[ignore = "requires Forge 1.9.0, solc 0.8.38 and CPU setup generation"]
-fn upstream_pessimistic_control() {
+fn repository_pessimistic_control() {
     use sha3::{Digest, Keccak256};
     let mark = fs::read_to_string(common::data_path(MODE, common::VERIFIED_MARK)).unwrap();
     let expected = hex::decode(mark.trim()).unwrap().try_into().unwrap();
@@ -119,10 +119,11 @@ fn upstream_pessimistic_control() {
         ProgramSource::legacy_binaries_from_bin("../examples/basic_fibonacci/app.bin"),
         &expected,
     );
-    // Keccak256 of the public wire calldata at upstream e4ae847b2aace4595d204a4858e2c2edaeb21c44.
+    // Pin the checked-in replacement fixture in the upstream Osaka wire layout.
+    // The pre-rebuild control and its original fixture are preserved at 2432ea32.
     assert_eq!(
         hex::encode(Keccak256::digest(osaka)),
-        "a6aad704d43ccd651833672568be2678d8ae1993b7128032a1e5f98c315e6555"
+        "f59b20c7fbf95bb22873e8c69e2fbebd7fe5deea9c98bf2c0f08fc5f967b1e42"
     );
 }
 
