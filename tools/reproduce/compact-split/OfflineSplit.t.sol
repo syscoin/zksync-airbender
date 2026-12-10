@@ -13,13 +13,14 @@ interface Vm {
 contract OfflineSplit {
     Vm private constant vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
     address private wrap;
-    bytes32 private statement;
-    bytes32 private recursion;
+    bytes32 private reportedStatement;
+    bytes32 private reportedRecursion;
     bool private marked;
 
     function markVerified(bytes32 publicInput, bytes32 auxInput) external {
         require(msg.sender == wrap && !marked, "unexpected verifier callback");
-        require(publicInput == statement && auxInput == recursion, "unexpected callback words");
+        reportedStatement = publicInput;
+        reportedRecursion = auxInput;
         marked = true;
     }
 
@@ -40,11 +41,19 @@ contract OfflineSplit {
         require(pc <= type(uint32).max, "invalid final PC");
         bytes memory creation = vm.parseJsonBytes(json, ".wrap_creation");
         wrap = deploy(bytes.concat(creation, abi.encode(address(this), setup, setupHash, uint32(pc))));
-        statement = vm.envBytes32("V33_EXPECTED_STATEMENT");
-        recursion = vm.envBytes32("V33_EXPECTED_RECURSION");
+        bytes32 statement = vm.envBytes32("V33_EXPECTED_STATEMENT");
+        bytes32 recursion = vm.envBytes32("V33_EXPECTED_RECURSION");
         bytes memory proof = vm.readFileBinary("./inputs/proof.bin");
+        uint256 beforeCall = gasleft();
         (bool ok, bytes memory result) = wrap.call(proof);
-        require(ok && marked, "proof failed or registry callback missing");
-        require(keccak256(result) == keccak256(abi.encode(statement, recursion)), "unexpected returned words");
+        if (!ok) {
+            // Proof checks in the pinned verifier use revert(0, 0). A callback
+            // error or a callee exhausting its EIP-150 gas is an execution fault.
+            require(result.length == 0 && gasleft() > beforeCall / 32, "verifier execution fault");
+            revert("V33 proof rejected");
+        }
+        require(marked, "registry callback missing");
+        require(keccak256(result) == keccak256(abi.encode(reportedStatement, reportedRecursion)), "verifier return and callback disagree");
+        require(reportedStatement == statement && reportedRecursion == recursion, "V33 public words rejected");
     }
 }

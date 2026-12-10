@@ -81,7 +81,11 @@ Transfer the packages to the benchmark host and supply the two SHA-256 identitie
 by the independent generation run. The callback creates a local Osaka EVM, deploys each
 package's setup and verifier, and requires both the registry callback and the return data
 to match the supplied 32-byte words. Set `V33_WRAP_SOLC` and `V33_HARNESS_SOLC` if using
-compiler paths. The package binds the offline harness source digest.
+compiler paths. The package binds the offline harness source digest. A runner copying the
+callback into an isolated directory must set `V33_SPLIT_HARNESS` to the original
+`compact-split/OfflineSplit.t.sol`. Exit status 0 means the proof and both public words
+matched, 1 means the verifier rejected the proof or the verified public words differed,
+and 2 means the setup, build or EVM execution failed.
 
 ```bash
 export V33_SPLIT_VERIFIERS="$VERIFIERS"

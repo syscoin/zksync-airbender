@@ -16,22 +16,23 @@ SPLIT_REVISION = "e4ae847b2aace4595d204a4858e2c2edaeb21c44"
 
 def main():
     if len(sys.argv) != 5 or sys.argv[1] not in PROFILES:
-        sys.exit("usage: verify-v33-compact.py PROFILE PROOF_BIN EXPECTED_STATEMENT EXPECTED_RECURSION")
+        raise ValueError("usage: verify-v33-compact.py PROFILE PROOF_BIN EXPECTED_STATEMENT EXPECTED_RECURSION")
     profile, proof, statement, recursion = sys.argv[1:]
     if not all(re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}", word) for word in (statement, recursion)):
-        sys.exit("expected two independent 32-byte words")
+        raise ValueError("expected two independent 32-byte words")
     raw = (Path(os.environ["V33_SPLIT_VERIFIERS"]) / profile / "verifier.json").read_bytes()
     pin = os.environ[f"V33_{profile.upper()}_VERIFIER_SHA256"]
     if hashlib.sha256(raw).hexdigest() != pin:
-        sys.exit("split verifier package differs from independent SHA-256 pin")
+        raise ValueError("split verifier package differs from independent SHA-256 pin")
     manifest = json.loads(raw)
     if (manifest["profile"] != profile or manifest["split_revision"] != SPLIT_REVISION
             or (manifest["inner_blake2s_rounds"], manifest["outer_openings"],
                 manifest["merkle_digest_bytes"]) != PROFILES[profile]):
-        sys.exit("split verifier package has the wrong profile")
-    harness = (Path(__file__).resolve().parent / "compact-split" / "OfflineSplit.t.sol").read_bytes()
+        raise ValueError("split verifier package has the wrong profile")
+    default_harness = Path(__file__).resolve().parent / "compact-split" / "OfflineSplit.t.sol"
+    harness = Path(os.environ.get("V33_SPLIT_HARNESS", default_harness)).read_bytes()
     if hashlib.sha256(harness).hexdigest() != manifest["harness_sha256"]:
-        sys.exit("offline verifier harness differs from package pin")
+        raise ValueError("offline verifier harness differs from package pin")
 
     with tempfile.TemporaryDirectory(prefix="v33-offline-evm-") as tmp:
         root = Path(tmp)
@@ -54,14 +55,26 @@ def main():
             cwd=root, env=env, stdout=subprocess.PIPE, text=True,
         )
         if not result.stdout.strip():
-            sys.exit("Forge returned no verification result")
+            raise ValueError("Forge returned no verification result")
         suites = json.loads(result.stdout)
         tests = [test for suite in suites.values() for name, test in suite["test_results"].items()
                  if name == "test_offline_split_proof()"]
-        if result.returncode or len(tests) != 1 or tests[0]["status"] != "Success":
-            sys.exit(f"offline split verification failed: {tests[0].get('reason') if tests else 'no test result'}")
+        if len(tests) != 1:
+            raise ValueError("Forge did not report exactly one offline verification test")
+        test = tests[0]
+        if result.returncode == 1 and test["status"] == "Failure" and test.get("reason") in {
+            "V33 proof rejected", "V33 public words rejected"
+        }:
+            print(test["reason"], file=sys.stderr)
+            return 1
+        if result.returncode != 0 or test["status"] != "Success":
+            raise ValueError(f"offline verifier execution failed: {test.get('reason')}")
         print(f"{profile} accepted statement {statement} and recursion {recursion} using verifier SHA-256 {pin}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"offline verifier setup or execution failed: {error}", file=sys.stderr)
+        sys.exit(2)
