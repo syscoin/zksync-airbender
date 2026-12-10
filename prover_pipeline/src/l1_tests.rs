@@ -260,6 +260,7 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
     let loaded = load_and_validate_program(&source, &artifact).unwrap();
     let mut trusted = TrustedParams {
         schema_version: 1,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         program_hash: fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
         soundness_mode: SoundnessMode::PessimisticConjecture,
         programs: vec![],

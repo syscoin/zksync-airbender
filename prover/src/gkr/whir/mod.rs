@@ -357,6 +357,7 @@ impl<F: PrimeField + TwoAdicField, T: ColumnMajorMerkleTreeConstructor<F>>
         values_offset_major: &[Vec<F>],
         values_per_leaf: usize,
     ) -> [u32; 8] {
+        use crate::definitions::USE_REDUCED_BLAKE2_ROUNDS;
         use blake2s_u32::{Blake2sState, BLAKE2S_BLOCK_SIZE_U32_WORDS};
 
         debug_assert_eq!(values_offset_major.len(), values_per_leaf);
@@ -381,16 +382,20 @@ impl<F: PrimeField + TwoAdicField, T: ColumnMajorMerkleTreeConstructor<F>>
                 &*(buffer.as_ptr().add(block_start) as *const [u32; BLAKE2S_BLOCK_SIZE_U32_WORDS])
             };
             if block_idx == num_full_blocks - 1 && remainder == 0 {
-                h.absorb_final_block::<true>(block, BLAKE2S_BLOCK_SIZE_U32_WORDS, &mut output);
+                h.absorb_final_block::<USE_REDUCED_BLAKE2_ROUNDS>(
+                    block,
+                    BLAKE2S_BLOCK_SIZE_U32_WORDS,
+                    &mut output,
+                );
                 return output;
             }
-            h.absorb::<true>(block);
+            h.absorb::<USE_REDUCED_BLAKE2_ROUNDS>(block);
         }
 
         let mut last_block = [0u32; BLAKE2S_BLOCK_SIZE_U32_WORDS];
         let tail_start = num_full_blocks * BLAKE2S_BLOCK_SIZE_U32_WORDS;
         last_block[..remainder].copy_from_slice(&buffer[tail_start..]);
-        h.absorb_final_block::<true>(&last_block, remainder, &mut output);
+        h.absorb_final_block::<USE_REDUCED_BLAKE2_ROUNDS>(&last_block, remainder, &mut output);
         output
     }
 }

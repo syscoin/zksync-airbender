@@ -1,6 +1,8 @@
 use super::common::*;
 use crate::cs::gkr_compiler::GKRCircuitArtifact;
-use crate::definitions::{MerkleTreeCap, SecurityLevel, DEFAULT_CAP_SIZE};
+use crate::definitions::{
+    MerkleTreeCap, SecurityLevel, DEFAULT_CAP_SIZE, USE_REDUCED_BLAKE2_ROUNDS,
+};
 use crate::gkr::prover::prove_configured_with_gkr_with_backends;
 use crate::gkr::prover::setup::GKRSetup;
 use crate::gkr::prover::OperationMode;
@@ -245,7 +247,7 @@ pub fn prove_built_unified_trace(
         BabyBearField,
         BabyBearExt4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
         _,
         _,
     >(

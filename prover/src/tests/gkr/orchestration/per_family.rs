@@ -4,7 +4,7 @@ use super::common::{
 use super::delegations::deserialize_from_file;
 use crate::cs::gkr_compiler::GKRCircuitArtifact;
 use crate::cs::tables::TableDriver;
-use crate::definitions::SecurityLevel;
+use crate::definitions::{SecurityLevel, USE_REDUCED_BLAKE2_ROUNDS};
 use crate::gkr::prover::setup::GKRSetup;
 use crate::gkr::prover::{
     prove_configured_with_gkr_with_storage, prove_configured_with_gkr_with_storage_and_backend,
@@ -168,7 +168,7 @@ pub fn prove_built_family_trace_with_prover_config_and_gkr_backend<
         BabyBearField,
         BabyBearExt4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
         _,
         _,
     >(
@@ -293,7 +293,7 @@ pub fn prove_built_family_trace_on_disk_setup(
         BabyBearField,
         BabyBearExt4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
     >(
         circuit,
         external_challenges,
@@ -342,7 +342,7 @@ pub fn prove_built_family_trace_with_rs_source(
         BabyBearField,
         BabyBearExt4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
     >(
         circuit,
         external_challenges,
@@ -679,7 +679,7 @@ pub fn prove_inits_and_teardowns(
         BabyBearField,
         BabyBearExt4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
         _,
         _,
     >(

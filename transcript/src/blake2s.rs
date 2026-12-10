@@ -94,8 +94,9 @@ impl<const REDUCED_ROUNDS: bool> Blake2sTranscript<REDUCED_ROUNDS> {
         debug_assert!(num_blocks * BLAKE2S_BLOCK_SIZE_U32_WORDS <= buf.len());
         let last_active = total_words - (num_blocks - 1) * BLAKE2S_BLOCK_SIZE_U32_WORDS;
         #[cfg(all(target_arch = "riscv32", feature = "special_opcodes_extension"))]
-        {
-            const { assert!(REDUCED_ROUNDS) };
+        if REDUCED_ROUNDS {
+            // This assembly helper implements exactly seven rounds. Use the
+            // const-generic state-based path below for ten rounds.
             hasher.t = 0;
             unsafe {
                 for i in 0..num_blocks - 1 {
@@ -119,8 +120,8 @@ impl<const REDUCED_ROUNDS: bool> Blake2sTranscript<REDUCED_ROUNDS> {
                     true,
                 );
             }
+            return;
         }
-        #[cfg(not(all(target_arch = "riscv32", feature = "special_opcodes_extension")))]
         {
             hasher.reset_with_chaining_value(&seed.0);
             unsafe {
@@ -539,7 +540,11 @@ impl<const REDUCED_ROUNDS: bool> TranscriptState<REDUCED_ROUNDS> {
     }
 
     #[inline(always)]
-    pub fn commit<const N: usize>(&mut self, buf: &mut CommitBuf<N>, data_words: usize) {
+    pub fn commit<const N: usize>(
+        &mut self,
+        buf: &mut CommitBuf<N, REDUCED_ROUNDS>,
+        data_words: usize,
+    ) {
         buf.commit(&mut self.hasher, &mut self.seed, data_words);
     }
 
@@ -1055,11 +1060,15 @@ mod raw_draw_tests {
         let mut state = TranscriptState::<REDUCED_ROUNDS>::new(
             Blake2sTranscript::<REDUCED_ROUNDS>::commit_initial(&[1, 2, 3]),
         );
-        let mut buf = CommitBuf::<16>::new();
-        for i in 0..5 {
-            buf.data_write(i, 100 + i as u32);
+        let mut buf = CommitBuf::<16, REDUCED_ROUNDS>::new();
+        let words = [100, 101, 102, 103, 104];
+        for (i, word) in words.into_iter().enumerate() {
+            buf.data_write(i, word);
         }
-        state.commit(&mut buf, 5);
+        let mut expected = state.seed;
+        Blake2sTranscript::<REDUCED_ROUNDS>::commit_with_seed(&mut expected, &words);
+        state.commit(&mut buf, words.len());
+        assert_eq!(state.seed, expected);
 
         let seed = state.seed;
         let digest = *state.draw_digest();

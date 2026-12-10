@@ -1,10 +1,16 @@
 use super::{L1Bundle, ProofCounts, ProofTarget, ProofTimingsMs, SecurityLevel, SoundnessMode};
 use full_statement_verifier::program_proof::ProgramProof;
+use prover::definitions::INNER_BLAKE2S_ROUNDS;
 use serde::{Deserialize, Serialize};
 use setups::Setups;
 
 /// The current proof artifact schema.
 pub const ARTIFACT_SCHEMA_VERSION: u32 = 5;
+
+/// Artifacts written before the round-count field existed used seven rounds.
+pub(super) const fn legacy_inner_blake2s_rounds() -> u8 {
+    7
+}
 
 /// JSON proof artifact, schema v5. `proof` + `setups` are enough to verify natively; `chain_end_params` is the ordered list of layer
 /// `end_params` from base onward, from which the recursion chain state after
@@ -16,6 +22,9 @@ pub struct ProofArtifact {
     pub schema_version: u32,
     pub security_level: SecurityLevel,
     pub soundness_mode: SoundnessMode,
+    /// Metadata checked against this build, never a selector supplied by the proof.
+    #[serde(default = "legacy_inner_blake2s_rounds")]
+    pub inner_blake2s_rounds: u8,
     pub target: ProofTarget,
     pub batch_id: u64,
     /// `proof.executed_cycles()` of the artifact's (final) proof layer.
@@ -61,6 +70,12 @@ fn deserialize_artifact_version<'de, D: serde::Deserializer<'de>>(
 impl ProofArtifact {
     /// Admit the caller's soundness mode and the fixed pipeline Blake modes.
     pub fn validate_expected_mode(&self, expected: SoundnessMode) -> Result<(), String> {
+        if self.inner_blake2s_rounds != INNER_BLAKE2S_ROUNDS {
+            return Err(format!(
+                "InnerBlake2sProfileMismatch: expected {INNER_BLAKE2S_ROUNDS}, artifact is {}",
+                self.inner_blake2s_rounds
+            ));
+        }
         for tag in [&self.blake_unrolled, &self.blake_bridge, &self.blake_final] {
             if tag != verifier_common::fsv_binaries::BlakeMode::Compression.tag() {
                 return Err(format!(
@@ -88,6 +103,7 @@ mod tests {
             schema_version: ARTIFACT_SCHEMA_VERSION,
             security_level: SecurityLevel::Sec100,
             soundness_mode: mode,
+            inner_blake2s_rounds: INNER_BLAKE2S_ROUNDS,
             target: ProofTarget::Base,
             batch_id: 0,
             cycles: 0,
@@ -132,6 +148,22 @@ mod tests {
         assert!(value.get("timings_ms").is_none());
         let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
         assert_eq!(decoded.timings_ms.total_ms, 0);
+    }
+
+    #[test]
+    fn legacy_round_profile_is_rejected() {
+        let mode = SoundnessMode::DEFAULT;
+        let mut value = serde_json::to_value(artifact(mode)).unwrap();
+        let matching: ProofArtifact = serde_json::from_value(value.clone()).unwrap();
+        matching.validate_expected_mode(mode).unwrap();
+
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("inner_blake2s_rounds");
+        let legacy: ProofArtifact = serde_json::from_value(value).unwrap();
+        let err = legacy.validate_expected_mode(mode).unwrap_err();
+        assert!(err.starts_with("InnerBlake2sProfileMismatch"), "{err}");
     }
 
     #[test]

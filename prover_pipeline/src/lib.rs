@@ -1190,6 +1190,7 @@ fn finalize_artifact(
     let chain = rebuild_chain(&state.chain_end_params).expect("chain history is non-empty");
     ProofArtifact {
         schema_version: ARTIFACT_SCHEMA_VERSION,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         security_level: COMPILED_SECURITY_LEVEL,
         soundness_mode: config.soundness_mode,
         target: config.target,
@@ -1249,6 +1250,8 @@ pub fn unified_verification_chain_hashes_in_mode(
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TrustedParams {
     schema_version: u32,
+    #[serde(default = "artifact::legacy_inner_blake2s_rounds")]
+    inner_blake2s_rounds: u8,
     program_hash: [u8; 32],
     soundness_mode: SoundnessMode,
     programs: Vec<TrustedProgramParams>,
@@ -1365,6 +1368,7 @@ pub fn compute_trusted_params(
     }
     Ok(TrustedParams {
         schema_version: 1,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         program_hash: fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
         soundness_mode,
         programs,
@@ -1374,6 +1378,11 @@ pub fn compute_trusted_params(
 impl TrustedParams {
     fn validate(&self, loaded: &LoadedProgram, expected_mode: SoundnessMode) {
         assert_eq!(self.schema_version, 1, "unsupported trusted params schema");
+        assert_eq!(
+            self.inner_blake2s_rounds,
+            prover::definitions::INNER_BLAKE2S_ROUNDS,
+            "trusted params inner BLAKE2s profile mismatch"
+        );
         assert_eq!(
             self.program_hash,
             fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
@@ -1407,6 +1416,9 @@ impl TrustedParams {
     }
 
     fn resolve(&self, program: ChainProgram) -> Result<&TrustedProgramParams, String> {
+        if self.inner_blake2s_rounds != prover::definitions::INNER_BLAKE2S_ROUNDS {
+            return Err("trusted params inner BLAKE2s profile mismatch".into());
+        }
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, machine) => {

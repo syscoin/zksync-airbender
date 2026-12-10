@@ -163,6 +163,23 @@ impl<const REDUCED_ROUNDS: bool> Blake2sTranscript<REDUCED_ROUNDS> {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn full_round_pow_matches_blake2s_vector() {
+    // Independent hashlib BLAKE2s-256 over seed words 0..8 and the LE u64 nonce.
+    let seed = Seed([0, 1, 2, 3, 4, 5, 6, 7]);
+    let (advanced, nonce) =
+        Blake2sTranscript::<false>::search_pow(&seed, 9, &Worker::new_with_num_threads(1));
+    assert_eq!(nonce, 113);
+    assert_eq!(
+        advanced.0,
+        [
+            0x004bc698, 0x747a8fde, 0xa4234ac1, 0x93cde996, 0xc7363292, 0x78384c7a, 0x38e339ad,
+            0xc53a351d,
+        ]
+    );
+}
+
 #[cfg(all(test, feature = "deterministic_pow"))]
 mod tests {
     use super::*;
