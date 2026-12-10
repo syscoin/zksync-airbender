@@ -41,7 +41,11 @@ fn check_packed(
             log_lde_factor,
             log_values_per_leaf,
             cap_log: 3,
-            skip_bottom: 10,
+            skip_bottom: if pack_log2 == 2 && raw_columns == 96 {
+                9
+            } else {
+                10
+            },
         };
         let packed_columns = raw_columns.div_ceil(1 << pack_log2);
         let rows = 1usize << log_rows;
