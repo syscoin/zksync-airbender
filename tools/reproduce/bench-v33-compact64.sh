@@ -25,11 +25,12 @@ mkdir -- "$out"
 cd "$root"
 unset AB_PESSIMISTIC_L1_WHIR_SCHEDULE
 export RUST_MIN_STACK=${RUST_MIN_STACK:-1073741824}
-target=${CARGO_TARGET_DIR:-"$out/target"}
+target_root=${CARGO_TARGET_DIR:-"$out/target"}
+revision=$(git rev-parse HEAD)
 mode=pessimistic-conjecture
 memory_preset=${GPU_MEMORY_PRESET:-30gib}
 sha256sum -- "$elf" "$proof" "$trusted" "$outer_verifier" > "$out/inputs.sha256"
-git rev-parse HEAD > "$out/source.sha"
+printf '%s\n' "$revision" > "$out/source.sha"
 nvidia-smi -L > "$out/hardware.txt"
 gpu_uuid=$(nvidia-smi -i "${GPU_INDEX:-0}" --query-gpu=uuid --format=csv,noheader)
 [[ $gpu_uuid =~ ^GPU-[0-9a-fA-F-]+$ ]] || { echo 'Expected one physical CUDA GPU' >&2; exit 2; }
@@ -49,6 +50,9 @@ for profile in "${runs[@]}"; do
         export AB_V33_COMPACT64_BENCH=1
         export_flags+=(--compact64-benchmark)
     fi
+    # Cargo can treat an older checkout's path dependency as fresh when the
+    # absolute target is shared and source timestamps predate the cached build.
+    target="$target_root/$revision/$profile"
     cargo build --locked --release -p cli --features gpu --target-dir "$target" > "$dir/build.log" 2>&1
     cli="$target/release/cli"
     sha256sum "$cli" > "$dir/cli.sha256"
