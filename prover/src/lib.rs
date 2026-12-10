@@ -25,6 +25,13 @@ pub mod allocation_pool;
 pub mod cap_holder;
 #[cfg(feature = "prover")]
 pub mod gkr;
+
+/// Build-time opt-in for the isolated V33 compact measurement profile.
+/// Non-benchmark builds retain the existing proof protocol.
+pub const V33_COMPACT64_BENCH: bool = match option_env!("AB_V33_COMPACT64_BENCH") {
+    Some(value) => value.as_bytes().len() == 1 && value.as_bytes()[0] == b'1',
+    None => false,
+};
 #[cfg(feature = "prover")]
 pub mod merkle_trees;
 // #[cfg(feature = "prover")]

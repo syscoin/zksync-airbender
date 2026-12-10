@@ -281,7 +281,11 @@ DEVICE_FORCEINLINE digest digest_from_state(const u64 state[25]) {
   return result;
 }
 
+#if defined(AB_V33_COMPACT64_BENCH)
+constexpr unsigned MERKLE_DIGEST_BYTES = 32;
+#else
 constexpr unsigned MERKLE_DIGEST_BYTES = 25;
+#endif
 
 DEVICE_FORCEINLINE digest truncate_merkle_digest(digest value) {
 #pragma unroll
