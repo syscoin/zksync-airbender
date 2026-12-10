@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-PROFILES = {"compact37": (37, 25), "compact64": (64, 32)}
+PROFILES = {"legacy37": (7, 37, 25), "compact37": (10, 37, 25), "compact64": (10, 64, 32)}
 SPLIT_REVISION = "e4ae847b2aace4595d204a4858e2c2edaeb21c44"
 
 
@@ -26,8 +26,8 @@ def main():
         sys.exit("split verifier package differs from independent SHA-256 pin")
     manifest = json.loads(raw)
     if (manifest["profile"] != profile or manifest["split_revision"] != SPLIT_REVISION
-            or manifest["inner_blake2s_rounds"] != 10
-            or (manifest["outer_openings"], manifest["merkle_digest_bytes"]) != PROFILES[profile]):
+            or (manifest["inner_blake2s_rounds"], manifest["outer_openings"],
+                manifest["merkle_digest_bytes"]) != PROFILES[profile]):
         sys.exit("split verifier package has the wrong profile")
     harness = (Path(__file__).resolve().parent / "compact-split" / "OfflineSplit.t.sol").read_bytes()
     if hashlib.sha256(harness).hexdigest() != manifest["harness_sha256"]:
