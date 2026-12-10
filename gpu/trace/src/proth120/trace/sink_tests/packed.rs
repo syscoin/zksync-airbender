@@ -19,6 +19,7 @@ use crate::trace::holder::{TraceHolder, TreesCacheMode, PARTIAL_TREE_REDUCTION_L
 
 fn check_packed(
     raw_columns: usize,
+    pack_log2: u32,
     query_count: usize,
     log_lde_factor: u32,
     log_values_per_leaf: u32,
@@ -35,7 +36,6 @@ fn check_packed(
         // Reduced traces with production column packing. A cap of eight has one
         // top layer at LDE 16 and lies below the coset roots at LDE 2.
         let log_rows = 15;
-        let pack_log2 = 3;
         let log_packed = log_rows + pack_log2;
         let cfg = PackedCommitConfig {
             log_lde_factor,
@@ -43,7 +43,7 @@ fn check_packed(
             cap_log: 3,
             skip_bottom: 10,
         };
-        let packed_columns = raw_columns.div_ceil(8);
+        let packed_columns = raw_columns.div_ceil(1 << pack_log2);
         let rows = 1usize << log_rows;
         let flat = super::random_values(rows * raw_columns, raw_columns as u64);
         let columns: Vec<&[PR]> = flat.chunks_exact(rows).collect();
@@ -220,7 +220,7 @@ fn check_packed(
 #[cfg(not(no_cuda))]
 fn sink_commit_matches_reference() {
     for columns in [96, 10] {
-        check_packed(columns, 0, 4, 1);
+        check_packed(columns, 3, 0, 4, 1);
     }
 }
 
@@ -228,25 +228,33 @@ fn sink_commit_matches_reference() {
 #[cfg(not(no_cuda))]
 fn sink_open_queries_matches_gathers() {
     for columns in [96, 10] {
-        check_packed(columns, 12, 4, 1);
-        check_packed(columns, 12, 1, 2);
+        check_packed(columns, 3, 12, 4, 1);
+        check_packed(columns, 3, 12, 1, 2);
     }
 }
 
 #[test]
 #[cfg(not(no_cuda))]
 fn sink_fold3_main_matches_reference() {
-    check_packed(96, 12, 2, 3);
+    check_packed(96, 3, 12, 2, 3);
 }
 
 #[test]
 #[cfg(not(no_cuda))]
 fn sink_fold3_setup_matches_reference() {
-    check_packed(10, 12, 4, 3);
+    check_packed(10, 3, 12, 4, 3);
 }
 
 #[test]
 #[cfg(not(no_cuda))]
 fn sink_open_queries_multiple_batches_match_reference() {
-    check_packed(10, 1025, 1, 3);
+    check_packed(10, 3, 1025, 1, 3);
+}
+
+#[test]
+#[cfg(not(no_cuda))]
+fn wrap22_packed_commit_and_open_match_reference() {
+    for columns in [96, 10] {
+        check_packed(columns, 2, 12, 4, 1);
+    }
 }

@@ -138,7 +138,7 @@ pub mod l1_wrap {
     use std::path::PathBuf;
     use std::sync::OnceLock;
 
-    pub const PESSIMISTIC_TRACE_LEN_LOG2: usize = 21;
+    pub const PESSIMISTIC_TRACE_LEN_LOG2: usize = if crate::V33_WRAP22_BENCH { 22 } else { 21 };
     pub const ETHPROOFS_TRACE_LEN_LOG2: usize = 22;
     pub const PACK_LOG2: usize = 3;
     pub const EXPLICIT_OUTPUT_LOG2: usize = 2;
@@ -171,6 +171,14 @@ pub mod l1_wrap {
         CONFIG
             .get_or_init(|| {
                 let mut config = default_pessimistic_packed_prover_config();
+                if crate::V33_WRAP22_BENCH {
+                    assert!(
+                        std::env::var_os(SCHEDULE_ENV).is_none(),
+                        "wrap22 benchmark forbids a second schedule override"
+                    );
+                    assert_eq!(config.whir_message_size_log2(), 24);
+                    config.validate_for_whir_message_size(24);
+                }
                 if crate::V33_COMPACT64_BENCH {
                     assert!(
                         std::env::var_os(SCHEDULE_ENV).is_none(),
@@ -238,7 +246,11 @@ pub mod l1_wrap {
                 cap_size: CAP_SIZE,
                 base_round: crate::gkr::prover_config::WhirBaseRoundSchedule {
                     lde_factor_log2: PESSIMISTIC_BASE_LDE_FACTOR.trailing_zeros() as usize,
-                    physical_packing_log2: PACK_LOG2,
+                    physical_packing_log2: if crate::V33_WRAP22_BENCH {
+                        2
+                    } else {
+                        PACK_LOG2
+                    },
                     fold_log2: 1,
                     batching_pow_bits: None,
                     folding_pow_bits: 10,

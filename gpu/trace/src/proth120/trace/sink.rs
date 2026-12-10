@@ -46,6 +46,8 @@ macro_rules! leaf_sink_kernel {
 }
 leaf_sink_kernel!(ab_pr_leaf_sink_2_1_3_commit_kernel);
 leaf_sink_kernel!(ab_pr_leaf_sink_12_1_3_commit_kernel);
+leaf_sink_kernel!(ab_pr_leaf_sink_3_1_3_commit_kernel);
+leaf_sink_kernel!(ab_pr_leaf_sink_24_1_3_commit_kernel);
 leaf_sink_kernel!(ab_pr_leaf_sink_1_4_5_residue_tree_kernel);
 leaf_sink_kernel!(ab_pr_leaf_sink_1_5_5_residue_tree_kernel);
 leaf_sink_kernel!(ab_pr_leaf_sink_1_6_5_residue_tree_kernel);
@@ -86,6 +88,8 @@ macro_rules! leaf_open_kernel {
 }
 leaf_open_kernel!(ab_pr_leaf_sink_2_1_3_open_kernel);
 leaf_open_kernel!(ab_pr_leaf_sink_12_1_3_open_kernel);
+leaf_open_kernel!(ab_pr_leaf_sink_3_1_3_open_kernel);
+leaf_open_kernel!(ab_pr_leaf_sink_24_1_3_open_kernel);
 leaf_open_kernel!(ab_pr_leaf_sink_12_2_3_open_kernel);
 leaf_open_kernel!(ab_pr_leaf_sink_2_2_3_open_kernel);
 leaf_open_kernel!(ab_pr_leaf_sink_2_3_3_open_kernel);
@@ -95,6 +99,8 @@ fn leaf_open_function(columns: u32, log_v: u32) -> Option<LeafOpenFunction> {
     Some(LeafOpenFunction(match (columns, log_v) {
         (2, 1) => ab_pr_leaf_sink_2_1_3_open_kernel,
         (12, 1) => ab_pr_leaf_sink_12_1_3_open_kernel,
+        (3, 1) => ab_pr_leaf_sink_3_1_3_open_kernel,
+        (24, 1) => ab_pr_leaf_sink_24_1_3_open_kernel,
         (2, 2) => ab_pr_leaf_sink_2_2_3_open_kernel,
         (12, 2) => ab_pr_leaf_sink_12_2_3_open_kernel,
         (2, 3) => ab_pr_leaf_sink_2_3_3_open_kernel,
@@ -130,6 +136,8 @@ fn leaf_sink_function(
     Some(LeafSinkFunction(match (columns, log_v, tree_depth, mode) {
         (2, 1, 3, SinkMode::Commit) => ab_pr_leaf_sink_2_1_3_commit_kernel,
         (12, 1, 3, SinkMode::Commit) => ab_pr_leaf_sink_12_1_3_commit_kernel,
+        (3, 1, 3, SinkMode::Commit) => ab_pr_leaf_sink_3_1_3_commit_kernel,
+        (24, 1, 3, SinkMode::Commit) => ab_pr_leaf_sink_24_1_3_commit_kernel,
         (1, 4, 5, SinkMode::CoefficientTree { .. }) => ab_pr_leaf_sink_1_4_5_residue_tree_kernel,
         (1, 5, 5, SinkMode::CoefficientTree { .. }) => ab_pr_leaf_sink_1_5_5_residue_tree_kernel,
         (2, 2, 3, SinkMode::Commit) => ab_pr_leaf_sink_2_2_3_commit_kernel,

@@ -2,12 +2,15 @@
 # Generate a level-9 Osaka split verifier independently of any batch proof.
 set -euo pipefail
 if [[ $# != 4 || ! $3 =~ ^[0-9a-f]{64}$ ]]; then
-    echo 'usage: generate-v33-split-verifier.sh compact37|compact64 L1_WRAP_ELF PINNED_ELF_SHA256 OUTPUT_ROOT' >&2
+    echo 'usage: generate-v33-split-verifier.sh compact37|compact64|compact37_wrap22|compact64_wrap22 L1_WRAP_ELF PINNED_ELF_SHA256 OUTPUT_ROOT' >&2
     exit 2
 fi
+unset AB_V33_WRAP22_BENCH
 case $1 in
     compact37) export AB_V33_COMPACT64_BENCH=0 ;;
     compact64) export AB_V33_COMPACT64_BENCH=1 ;;
+    compact37_wrap22) export AB_V33_COMPACT64_BENCH=0 AB_V33_WRAP22_BENCH=1 ;;
+    compact64_wrap22) export AB_V33_COMPACT64_BENCH=1 AB_V33_WRAP22_BENCH=1 ;;
     *) echo 'unknown outer profile' >&2; exit 2 ;;
 esac
 # The retained seven-round ELF has the correct descriptor and path for this
@@ -52,7 +55,10 @@ stage = Path(sys.argv[1])
 source, split, profile, elf_sha = sys.argv[2:]
 artifact = json.loads((stage / 'project/out/GkrWhirVerifier.sol/GkrWhirVerifier.json').read_bytes())
 manifest = json.loads((stage / 'project/src/setup.json').read_bytes())
-if (manifest['outer_openings'], manifest['merkle_digest_bytes']) != {'compact37': (37, 25), 'compact64': (64, 32)}[profile]:
+geometry = (22, 2) if profile.endswith('_wrap22') else (21, 3)
+if (manifest['trace_len_log2'], manifest['pack_log2']) != geometry:
+    sys.exit("compiled trace or packing differs from requested profile")
+if (manifest['outer_openings'], manifest['merkle_digest_bytes']) != {'compact37': (37, 25), 'compact64': (64, 32)}[profile.split('_')[0]]:
     sys.exit("compiled wrap profile differs from requested profile")
 if artifact['metadata']['compiler']['version'].split('+')[0] != '0.8.38':
     sys.exit("expected solc 0.8.38")

@@ -26,6 +26,12 @@ pub mod cap_holder;
 #[cfg(feature = "prover")]
 pub mod gkr;
 
+/// Qualification-only wrap for final verifier guests exceeding the 2^21 row circuit.
+pub const V33_WRAP22_BENCH: bool = match option_env!("AB_V33_WRAP22_BENCH") {
+    Some(value) => value.len() == 1 && value.as_bytes()[0] == b'1',
+    None => false,
+};
+
 /// Build-time opt-in for the isolated V33 compact measurement profile.
 /// Non-benchmark builds retain the existing proof protocol.
 pub const V33_COMPACT64_BENCH: bool = match option_env!("AB_V33_COMPACT64_BENCH") {
