@@ -758,7 +758,7 @@ fn prove_unified_execution_with_replayer_impl<
                 BabyBearField,
                 BabyBearExt4,
                 DefaultTreeConstructor,
-                Blake2sTranscript,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
                 _,
                 _,
             >(

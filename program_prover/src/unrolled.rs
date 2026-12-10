@@ -1243,7 +1243,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
                 BabyBearField,
                 BabyBearExt4,
                 DefaultTreeConstructor,
-                Blake2sTranscript,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
                 _,
                 _,
             >(
@@ -1392,7 +1392,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
                 BabyBearField,
                 BabyBearExt4,
                 DefaultTreeConstructor,
-                Blake2sTranscript,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
                 _,
                 _,
             >(
@@ -1474,7 +1474,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
                 BabyBearField,
                 BabyBearExt4,
                 DefaultTreeConstructor,
-                Blake2sTranscript,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
                 _,
                 _,
             >(
@@ -1823,7 +1823,7 @@ pub(crate) fn prove_delegation_circuit<
             BabyBearField,
             BabyBearExt4,
             DefaultTreeConstructor,
-            Blake2sTranscript,
+            Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
             _,
             _,
         >(
