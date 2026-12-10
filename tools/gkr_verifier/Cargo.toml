@@ -40,6 +40,11 @@ default = ["blake2_with_compression"]
 # instrumentation needs std, so it exists only in host builds of `verifier`.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("verifier_stats"))'] }
 
+[[bin]]
+name = "blake2s_mop_vectors"
+path = "src/bin/blake2s_mop_vectors.rs"
+required-features = ["special_opcodes_extension"]
+
 # --- Full-statement verifiers (production; `full_statement_verifiers/<name>_<blake>.elf`),
 # wired to the pessimistic-conjecture (production) circuit verifiers. The exact set of built
 # guests is `verifier_common::fsv_binaries::FSV_REGISTRY`. ---
