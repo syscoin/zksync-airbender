@@ -164,6 +164,14 @@ impl CudaArchive {
         for (key, value) in &self.extra_defines {
             config.define(key, value);
         }
+        // These Keccak headers are compiled into more than the gpu_hash archive.
+        // Use the same build switch for all CUDA targets, including their caches.
+        let compact64 = matches!(env::var("AB_V33_COMPACT64_BENCH").as_deref(), Ok("1"));
+        println!("cargo:rerun-if-env-changed=AB_V33_COMPACT64_BENCH");
+        config.define(
+            "AB_V33_COMPACT64_BENCH",
+            if compact64 { "ON" } else { "OFF" },
+        );
         let dst = config.build();
 
         println!("cargo:rustc-link-search=native={}", dst.display());
