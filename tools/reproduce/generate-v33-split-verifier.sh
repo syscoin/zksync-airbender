@@ -21,6 +21,9 @@ unset AB_PESSIMISTIC_L1_WHIR_SCHEDULE
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 split=e4ae847b2aace4595d204a4858e2c2edaeb21c44
 revision=$(git -C "$root" rev-parse HEAD)
+if [[ -n ${CARGO_TARGET_DIR:-} ]]; then
+    export CARGO_TARGET_DIR="$CARGO_TARGET_DIR/$revision/$split/$1"
+fi
 git -C "$root" cat-file -e "$split^{commit}" || { echo "Fetch split generator $split first" >&2; exit 2; }
 elf=$(realpath "$2")
 mkdir -p -- "$4"
