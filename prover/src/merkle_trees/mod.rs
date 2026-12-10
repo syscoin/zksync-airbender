@@ -1,4 +1,4 @@
-use crate::definitions::{DIGEST_SIZE_U32_WORDS, LeafInclusionVerifier, MerkleTreeCap};
+use crate::definitions::{LeafInclusionVerifier, MerkleTreeCap, DIGEST_SIZE_U32_WORDS};
 use field::PrimeField;
 use std::borrow::Cow;
 
