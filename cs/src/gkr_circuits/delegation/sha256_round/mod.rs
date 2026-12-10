@@ -1,4 +1,4 @@
-//! Experimental V33 GKR circuit port of Syscoin V7's SHA-256 round at CSR 0x7cb.
+//! Experimental V33 GKR circuit at CSR 0x7d0, ported from Syscoin V7's SHA-256 round.
 //! This module does not admit the CSR into any production circuit or program.
 use super::keccak_f1600_gadgets::split_bytes;
 use super::*;
