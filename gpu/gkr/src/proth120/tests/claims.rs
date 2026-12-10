@@ -107,7 +107,7 @@ fn pr_merge_claims_matches_cpu() {
             PR::new((1u128 << 80) + 19),
         ],
     ] {
-        for pack_log2 in [3u32] {
+        for pack_log2 in [2u32, 3] {
             let extra = &full_extra[..pack_log2 as usize];
             let d_extra = upload(extra, &context);
             for count in [96usize, 10] {

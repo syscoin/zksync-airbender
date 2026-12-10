@@ -129,8 +129,8 @@ impl GkrOutputPr {
 
 fn assert_supported_pack_pr(pack_log2: u32) {
     assert!(
-        pack_log2 == 3,
-        "Proth120 packed merge requires pack_log2 3, got {pack_log2}"
+        matches!(pack_log2, 2 | 3),
+        "Proth120 packed merge requires pack_log2 2 or 3, got {pack_log2}"
     );
 }
 
