@@ -59,3 +59,34 @@ verification artifacts cannot qualify either build. Follow the
 Its export command explicitly requires `--compact64-benchmark`.
 Proofs and setup commitments from the old digest width cannot be reused as
 Compact64 L1 artifacts; the input compression proof can be shared.
+
+## Independent Osaka verifier
+
+The split implementation is pinned at `e4ae847b2aace4595d204a4858e2c2edaeb21c44`.
+The generator uses that implementation with this checkout's encoder, query schedule and
+Merkle digest width. It recomputes the level-9 setup frontier, cap and final PC from the
+independently hashed, regenerated ten-round **L1 recursion verifier ELF**. The application
+guest and a proof artifact are distinct inputs. Generating the setup commitments requires
+a high-memory proving host. Install the repository toolchain, Forge and local solc versions
+0.8.38 (wrap) and 0.8.28 (offline harness), then generate both profiles.
+
+```bash
+git fetch origin e4ae847b2aace4595d204a4858e2c2edaeb21c44
+for profile in compact37 compact64; do
+  tools/reproduce/generate-v33-split-verifier.sh "$profile" "$L1_WRAP_ELF" "$L1_WRAP_ELF_SHA256" "$VERIFIERS"
+done
+```
+
+Transfer the packages to the benchmark host and supply the two SHA-256 identities recorded
+by the independent generation run. The callback creates a local Osaka EVM, deploys each
+package's setup and verifier, and requires both the registry callback and the return data
+to match the supplied 32-byte words. Set `V33_WRAP_SOLC` and `V33_HARNESS_SOLC` if using
+compiler paths. The package binds the offline harness source digest.
+
+```bash
+export V33_SPLIT_VERIFIERS="$VERIFIERS"
+export V33_COMPACT37_VERIFIER_SHA256="$PINNED_COMPACT37_SHA256"
+export V33_COMPACT64_VERIFIER_SHA256="$PINNED_COMPACT64_SHA256"
+tools/reproduce/bench-v33-compact64.sh "$OUT_DIR" "$APP_ELF" "$COMPRESSION_PROOF" "$TRUSTED_PARAMS" \
+  "$EXPECTED_STATEMENT" "$EXPECTED_RECURSION" "$PWD/tools/reproduce/verify-v33-compact.py"
+```
