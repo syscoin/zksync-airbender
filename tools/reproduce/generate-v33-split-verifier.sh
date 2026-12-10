@@ -10,6 +10,13 @@ case $1 in
     compact64) export AB_V33_COMPACT64_BENCH=1 ;;
     *) echo 'unknown outer profile' >&2; exit 2 ;;
 esac
+# The retained seven-round ELF has the correct descriptor and path for this
+# circuit, so a valid file hash alone would let it be mislabeled as ten-round.
+legacy_wrap_sha256=0ad3823312b006feccbf0f96de9a4facbc3efef6c283149901dba90574d7d1cc
+if [[ $3 == "$legacy_wrap_sha256" ]]; then
+    echo 'The pinned L1 wrap ELF is the retained seven-round guest. Regenerate the ten-round guest first.' >&2
+    exit 2
+fi
 unset AB_PESSIMISTIC_L1_WHIR_SCHEDULE
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 split=e4ae847b2aace4595d204a4858e2c2edaeb21c44
