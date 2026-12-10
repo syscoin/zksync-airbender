@@ -41,15 +41,23 @@ case ${COMPACT_BENCH_ORDER:-baseline-first} in
     candidate-first) runs=(compact64 compact37) ;;
     *) echo 'COMPACT_BENCH_ORDER must be baseline-first or candidate-first' >&2; exit 2 ;;
 esac
+case ${AB_V33_WRAP22_BENCH:-0} in
+    0|1) export AB_V33_WRAP22_BENCH=${AB_V33_WRAP22_BENCH:-0} ;;
+    *) echo 'AB_V33_WRAP22_BENCH must be 0 or 1' >&2; exit 2 ;;
+esac
 for profile in "${runs[@]}"; do
-    dir="$out/$profile"
-    mkdir -- "$dir"
     export AB_V33_COMPACT64_BENCH=0
     export_flags=()
     if [[ $profile == compact64 ]]; then
         export AB_V33_COMPACT64_BENCH=1
         export_flags+=(--compact64-benchmark)
     fi
+    if [[ $AB_V33_WRAP22_BENCH == 1 ]]; then
+        profile=${profile}_wrap22
+        export_flags+=(--wrap22-benchmark)
+    fi
+    dir="$out/$profile"
+    mkdir -- "$dir"
     # Cargo can treat an older checkout's path dependency as fresh when the
     # absolute target is shared and source timestamps predate the cached build.
     target="$target_root/$revision/$profile"
