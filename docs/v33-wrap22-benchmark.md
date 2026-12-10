@@ -59,4 +59,11 @@ An independent offline Osaka split verifier accepted all four exported proofs pe
 | Compact37 wrap22 | 70,235 | 2,312,033 | `c81a1f8452a7d5105f3b0383329fe920adf935a8dfcd0b8a4ce14da2ec66a3d1` | `abbf16a94fa78c669f9746baca70fbda8426dd7a7e25aef827527da50b5f8a20` |
 | Compact64 wrap22 | 118,642 | 3,283,239 | `ffcbf1bf342eaef943536ed9abaed2d5e75b1a9e866e196d349ab33b837cefcc` | `d222e6061557000e1734cc6fbd9bb0a3ba3e7d6047171e335aac4ff955b9bf8f` |
 
+| Profile | Cold full proof | Warm second proof | Exported proof SHA-256 |
+| --- | ---: | ---: | --- |
+| Compact37 wrap22 | 46.23–49.08 s | 18.35 s | `880fda12fc547b93e40700b4be42a996a3b888dfc74840158894a8020d44cc1f` |
+| Compact64 wrap22 | 48.68–51.52 s | 20.93 s | `ced878692baf58cfa2882da0cb9e41b70b3fdae7e24b6a81b89118ff21f1b881` |
+
+Both profiles reached 22,184 MiB of sampled total device memory. Peak host RSS was approximately 46.3–46.5 GiB. These measurements describe the private testnet workload and the 21 GiB prover arena on the rented RTX 5090.
+
 The benchmark used the public statement `b6a0e47cbd81124a86afa9b343b18a158e11c1c0a2c86a1def4cce1f67e1bab4`, independently derived recursion identity `229b945701ad493b3800991a19b732cc4f50b5e3eba46aaff90c1b92edd16662`, and trusted parameter file SHA-256 `6f60d8295e7c701828df9514dc8a673e8a27abd161a0231a6c7e59ff235e4893`. The private witness remains with the benchmark operator. Production deployment and release qualification are separate.
