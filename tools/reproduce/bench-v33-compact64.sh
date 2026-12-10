@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compare two isolated L1 wrap builds on the same GPU, using one compression proof.
 set -euo pipefail
-if [[ $# != 6 ]]; then
-    echo 'usage: bench-v33-compact64.sh OUT_DIR GUEST_ELF COMPRESSION_PROOF TRUSTED_PARAMS EXPECTED_STATEMENT EXPECTED_RECURSION' >&2
+if [[ $# != 7 ]]; then
+    echo 'usage: bench-v33-compact64.sh OUT_DIR GUEST_ELF COMPRESSION_PROOF TRUSTED_PARAMS EXPECTED_STATEMENT EXPECTED_RECURSION OUTER_VERIFIER' >&2
     exit 2
 fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -11,6 +11,8 @@ elf=$(realpath -- "$2")
 proof=$(realpath -- "$3")
 trusted=$(realpath -- "$4")
 statement=$5 recursion=$6
+outer_verifier=$(realpath -e -- "$7")
+[[ -f $outer_verifier && -x $outer_verifier ]] || { echo 'OUTER_VERIFIER must be an executable file' >&2; exit 2; }
 for value in "$statement" "$recursion"; do
     [[ $value =~ ^(0x)?[[:xdigit:]]{64}$ ]] || { echo 'Need independently expected 32-byte statement and recursion' >&2; exit 2; }
 done
@@ -26,7 +28,7 @@ export RUST_MIN_STACK=${RUST_MIN_STACK:-1073741824}
 target=${CARGO_TARGET_DIR:-"$out/target"}
 mode=pessimistic-conjecture
 memory_preset=${GPU_MEMORY_PRESET:-30gib}
-sha256sum "$elf" "$proof" "$trusted" > "$out/inputs.sha256"
+sha256sum -- "$elf" "$proof" "$trusted" "$outer_verifier" > "$out/inputs.sha256"
 git rev-parse HEAD > "$out/source.sha"
 nvidia-smi -L > "$out/hardware.txt"
 gpu_uuid=$(nvidia-smi -i "${GPU_INDEX:-0}" --query-gpu=uuid --format=csv,noheader)
@@ -80,8 +82,16 @@ PY
     "$cli" export-nevm-proof --elf "$elf" --trusted-params "$trusted" --proof "$dir/l1.json" \
         --output "$dir/proof.bin" --expected-statement "$statement" --expected-recursion "$recursion" "${export_flags[@]}" \
         2>&1 | tee "$dir/export.log"
+    # The export CLI verifies the inner proof, not the outer proof. Require an
+    # independent offline verifier, bound to both expected public words.
+    sha256sum -- "$dir/proof.bin" > "$dir/proof.sha256"
+    sha256sum --check --status "$out/inputs.sha256"
+    "$outer_verifier" "$profile" "$dir/proof.bin" "$statement" "$recursion" \
+        2>&1 | tee "$dir/outer-verify.log"
+    sha256sum --check --status "$dir/proof.sha256" "$out/inputs.sha256"
     bytes=$(wc -c < "$dir/proof.bin")
     awk -F, '{if ($5+0 > peak) peak=$5+0} END {if (!NR) exit 1; print "device_sample_peak_mib=" peak}' "$dir/vram.csv" > "$dir/summary.txt"
+    printf 'independent_outer_verifier_exit=0\n' >> "$dir/summary.txt"
     printf 'raw_proof_bytes=%s\nraw_headroom_to_128kib=%s\n' "$bytes" "$((131072-bytes))" >> "$dir/summary.txt"
     cat "$dir/summary.txt"
 done
