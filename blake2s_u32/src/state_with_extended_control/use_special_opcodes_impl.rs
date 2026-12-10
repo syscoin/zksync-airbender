@@ -1,311 +1,6 @@
 use super::*;
 use common_constants::mops::MOP_TRI_ADD;
 
-// #[inline(always)]
-// fn tri_add(a: u32, b: u32, mut c: u32) -> u32 {
-//     unsafe {
-//         core::arch::asm!(
-//             "mop.rr.{idx} {c}, {a}, {b}",
-//             a = in(reg) a,
-//             b = in(reg) b,
-//             c = inout(reg) c,
-//             idx = const MOP_TRI_ADD,
-//             options(nomem, nostack, preserves_flags)
-//         );
-//     }
-
-//     c
-// }
-
-// #[inline(always)]
-// fn xor_rotate<const AMT: u32>(a: u32, mut b: u32) -> u32 {
-//     unsafe {
-//         core::arch::asm!(
-//             "mop.r.{amt} {rd}, {rs1}",
-//             rs1 = in(reg) a,
-//             rd = inout(reg) b,
-//             amt = const AMT,
-//             options(nomem, nostack, preserves_flags)
-//         );
-//     }
-
-//     b
-// }
-
-// #[inline(always)]
-// fn spec_g_function(
-//     mut a: u32,
-//     mut b: u32,
-//     mut c: u32,
-//     mut d: u32,
-//     x: u32,
-//     y: u32,
-// ) -> (u32, u32, u32, u32) {
-//     a = tri_add(a, b, x);
-//     d = xor_rotate::<16>(a, d);
-//     c = c.wrapping_add(d);
-//     b = xor_rotate::<12>(c, b);
-//     a = tri_add(a, b, y);
-//     d = xor_rotate::<8>(a, d);
-//     c = c.wrapping_add(d);
-//     b = xor_rotate::<7>(c, b);
-
-//     (a, b, c, d)
-// }
-
-#[inline(always)]
-fn spec_g_function(
-    mut a: u32,
-    mut b: u32,
-    mut c: u32,
-    mut d: u32,
-    x: u32,
-    y: u32,
-) -> (u32, u32, u32, u32) {
-    unsafe {
-        core::arch::asm!(
-            "mop.rr.{idx} {a}, {b}, {x}",
-            "mop.r.16 {d}, {a}",
-            "add {c}, {c}, {d}",
-            "mop.r.12 {b}, {c}",
-            "mop.rr.{idx} {a}, {b}, {y}",
-            "mop.r.8 {d}, {a}",
-            "add {c}, {c}, {d}",
-            "mop.r.7 {b}, {c}",
-            a = inout(reg) a,
-            b = inout(reg) b,
-            c = inout(reg) c,
-            d = inout(reg) d,
-            x = in(reg) x,
-            y = in(reg) y,
-            idx = const MOP_TRI_ADD,
-            options(nomem, nostack, preserves_flags)
-        );
-    }
-
-    (a, b, c, d)
-}
-
-#[inline(always)]
-fn first_round_spec_mixing_function(
-    state: &[u32; BLAKE2S_STATE_WIDTH_IN_U32_WORDS],
-    t: u32,
-    finalization: u32,
-    message_block: &[u32; BLAKE2S_BLOCK_SIZE_U32_WORDS],
-    sigma: &[usize; 16],
-) -> [u32; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS] {
-    // mix rows and columns
-    unsafe {
-        let [mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7] = *state;
-
-        let [mut s8, mut s9, mut s10, mut s11, mut s12, mut s13, mut s14, mut s15] = IV;
-        s12 ^= t;
-        s14 ^= finalization;
-
-        (s0, s4, s8, s12) = spec_g_function(
-            s0,
-            s4,
-            s8,
-            s12,
-            *message_block.get_unchecked(sigma[0]),
-            *message_block.get_unchecked(sigma[1]),
-        );
-        (s1, s5, s9, s13) = spec_g_function(
-            s1,
-            s5,
-            s9,
-            s13,
-            *message_block.get_unchecked(sigma[2]),
-            *message_block.get_unchecked(sigma[3]),
-        );
-        (s2, s6, s10, s14) = spec_g_function(
-            s2,
-            s6,
-            s10,
-            s14,
-            *message_block.get_unchecked(sigma[4]),
-            *message_block.get_unchecked(sigma[5]),
-        );
-        (s3, s7, s11, s15) = spec_g_function(
-            s3,
-            s7,
-            s11,
-            s15,
-            *message_block.get_unchecked(sigma[6]),
-            *message_block.get_unchecked(sigma[7]),
-        );
-
-        (s0, s5, s10, s15) = spec_g_function(
-            s0,
-            s5,
-            s10,
-            s15,
-            *message_block.get_unchecked(sigma[8]),
-            *message_block.get_unchecked(sigma[9]),
-        );
-        (s1, s6, s11, s12) = spec_g_function(
-            s1,
-            s6,
-            s11,
-            s12,
-            *message_block.get_unchecked(sigma[10]),
-            *message_block.get_unchecked(sigma[11]),
-        );
-        (s2, s7, s8, s13) = spec_g_function(
-            s2,
-            s7,
-            s8,
-            s13,
-            *message_block.get_unchecked(sigma[12]),
-            *message_block.get_unchecked(sigma[13]),
-        );
-        (s3, s4, s9, s14) = spec_g_function(
-            s3,
-            s4,
-            s9,
-            s14,
-            *message_block.get_unchecked(sigma[14]),
-            *message_block.get_unchecked(sigma[15]),
-        );
-
-        [
-            s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15,
-        ]
-    }
-}
-
-#[inline(always)]
-fn spec_mixing_function(
-    state: &mut [u32; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS],
-    message_block: &[u32; BLAKE2S_BLOCK_SIZE_U32_WORDS],
-    sigma: &[usize; 16],
-) {
-    // mix rows and columns
-    unsafe {
-        let [mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7, mut s8, mut s9, mut s10, mut s11, mut s12, mut s13, mut s14, mut s15] =
-            *state;
-
-        (s0, s4, s8, s12) = spec_g_function(
-            s0,
-            s4,
-            s8,
-            s12,
-            *message_block.get_unchecked(sigma[0]),
-            *message_block.get_unchecked(sigma[1]),
-        );
-        (s1, s5, s9, s13) = spec_g_function(
-            s1,
-            s5,
-            s9,
-            s13,
-            *message_block.get_unchecked(sigma[2]),
-            *message_block.get_unchecked(sigma[3]),
-        );
-        (s2, s6, s10, s14) = spec_g_function(
-            s2,
-            s6,
-            s10,
-            s14,
-            *message_block.get_unchecked(sigma[4]),
-            *message_block.get_unchecked(sigma[5]),
-        );
-        (s3, s7, s11, s15) = spec_g_function(
-            s3,
-            s7,
-            s11,
-            s15,
-            *message_block.get_unchecked(sigma[6]),
-            *message_block.get_unchecked(sigma[7]),
-        );
-
-        (s0, s5, s10, s15) = spec_g_function(
-            s0,
-            s5,
-            s10,
-            s15,
-            *message_block.get_unchecked(sigma[8]),
-            *message_block.get_unchecked(sigma[9]),
-        );
-        (s1, s6, s11, s12) = spec_g_function(
-            s1,
-            s6,
-            s11,
-            s12,
-            *message_block.get_unchecked(sigma[10]),
-            *message_block.get_unchecked(sigma[11]),
-        );
-        (s2, s7, s8, s13) = spec_g_function(
-            s2,
-            s7,
-            s8,
-            s13,
-            *message_block.get_unchecked(sigma[12]),
-            *message_block.get_unchecked(sigma[13]),
-        );
-        (s3, s4, s9, s14) = spec_g_function(
-            s3,
-            s4,
-            s9,
-            s14,
-            *message_block.get_unchecked(sigma[14]),
-            *message_block.get_unchecked(sigma[15]),
-        );
-
-        *state = [
-            s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15,
-        ];
-    }
-}
-
-#[allow(dead_code)]
-#[inline(always)]
-#[unroll::unroll_for_loops]
-fn spec_round_function_reduced_rounds(
-    state: &[u32; BLAKE2S_STATE_WIDTH_IN_U32_WORDS],
-    t: u32,
-    finalization: u32,
-    message_block: &[u32; BLAKE2S_BLOCK_SIZE_U32_WORDS],
-) -> [u32; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS] {
-    #[cfg(feature = "verifier_stats")]
-    common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
-
-    // first one we make it from state
-    let mut ext_state =
-        first_round_spec_mixing_function(state, t, finalization, message_block, &SIGMAS[0]);
-
-    // reduced rounds
-    for i in 1..7 {
-        let sigma = &SIGMAS[i];
-        spec_mixing_function(&mut ext_state, message_block, sigma);
-    }
-
-    ext_state
-}
-
-#[inline(always)]
-#[unroll::unroll_for_loops]
-fn spec_round_function_full_rounds(
-    state: &[u32; BLAKE2S_STATE_WIDTH_IN_U32_WORDS],
-    t: u32,
-    finalization: u32,
-    message_block: &[u32; BLAKE2S_BLOCK_SIZE_U32_WORDS],
-) -> [u32; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS] {
-    #[cfg(feature = "verifier_stats")]
-    common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
-
-    // first one we make it from state
-    let mut ext_state =
-        first_round_spec_mixing_function(state, t, finalization, message_block, &SIGMAS[0]);
-
-    // full rounds
-    for i in 1..10 {
-        let sigma = &SIGMAS[i];
-        spec_mixing_function(&mut ext_state, message_block, sigma);
-    }
-
-    ext_state
-}
-
 macro_rules! blake2s_msg_load {
     ([$offset:literal]) => {
         concat!("lw a1, ", $offset, "(a0)\n")
@@ -406,6 +101,38 @@ macro_rules! blake2s_reduced_rounds {
     };
 }
 
+// The full variant appends SIGMAS[7..10] to the same seven register-resident rounds.
+macro_rules! blake2s_last_three_rounds {
+    () => {
+        concat!(
+            blake2s_g!(a2, a6, s4, s8; tp, ra),
+            blake2s_g!(a3, a7, s5, s9; t3, s0),
+            blake2s_g!(a4, s2, s6, s10; gp, [4]),
+            blake2s_g!(a5, s3, s7, s11; [12], t5),
+            blake2s_g!(a2, a7, s6, s11; t1, [0]),
+            blake2s_g!(a3, s2, s7, s8; s1, t0),
+            blake2s_g!(a4, s3, s4, s9; t4, t2),
+            blake2s_g!(a5, a6, s5, s10; [8], t6),
+            blake2s_g!(a2, a6, s4, s8; t2, s1),
+            blake2s_g!(a3, a7, s5, s9; s0, t5),
+            blake2s_g!(a4, s2, s6, s10; ra, [12]),
+            blake2s_g!(a5, s3, s7, s11; [0], t4),
+            blake2s_g!(a2, a7, s6, s11; gp, [8]),
+            blake2s_g!(a3, s2, s7, s8; tp, t3),
+            blake2s_g!(a4, s3, s4, s9; [4], t0),
+            blake2s_g!(a5, a6, s5, s10; t6, t1),
+            blake2s_g!(a2, a6, s4, s8; t6, [8]),
+            blake2s_g!(a3, a7, s5, s9; t4, t0),
+            blake2s_g!(a4, s2, s6, s10; t3, t2),
+            blake2s_g!(a5, s3, s7, s11; [4], t1),
+            blake2s_g!(a2, a7, s6, s11; s1, ra),
+            blake2s_g!(a3, s2, s7, s8; t5, s0),
+            blake2s_g!(a4, s3, s4, s9; [12], gp),
+            blake2s_g!(a5, a6, s5, s10; tp, [0]),
+        )
+    };
+}
+
 static BLAKE2S_IV: [u32; 8] = IV;
 static BLAKE2S_NODE_EXTENDED_STATE: [u32; 16] =
     crate::state_with_extended_control_flags::COMPRESSION_MODE_EXTENDED_CONFIGURED_IV;
@@ -421,15 +148,16 @@ const _: () = assert!(core::mem::offset_of!(Blake2RoundFunctionEvaluator, input_
 //   (`out("s2") _` to `out("s11") _`), which the C ABI would have the callee preserve.
 // No floating-point register is used.
 
-// `blake2s_u32_reduced_rounds_block`: reduced-round compression of the 16-word block at `a0` into
+// Block core: compression of the 16-word block at `a0` into
 // the 8-word chaining value at `a1`, with `t` in `a2` and the finalization mask in `a3`. Reads the
 // block, the chaining value and `BLAKE2S_IV`; writes only the chaining value.
 core::arch::global_asm!(
-    ".pushsection .text.blake2s_u32_reduced_rounds_block,\"ax\",@progbits",
-    ".globl blake2s_u32_reduced_rounds_block",
-    ".type blake2s_u32_reduced_rounds_block,@function",
+    ".macro make_blake2s_block name, full",
+    r#".pushsection .text.\name,"ax",@progbits"#,
+    r".globl \name",
+    r".type \name,@function",
     ".p2align 2",
-    "blake2s_u32_reduced_rounds_block:",
+    r"\name:",
     ".option push",
     ".option arch, +zimop",
     "addi sp, sp, -32",
@@ -471,6 +199,9 @@ core::arch::global_asm!(
     "lw s0, 56(a0)",
     "lw s1, 60(a0)",
     blake2s_reduced_rounds!(),
+    r".if \full",
+    blake2s_last_three_rounds!(),
+    ".endif",
     "lw ra, 28(sp)",
     "lw gp, 24(sp)",
     "lw tp, 20(sp)",
@@ -512,22 +243,27 @@ core::arch::global_asm!(
     "sw s3, 28(a0)",
     "ret",
     ".option pop",
-    ".size blake2s_u32_reduced_rounds_block, .-blake2s_u32_reduced_rounds_block",
+    r".size \name, .-\name",
     ".popsection",
+    ".endm",
+    "make_blake2s_block blake2s_u32_reduced_rounds_block, 0",
+    "make_blake2s_block blake2s_u32_full_rounds_block, 1",
+    ".purgem make_blake2s_block",
     iv = sym BLAKE2S_IV,
     tri_add = const MOP_TRI_ADD,
 );
 
-// `blake2s_u32_reduced_rounds_node`: reduced-round Merkle node compression of the evaluator at
+// Node core: Merkle node compression of the evaluator at
 // `a0`. The state is the right child if `a1` is non-zero, else the left one, and the sibling is in
 // the other half of the input buffer. Reads the state, the sibling and
 // `BLAKE2S_NODE_EXTENDED_STATE`; writes only the 8-word state.
 core::arch::global_asm!(
-    ".pushsection .text.blake2s_u32_reduced_rounds_node,\"ax\",@progbits",
-    ".globl blake2s_u32_reduced_rounds_node",
-    ".type blake2s_u32_reduced_rounds_node,@function",
+    ".macro make_blake2s_node name, full",
+    r#".pushsection .text.\name,"ax",@progbits"#,
+    r".globl \name",
+    r".type \name,@function",
     ".p2align 2",
-    "blake2s_u32_reduced_rounds_node:",
+    r"\name:",
     ".option push",
     ".option arch, +zimop",
     "addi sp, sp, -32",
@@ -584,6 +320,9 @@ core::arch::global_asm!(
     "lw s1, -36(a0)",
     "2:",
     blake2s_reduced_rounds!(),
+    r".if \full",
+    blake2s_last_three_rounds!(),
+    ".endif",
     "lw ra, 28(sp)",
     "lw gp, 24(sp)",
     "lw tp, 20(sp)",
@@ -626,14 +365,18 @@ core::arch::global_asm!(
     "sw s3, 28(a0)",
     "ret",
     ".option pop",
-    ".size blake2s_u32_reduced_rounds_node, .-blake2s_u32_reduced_rounds_node",
+    r".size \name, .-\name",
     ".popsection",
+    ".endm",
+    "make_blake2s_node blake2s_u32_reduced_rounds_node, 0",
+    "make_blake2s_node blake2s_u32_full_rounds_node, 1",
+    ".purgem make_blake2s_node",
     node = sym BLAKE2S_NODE_EXTENDED_STATE,
     tri_add = const MOP_TRI_ADD,
 );
 
 #[inline(always)]
-unsafe fn compress_block_reduced_rounds(
+unsafe fn compress_block<const REDUCED_ROUNDS: bool>(
     chaining_value: &mut [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS],
     block: *const u32,
     t: u32,
@@ -643,7 +386,12 @@ unsafe fn compress_block_reduced_rounds(
     common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
 
     core::arch::asm!(
+        ".if {reduced}",
         "call blake2s_u32_reduced_rounds_block",
+        ".else",
+        "call blake2s_u32_full_rounds_block",
+        ".endif",
+        reduced = const REDUCED_ROUNDS as u8,
         in("a0") block,
         in("a1") chaining_value.as_mut_ptr(),
         in("a2") t,
@@ -680,7 +428,7 @@ impl Blake2RoundFunctionEvaluator {
         last_round: bool,
     ) {
         self.t += (input_size_words * core::mem::size_of::<u32>()) as u32;
-        compress_block_reduced_rounds(chaining_value, input_buffer.as_ptr(), self.t, last_round);
+        compress_block::<true>(chaining_value, input_buffer.as_ptr(), self.t, last_round);
     }
 
     /// # Safety
@@ -752,46 +500,13 @@ impl Blake2RoundFunctionEvaluator {
         input_size_bytes: usize,
         last_round: bool,
     ) {
-        if REDUCED_ROUNDS {
-            self.t += input_size_bytes as u32;
-            compress_block_reduced_rounds(
-                &mut self.state,
-                input_buffer.as_ptr(),
-                self.t,
-                last_round,
-            );
-        } else {
-            self.run_round_function_with_input_and_byte_len_full_rounds(
-                input_buffer,
-                input_size_bytes,
-                last_round,
-            );
-        }
-    }
-
-    #[inline]
-    #[unroll::unroll_for_loops]
-    unsafe fn run_round_function_with_input_and_byte_len_full_rounds(
-        &mut self,
-        input_buffer: &AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>,
-        input_size_bytes: usize,
-        last_round: bool,
-    ) {
         self.t += input_size_bytes as u32;
-
-        {
-            let extended_state = spec_round_function_full_rounds(
-                &self.state,
-                self.t,
-                0xffffffff * last_round as u32,
-                input_buffer,
-            );
-
-            for i in 0..8 {
-                self.state[i] ^= extended_state[i];
-                self.state[i] ^= extended_state[i + 8];
-            }
-        }
+        compress_block::<REDUCED_ROUNDS>(
+            &mut self.state,
+            input_buffer.as_ptr(),
+            self.t,
+            last_round,
+        );
     }
 
     /// # Safety
@@ -820,37 +535,9 @@ impl Blake2RoundFunctionEvaluator {
         input_size_bytes: usize,
         last_round: bool,
     ) {
-        if REDUCED_ROUNDS {
-            self.t += input_size_bytes as u32;
-            let block = self.input_buffer.as_ptr();
-            compress_block_reduced_rounds(&mut self.state, block, self.t, last_round);
-        } else {
-            self.run_round_function_with_byte_len_full_rounds(input_size_bytes, last_round);
-        }
-    }
-
-    #[inline]
-    #[unroll::unroll_for_loops]
-    unsafe fn run_round_function_with_byte_len_full_rounds(
-        &mut self,
-        input_size_bytes: usize,
-        last_round: bool,
-    ) {
         self.t += input_size_bytes as u32;
-
-        {
-            let extended_state = spec_round_function_full_rounds(
-                &self.state,
-                self.t,
-                0xffffffff * last_round as u32,
-                &self.input_buffer,
-            );
-
-            for i in 0..8 {
-                self.state[i] ^= extended_state[i];
-                self.state[i] ^= extended_state[i + 8];
-            }
-        }
+        let block = self.input_buffer.as_ptr();
+        compress_block::<REDUCED_ROUNDS>(&mut self.state, block, self.t, last_round);
     }
 
     #[inline(always)]
@@ -865,54 +552,33 @@ impl Blake2RoundFunctionEvaluator {
     /// and self-state as the hash input and destination. Trashes the input buffer
     #[inline(always)]
     pub fn compress_node<const REDUCED_ROUNDS: bool>(&mut self, is_right: bool) {
-        if REDUCED_ROUNDS {
-            #[cfg(feature = "verifier_stats")]
-            common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
+        #[cfg(feature = "verifier_stats")]
+        common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
 
-            unsafe {
-                core::arch::asm!(
-                    "call blake2s_u32_reduced_rounds_node",
-                    in("a0") self as *mut Self,
-                    in("a1") is_right as u32,
-                    out("s2") _,
-                    out("s3") _,
-                    out("s4") _,
-                    out("s5") _,
-                    out("s6") _,
-                    out("s7") _,
-                    out("s8") _,
-                    out("s9") _,
-                    out("s10") _,
-                    out("s11") _,
-                    clobber_abi("C"),
-                );
-            }
-        } else {
-            self.compress_node_full_rounds(is_right);
-        }
-    }
-
-    #[unroll::unroll_for_loops]
-    fn compress_node_full_rounds(&mut self, is_right: bool) {
-        {
-            // Caller has written path witness into get_merkle_path_proof_buffer(is_right).
-            // We copy self.state into the other half.
-            if is_right {
-                self.input_buffer[8..16].copy_from_slice(&self.state);
-            } else {
-                self.input_buffer[0..8].copy_from_slice(&self.state);
-            }
-
-            let extended_state = spec_round_function_full_rounds(
-                &CONFIGURED_IV,
-                BLAKE2S_BLOCK_SIZE_BYTES as u32,
-                0xffffffff,
-                &self.input_buffer,
+        // Both cores save the reserved registers they borrow. The call also
+        // clobbers the lane registers s2..s11 in addition to the C ABI set.
+        unsafe {
+            core::arch::asm!(
+                ".if {reduced}",
+                "call blake2s_u32_reduced_rounds_node",
+                ".else",
+                "call blake2s_u32_full_rounds_node",
+                ".endif",
+                reduced = const REDUCED_ROUNDS as u8,
+                in("a0") self as *mut Self,
+                in("a1") is_right as u32,
+                out("s2") _,
+                out("s3") _,
+                out("s4") _,
+                out("s5") _,
+                out("s6") _,
+                out("s7") _,
+                out("s8") _,
+                out("s9") _,
+                out("s10") _,
+                out("s11") _,
+                clobber_abi("C"),
             );
-
-            for i in 0..8 {
-                self.state[i] = CONFIGURED_IV[i] ^ extended_state[i] ^ extended_state[i + 8];
-            }
         }
     }
 
