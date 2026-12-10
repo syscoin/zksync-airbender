@@ -19,12 +19,10 @@ using namespace ::airbender::primitives::field;
   v[c] = v[c] + v[d];                                                                                                                                          \
   v[b] = ROTR32(v[b] ^ v[c], 7);
 
-// 7-round reduced Blake2s. Must match the host prover's
-// USE_REDUCED_BLAKE2_ROUNDS (prover::definitions): both sides hash the same
-// transcript, so this is a cross-language parity constant, not a tunable.
-// SIGMAS below stays the full 10-round schedule; only the first ROUNDS rows
-// are consumed.
-constexpr unsigned ROUNDS = 7;
+// Full-round BLAKE2s for inner proof commitments, transcript and PoW. Must
+// match prover::definitions::USE_REDUCED_BLAKE2_ROUNDS on the host. This is a
+// proof-profile constant, not a per-job tuning parameter.
+constexpr unsigned ROUNDS = 10;
 constexpr unsigned STATE_SIZE = 8;
 constexpr unsigned BLOCK_SIZE = 16;
 constexpr unsigned LOG_WARP_SIZE = 5;

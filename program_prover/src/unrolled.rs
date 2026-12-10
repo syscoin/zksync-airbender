@@ -1027,14 +1027,15 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             .collect();
 
     // commit memory challenges
-    let all_challenges_seed = fs_transform_unrolled_for_permutation_argument::<true>(
-        &register_final_state,
-        final_pc,
-        final_timestamp,
-        &memory_trees,
-        &inits_and_teardown_trees_and_top_bits,
-        &delegation_memory_trees_vec,
-    );
+    let all_challenges_seed =
+        fs_transform_unrolled_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
+            &register_final_state,
+            final_pc,
+            final_timestamp,
+            &memory_trees,
+            &inits_and_teardown_trees_and_top_bits,
+            &delegation_memory_trees_vec,
+        );
 
     #[cfg(feature = "debug_logs")]
     println!("FS transformation memory seed is {:?}", all_challenges_seed);
@@ -1047,7 +1048,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         );
         #[cfg(feature = "timing_logs")]
         let now = std::time::Instant::now();
-        let pow_challenge = Blake2sTranscript::<true>::search_pow(
+        let pow_challenge = Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS>::search_pow(
             &all_challenges_seed,
             permutation_argument_pow_bits,
             worker,
@@ -1689,14 +1690,15 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
     assert_eq!(&aux_delegation_memory_trees, &delegation_memory_trees_vec);
 
     // compare challenge
-    let aux_all_challenges_seed = fs_transform_unrolled_for_permutation_argument::<true>(
-        &register_final_state,
-        final_pc,
-        final_timestamp,
-        &aux_memory_trees,
-        &aux_inits_and_teardown_trees_and_top_bits,
-        &aux_delegation_memory_trees,
-    );
+    let aux_all_challenges_seed =
+        fs_transform_unrolled_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
+            &register_final_state,
+            final_pc,
+            final_timestamp,
+            &aux_memory_trees,
+            &aux_inits_and_teardown_trees_and_top_bits,
+            &aux_delegation_memory_trees,
+        );
 
     assert_eq!(aux_all_challenges_seed, all_challenges_seed);
 

@@ -34,6 +34,7 @@
 //! The sibling stack can already be full when a leaf repeats.
 
 use crate::lazy_vec::LazyVec;
+use crate::USE_REDUCED_BLAKE2_ROUNDS;
 use blake2s_u32::{DelegatedBlake2sState, BLAKE2S_DIGEST_SIZE_U32_WORDS};
 use core::mem::MaybeUninit;
 use non_determinism_source::U32WordNonDeterminismSource;
@@ -275,7 +276,7 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
                 if !stack.pop_into(proof_buf) {
                     return false;
                 }
-                hasher.compress_node::<true>(true);
+                hasher.compress_node::<USE_REDUCED_BLAKE2_ROUNDS>(true);
                 node >>= 1;
                 level += 1;
                 continue;
@@ -292,7 +293,7 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
                 proof_buf[i] = nd_source.read_word();
                 i += 1;
             }
-            hasher.compress_node::<true>(is_right);
+            hasher.compress_node::<USE_REDUCED_BLAKE2_ROUNDS>(is_right);
         }
         node >>= 1;
         level += 1;
@@ -412,7 +413,7 @@ mod tests {
     fn hash_pair(hasher: &mut DelegatedBlake2sState, left: &Digest, right: &Digest) -> Digest {
         *hasher.get_merkle_path_proof_buffer(true) = *left;
         hasher.reset_with_chaining_value(right);
-        hasher.compress_node::<true>(true);
+        hasher.compress_node::<USE_REDUCED_BLAKE2_ROUNDS>(true);
         *hasher.read_state_for_output_ref()
     }
 
