@@ -133,6 +133,13 @@ enum RunMachine {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Check the compiled NEVM profile and backend without starting a prover.
+    CheckNevmProfile {
+        #[command(flatten)]
+        profile: nevm_export::BuildProfile,
+        #[arg(long, value_enum)]
+        backend: ProverBackend,
+    },
     /// Verify a statement-bound L1 artifact and encode its NEVM verifier calldata.
     ExportNevmProof(nevm_export::ExportArgs),
     /// Generate proof artifact for a single input.
@@ -450,6 +457,18 @@ fn run_cli() {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::CheckNevmProfile { profile, backend } => {
+            if let Err(error) = profile.check() {
+                Cli::command()
+                    .error(ErrorKind::ArgumentConflict, error)
+                    .exit();
+            }
+            if backend == ProverBackend::Gpu && !cfg!(feature = "gpu") {
+                Cli::command()
+                    .error(ErrorKind::ArgumentConflict, "CLI built without GPU support")
+                    .exit();
+            }
+        }
         Commands::ExportNevmProof(args) => {
             if let Err(error) = nevm_export::run(args) {
                 eprintln!("NEVM proof export failed: {error}");

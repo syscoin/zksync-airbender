@@ -38,6 +38,15 @@ pub(super) struct ExportArgs {
     /// Trusted parameters from the release deployment.
     #[arg(long)]
     trusted_params: Option<PathBuf>,
+    #[command(flatten)]
+    profile: BuildProfile,
+    /// New file for raw binary fallback calldata.
+    #[arg(long)]
+    output: PathBuf,
+}
+
+#[derive(Args)]
+pub(super) struct BuildProfile {
     /// Explicitly acknowledge a Compact64 benchmark export, never release calldata.
     #[arg(long)]
     compact64_benchmark: bool,
@@ -47,9 +56,21 @@ pub(super) struct ExportArgs {
     /// Acknowledge the experimental 32/21 outer work factors.
     #[arg(long = "pow32-21-benchmark")]
     pow32_21_benchmark: bool,
-    /// New file for raw binary fallback calldata.
-    #[arg(long)]
-    output: PathBuf,
+}
+
+impl BuildProfile {
+    pub(super) fn check(&self) -> Result<(), &'static str> {
+        if self.compact64_benchmark != prover::V33_COMPACT64_BENCH {
+            return Err("--compact64-benchmark must match the CLI build profile");
+        }
+        if self.wrap22_benchmark != prover::V33_WRAP22_BENCH {
+            return Err("--wrap22-benchmark must match the CLI build profile");
+        }
+        if self.pow32_21_benchmark != prover::V33_POW32_21_BENCH {
+            return Err("--pow32-21-benchmark must match the CLI build profile");
+        }
+        Ok(())
+    }
 }
 
 fn parse_word(value: &str) -> Result<[u8; 32], String> {
@@ -60,16 +81,8 @@ fn parse_word(value: &str) -> Result<[u8; 32], String> {
 }
 
 pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
-    if args.compact64_benchmark != prover::V33_COMPACT64_BENCH {
-        return Err("--compact64-benchmark must match the CLI build profile".into());
-    }
-    if args.wrap22_benchmark != prover::V33_WRAP22_BENCH {
-        return Err("--wrap22-benchmark must match the CLI build profile".into());
-    }
-    if args.pow32_21_benchmark != prover::V33_POW32_21_BENCH {
-        return Err("--pow32-21-benchmark must match the CLI build profile".into());
-    }
-    if args.compact64_benchmark {
+    args.profile.check()?;
+    if args.profile.compact64_benchmark {
         eprintln!("Exporting experimental Compact64 calldata; not release-qualified");
     }
     let artifact = read_artifact(&args.proof);
@@ -141,6 +154,34 @@ mod tests {
     use clap::Parser;
 
     #[test]
+    fn profile_matches_only_the_compiled_flags() {
+        let expected = (
+            prover::V33_WRAP22_BENCH,
+            prover::V33_COMPACT64_BENCH,
+            prover::V33_POW32_21_BENCH,
+        );
+        for mask in 0..8 {
+            let mut argv = vec!["cli", "check-nevm-profile", "--backend", "cpu"];
+            for (bit, flag) in [
+                (1, "--wrap22-benchmark"),
+                (2, "--compact64-benchmark"),
+                (4, "--pow32-21-benchmark"),
+            ] {
+                if mask & bit != 0 {
+                    argv.push(flag);
+                }
+            }
+            let Commands::CheckNevmProfile { profile, .. } = Cli::parse_from(argv).command else {
+                unreachable!()
+            };
+            assert_eq!(
+                profile.check().is_ok(),
+                (mask & 1 != 0, mask & 2 != 0, mask & 4 != 0) == expected
+            );
+        }
+    }
+
+    #[test]
     fn requires_two_full_independent_digests() {
         let statement = "f3".repeat(32);
         let recursion = format!("0x{}", "a0".repeat(32));
@@ -168,7 +209,7 @@ mod tests {
         assert!(parse(&statement[2..]).is_err());
         assert!(parse(&format!("{statement}00")).is_err());
 
-        args.compact64_benchmark = !prover::V33_COMPACT64_BENCH;
+        args.profile.compact64_benchmark = !prover::V33_COMPACT64_BENCH;
         let error = super::run(args).expect_err("mismatched acknowledgement must fail before I/O");
         assert_eq!(
             error.to_string(),
