@@ -44,6 +44,9 @@ pub(super) struct ExportArgs {
     /// Acknowledge the experimental four-way packed 2^22-row wrap.
     #[arg(long)]
     wrap22_benchmark: bool,
+    /// Acknowledge the experimental 32/21 outer work factors.
+    #[arg(long = "pow32-21-benchmark")]
+    pow32_21_benchmark: bool,
     /// New file for raw binary fallback calldata.
     #[arg(long)]
     output: PathBuf,
@@ -62,6 +65,9 @@ pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
     }
     if args.wrap22_benchmark != prover::V33_WRAP22_BENCH {
         return Err("--wrap22-benchmark must match the CLI build profile".into());
+    }
+    if args.pow32_21_benchmark != prover::V33_POW32_21_BENCH {
+        return Err("--pow32-21-benchmark must match the CLI build profile".into());
     }
     if args.compact64_benchmark {
         eprintln!("Exporting experimental Compact64 calldata; not release-qualified");

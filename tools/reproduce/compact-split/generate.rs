@@ -1,7 +1,7 @@
 use field::Proth120;
 use prover::definitions::{SoundnessMode, INNER_BLAKE2S_ROUNDS};
 use prover::fft::Twiddles;
-use prover::gkr::prover_config::{example_configs::l1_wrap, naive_same_size_schedule};
+use prover::gkr::prover_config::{example_configs::l1_wrap, naive_same_size_schedule, pow_bits};
 use prover::gkr::whir::coset_commit::CosetByCosetBaseCommitment;
 use prover::merkle_trees::keccak256_for_everything_tree::Keccak256MerkleTreeWithCap;
 use prover::merkle_trees::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES;
@@ -59,10 +59,22 @@ fn main() {
     );
     fs::write(output.join("GkrWhirVerifier.sol"), contracts.verifier_sol).unwrap();
     let setup_contract = contracts.setup_contract;
+    let columns = pow_bits::committed_base_oracle_columns(&setup.circuit, config.pack_log2(), true);
+    let batching_pow = config.base_round().batching_pow_bits::<Proth120, Proth120>(
+        config.security_level.security_bits(),
+        config.whir_message_size_log2(),
+        columns,
+    );
+    let lookup_pow = config
+        .lookup_challenges_pow_bits::<_, _, prover::transcript::Keccak256Transcript>(
+            &setup.circuit,
+        );
     let manifest = serde_json::json!({
         "inner_blake2s_rounds": INNER_BLAKE2S_ROUNDS,
         "trace_len_log2": config.trace_len_log2,
         "pack_log2": config.pack_log2(),
+        "batching_pow_bits": batching_pow,
+        "external_pow_bits": lookup_pow.max(l1_wrap::EXTERNAL_CHALLENGES_POW_BITS),
         "outer_openings": config.whir_schedule.queries_per_round().iter().sum::<usize>(),
         "merkle_digest_bytes": KECCAK256_MERKLE_DIGEST_BYTES,
         "final_pc": final_pc,

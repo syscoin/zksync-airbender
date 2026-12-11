@@ -45,12 +45,24 @@ case ${AB_V33_WRAP22_BENCH:-0} in
     0|1) export AB_V33_WRAP22_BENCH=${AB_V33_WRAP22_BENCH:-0} ;;
     *) echo 'AB_V33_WRAP22_BENCH must be 0 or 1' >&2; exit 2 ;;
 esac
+retune=${AB_V33_POW32_21_BENCH:-0}
+case $retune in
+    0) ;;
+    1) [[ $AB_V33_WRAP22_BENCH == 1 ]] || { echo '32/21 requires wrap22' >&2; exit 2; } ;;
+    *) echo 'AB_V33_POW32_21_BENCH must be 0 or 1' >&2; exit 2 ;;
+esac
 for profile in "${runs[@]}"; do
+    export AB_V33_POW32_21_BENCH=0
     export AB_V33_COMPACT64_BENCH=0
     export_flags=()
     if [[ $profile == compact64 ]]; then
         export AB_V33_COMPACT64_BENCH=1
         export_flags+=(--compact64-benchmark)
+        if [[ $retune == 1 ]]; then
+            profile=compact64_pow32_21
+            export AB_V33_POW32_21_BENCH=1
+            export_flags+=(--pow32-21-benchmark)
+        fi
     fi
     if [[ $AB_V33_WRAP22_BENCH == 1 ]]; then
         profile=${profile}_wrap22

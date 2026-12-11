@@ -142,7 +142,7 @@ pub mod l1_wrap {
     pub const ETHPROOFS_TRACE_LEN_LOG2: usize = 22;
     pub const PACK_LOG2: usize = 3;
     pub const EXPLICIT_OUTPUT_LOG2: usize = 2;
-    pub const EXTERNAL_CHALLENGES_POW_BITS: u32 = 20;
+    pub const EXTERNAL_CHALLENGES_POW_BITS: u32 = if crate::V33_POW32_21_BENCH { 21 } else { 20 };
 
     const PESSIMISTIC_BASE_LDE_FACTOR: usize = 1 << 8;
     const PESSIMISTIC_INTERNAL_LDE_FACTORS: [usize; 4] = [1 << 9, 1 << 12, 1 << 17, 1 << 21];
@@ -188,7 +188,7 @@ pub mod l1_wrap {
                     let base = &mut schedule.base_round;
                     base.num_queries = 19;
                     base.queries_pow_bits = 32;
-                    base.batching_pow_bits = Some(31);
+                    base.batching_pow_bits = Some(if crate::V33_POW32_21_BENCH { 32 } else { 31 });
                     base.folding_pow_bits = 29;
                     for (i, round) in schedule.internal_rounds.iter_mut().enumerate() {
                         round.num_queries = [17, 12, 9, 7][i];
@@ -315,7 +315,14 @@ pub mod l1_wrap {
             assert_eq!(width, 32);
             assert_eq!(new.queries_per_round(), [19, 17, 12, 9, 7]);
             assert_eq!(new.queries_pow_bits_per_round(), [32, 31, 32, 32, 32]);
-            assert_eq!(new.base_round.batching_pow_bits, Some(31));
+            assert_eq!(
+                new.base_round.batching_pow_bits,
+                Some(if crate::V33_POW32_21_BENCH { 32 } else { 31 })
+            );
+            assert_eq!(
+                EXTERNAL_CHALLENGES_POW_BITS,
+                if crate::V33_POW32_21_BENCH { 21 } else { 20 }
+            );
             assert_eq!(new.base_round.folding_pow_bits, 29);
             assert_eq!(
                 new.internal_rounds
@@ -346,7 +353,14 @@ pub mod l1_wrap {
                         + (1u64 << r.ood_pow_bits)
                 })
                 .sum();
-            assert_eq!(queries + base + internal, 31_686_656_000);
+            assert_eq!(
+                queries + base + internal,
+                if crate::V33_POW32_21_BENCH {
+                    33_834_139_648
+                } else {
+                    31_686_656_000
+                }
+            );
         } else {
             assert_eq!(width, 25);
             assert_eq!(new, old);
