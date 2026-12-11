@@ -1,10 +1,12 @@
 pub mod multiproof;
 
 use crate::lazy_vec::LazyVec;
-use crate::structs::{assemble_query_index, BitSource};
+use crate::structs::{
+    assemble_query_index, BitSource, Blake2sTranscript, CommitBuf, TranscriptState,
+};
+use crate::USE_REDUCED_BLAKE2_ROUNDS;
 use blake2s_u32::{DelegatedBlake2sState, BLAKE2S_DIGEST_SIZE_U32_WORDS};
 use non_determinism_source::U32WordNonDeterminismSource;
-use transcript::{Blake2sTranscript, CommitBuf, TranscriptState};
 
 #[derive(Clone, Copy)]
 pub struct WhirPowEntry<E: Copy> {
@@ -76,12 +78,7 @@ pub fn read_and_verify_pow<I: U32WordNonDeterminismSource>(
     let lo = nd_source.read_word();
     let hi = nd_source.read_word();
     let nonce = (lo as u64) | ((hi as u64) << 32);
-    Blake2sTranscript::<{ ::prover::definitions::USE_REDUCED_BLAKE2_ROUNDS }>::verify_pow_using_hasher(
-        &mut ts.hasher,
-        &mut ts.seed,
-        nonce,
-        pow_bits,
-    );
+    Blake2sTranscript::verify_pow_using_hasher(&mut ts.hasher, &mut ts.seed, nonce, pow_bits);
 }
 
 #[inline(always)]
@@ -129,7 +126,7 @@ pub fn verify_merkle_path<I: U32WordNonDeterminismSource>(
                 proof_buf[i] = nd_source.read_word();
                 i += 1;
             }
-            hasher.compress_node::<true>(is_right);
+            hasher.compress_node::<USE_REDUCED_BLAKE2_ROUNDS>(is_right);
         }
         leaf_index >>= 1;
         level += 1;
@@ -179,13 +176,13 @@ pub fn hash_leaf_data_into_state(
             // Empty leaf: hash a single zero-filled finalization block.
             let empty = &*(buf.as_ptr()
                 as *const blake2s_u32::AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>);
-            hasher.run_round_function_with_input::<true>(empty, 0, true);
+            hasher.run_round_function_with_input::<USE_REDUCED_BLAKE2_ROUNDS>(empty, 0, true);
         } else {
             for i in 0..num_blocks - 1 {
                 let block_ptr = buf.as_ptr().add(i * BLAKE2S_BLOCK_SIZE_U32_WORDS);
                 let block = &*(block_ptr
                     as *const blake2s_u32::AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>);
-                hasher.run_round_function_with_input::<true>(
+                hasher.run_round_function_with_input::<USE_REDUCED_BLAKE2_ROUNDS>(
                     block,
                     BLAKE2S_BLOCK_SIZE_U32_WORDS,
                     false,
@@ -201,7 +198,67 @@ pub fn hash_leaf_data_into_state(
             } else {
                 BLAKE2S_BLOCK_SIZE_U32_WORDS
             };
-            hasher.run_round_function_with_input::<true>(last_block, last_active, true);
+            hasher.run_round_function_with_input::<USE_REDUCED_BLAKE2_ROUNDS>(
+                last_block,
+                last_active,
+                true,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod full_round_tests {
+    use super::*;
+    use blake2s_u32::{AlignedArray64, Blake2sState};
+
+    #[test]
+    fn blake2s10_leaves_and_both_path_directions() {
+        // Independent vectors: OpenSSL/hashlib BLAKE2s-256 over little-endian
+        // words 0..16 and 16..32, then BLAKE2s(left_digest || right_digest).
+        let leaves: [[u32; 16]; 2] =
+            core::array::from_fn(|side| core::array::from_fn(|i| (side * 16 + i) as u32));
+        let mut hasher = DelegatedBlake2sState::new();
+        let digests: [[u32; 8]; 2] = core::array::from_fn(|side| {
+            let mut input = AlignedArray64::<u32, 16>::from_value(0);
+            input[..].copy_from_slice(&leaves[side]);
+            hash_leaf_data_into_state(&mut hasher, input.as_aligned_slice(), 16);
+            hasher.read_state_for_output()
+        });
+        assert_eq!(
+            digests[0],
+            [
+                0xc6449764, 0xa856e2f9, 0x1dd57ef7, 0x1f310eb0, 0xbd83507a, 0xa9b498d6, 0x387809a5,
+                0x264a7830
+            ]
+        );
+        assert_eq!(
+            digests[1],
+            [
+                0xe39f1b5e, 0x989bfd6e, 0x19d6ad01, 0x00259e8c, 0xc86ad5a4, 0x224966b4, 0x76231c85,
+                0x79d15dcd
+            ]
+        );
+        let full_cap = [
+            0xbd36f6f8, 0x4842d217, 0xabde4c90, 0xd8cf4eff, 0xfc257ae7, 0x3ea05a6c, 0x2bd75325,
+            0x7f18aca5,
+        ];
+        let mut block = [0; 16];
+        block[..8].copy_from_slice(&digests[0]);
+        block[8..].copy_from_slice(&digests[1]);
+        let mut reduced_cap = [0; 8];
+        Blake2sState::new().absorb_final_block::<true>(&block, 16, &mut reduced_cap);
+        assert_ne!(full_cap, reduced_cap);
+        for side in 0..2 {
+            for (cap, expected) in [(&full_cap, true), (&reduced_cap, false)] {
+                hasher.reset_with_chaining_value(&digests[side]);
+                let mut sibling_words = digests[1 - side].into_iter();
+                assert_eq!(
+                    verify_merkle_path(&mut hasher, side, 1, cap, &mut sibling_words),
+                    expected
+                );
+                assert!(sibling_words.next().is_none());
+            }
         }
     }
 }

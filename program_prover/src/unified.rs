@@ -636,16 +636,17 @@ fn prove_unified_execution_with_replayer_impl<
 
     // Fiat-Shamir over committed trees. Inits and teardowns are inline in the
     // unified circuit, so the dedicated i/t slot is empty.
-    let all_challenges_seed = fs_transform_unified_for_permutation_argument::<true>(
-        &register_final_state,
-        final_pc,
-        final_timestamp,
-        &memory_trees,
-        &delegation_memory_trees_vec,
-    );
+    let all_challenges_seed =
+        fs_transform_unified_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
+            &register_final_state,
+            final_pc,
+            final_timestamp,
+            &memory_trees,
+            &delegation_memory_trees_vec,
+        );
 
     let pow_challenge = if permutation_argument_pow_bits > 0 {
-        Blake2sTranscript::<true>::search_pow(
+        Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS>::search_pow(
             &all_challenges_seed,
             permutation_argument_pow_bits,
             worker,
@@ -756,7 +757,7 @@ fn prove_unified_execution_with_replayer_impl<
                 BabyBearField,
                 BabyBearExt4,
                 DefaultTreeConstructor,
-                Blake2sTranscript,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
                 _,
                 _,
             >(
@@ -938,13 +939,14 @@ fn prove_unified_execution_with_replayer_impl<
     assert_eq!(&aux_memory_trees, &memory_trees);
     assert_eq!(&aux_delegation_memory_trees, &delegation_memory_trees_vec);
 
-    let aux_all_challenges_seed = fs_transform_unified_for_permutation_argument::<true>(
-        &register_final_state,
-        final_pc,
-        final_timestamp,
-        &aux_memory_trees,
-        &aux_delegation_memory_trees,
-    );
+    let aux_all_challenges_seed =
+        fs_transform_unified_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
+            &register_final_state,
+            final_pc,
+            final_timestamp,
+            &aux_memory_trees,
+            &aux_delegation_memory_trees,
+        );
     assert_eq!(aux_all_challenges_seed, all_challenges_seed);
 
     assert_eq!(permutation_argument_accumulator, BabyBearExt4::ONE);

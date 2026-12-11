@@ -257,6 +257,9 @@ enum Commands {
         /// for the proofs made with `--zk-compression-exit`.
         #[arg(long)]
         zk_compression_exit: bool,
+        /// Print the zero-unrolled plain-exit identity selected by Syscoin settlement.
+        #[arg(long)]
+        nevm_recursion_hash: bool,
         #[arg(short, long)]
         output: String,
     },
@@ -594,8 +597,17 @@ fn run_cli() {
             target,
             backend,
             zk_compression_exit,
+            nevm_recursion_hash,
             output,
         } => {
+            if nevm_recursion_hash
+                && (target < ProofTarget::Compression
+                    || soundness_mode != SoundnessMode::PessimisticConjecture
+                    || zk_compression_exit)
+            {
+                Cli::command().error(ErrorKind::ArgumentConflict,
+                    "--nevm-recursion-hash requires a plain-exit compression or L1 target in pessimistic-conjecture mode").exit();
+            }
             let source = program_source(bin, text, elf);
             let params = prover_pipeline::compute_trusted_params(
                 &source,
@@ -605,6 +617,15 @@ fn run_cli() {
                 compression_exit(zk_compression_exit),
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
+            if nevm_recursion_hash {
+                let hash = params
+                    .nevm_zero_unrolled_recursion_hash()
+                    .expect("release recursion identity");
+                println!(
+                    "NEVM recursion identity (zero extra unrolled layers): {}",
+                    hex::encode(prover_pipeline::chain_hash_bytes32(&hash))
+                );
+            }
             prover_pipeline::serialize_to_file(&params, &output);
         }
         Commands::L1ChainHashes {

@@ -5,7 +5,7 @@
 //!
 //! The calldata holds the GKR section, then the WHIR section. Registers are LE u32;
 //! PoW nonces are BE u64. Field runs pack canonical 123-bit values MSB-first and
-//! timestamp runs pack 19-bit limb pairs; digests use the 25-byte prefix of their
+//! timestamp runs pack 19-bit limb pairs; digests use the selected digest prefix of their
 //! big-endian words. The constructor supplies the final PC. The decoder writes
 //! the compiled top bits and copies the cap image from the setup data contract.
 //! All three are omitted from proof calldata.

@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::SoundnessMode;
+use crate::upstream::USE_REDUCED_BLAKE2_ROUNDS;
 
 /// `(pow_challenge, external_challenges, proof_caps)`, as derived from a
 /// completed memory commitment and consumed by `prove_inner`.
@@ -317,7 +318,7 @@ fn fs_transform_for_permutation_argument(
         .collect_vec();
     let delegation_circuits_memory_caps =
         flatten_delegation_memory_caps(delegation_circuits_memory_caps);
-    crate::upstream::fs_transform_for_permutation_argument::<true>(
+    crate::upstream::fs_transform_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
         final_register_values,
         final_pc,
         final_timestamp,
@@ -355,7 +356,7 @@ fn fs_transform_unified(
         .collect_vec();
     let delegation_circuits_memory_caps =
         flatten_delegation_memory_caps(delegation_circuits_memory_caps);
-    crate::upstream::fs_transform_unified_for_permutation_argument::<true>(
+    crate::upstream::fs_transform_unified_for_permutation_argument::<USE_REDUCED_BLAKE2_ROUNDS>(
         final_register_values,
         final_pc,
         final_timestamp,

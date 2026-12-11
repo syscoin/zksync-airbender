@@ -53,9 +53,10 @@ pub fn prover_config(mode: SoundnessMode) -> ProverConfig {
 }
 
 pub fn load(mode: SoundnessMode) -> (Circuit, Proof, OperationMode) {
-    let layout_dir = match mode {
-        SoundnessMode::PessimisticConjecture => "unified_reduced_machine_proth120_2_21",
-        SoundnessMode::EthproofsSoundnessCalc => "unified_reduced_machine_proth120_2_22",
+    let layout_dir = match prover_config(mode).trace_len_log2 {
+        21 => "unified_reduced_machine_proth120_2_21",
+        22 => "unified_reduced_machine_proth120_2_22",
+        log2 => panic!("unsupported wrap trace length 2^{log2}"),
     };
     let layout = Path::new("../circuit_defs/unrolled_circuits")
         .join(layout_dir)

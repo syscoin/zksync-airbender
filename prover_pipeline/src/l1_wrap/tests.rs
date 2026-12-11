@@ -3,8 +3,9 @@ use crate::compression_tests::{compression_artifact, empty_gkr_proof, program};
 use prover::definitions::FinalRegisterValue;
 
 fn result() -> L1WrapResult {
+    use prover::gkr::prover_config::example_configs::l1_wrap;
     let external_challenges_pow_bits =
-        prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS;
+        l1_wrap::external_challenges_pow_bits(&l1_wrap::pessimistic_packed_prover_config());
     let mut proof = empty_gkr_proof();
     proof.whir_proof.whir_schedule =
         prover::gkr::prover_config::example_configs::l1_wrap::pessimistic_packed_prover_config()

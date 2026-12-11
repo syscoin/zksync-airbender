@@ -243,7 +243,8 @@ fn l1_setup_host_round_trip_small() {
 
 fn deterministic_mode(final_timestamp: TimestampScalar) -> OperationMode {
     OperationMode::SingleChunk {
-        external_challenges_pow_bits: 20,
+        external_challenges_pow_bits:
+            prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS,
         register_final_state: std::array::from_fn(|reg| FinalRegisterValue {
             value: 0x1000_0001u32.wrapping_mul(reg as u32 + 7),
             last_access_timestamp: (0x3_9a5c_1234u64 + 0x1_0007_0011 * reg as u64)

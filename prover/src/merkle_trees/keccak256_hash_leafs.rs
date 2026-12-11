@@ -39,10 +39,9 @@ pub(crate) fn keccak_digest_from_bytes(bytes: [u8; 32]) -> [u32; KECCAK256_DIGES
     })
 }
 
-/// Bytes of a Merkle digest (leaf, node, cap) that carry keccak256 output: the
-/// first 25 bytes of the hash. The rest of the 32-byte slot is zero (word 6 keeps
-/// its top byte, word 7 is zero). Transcript seeds and PoW stay 256-bit.
-pub const KECCAK256_MERKLE_DIGEST_BYTES: usize = 25;
+/// Committed bytes of the 32-byte Merkle slot. The compact benchmark keeps
+/// all 32 bytes; ordinary builds retain 25. Transcript seeds and PoW stay 256-bit.
+pub const KECCAK256_MERKLE_DIGEST_BYTES: usize = if crate::V33_COMPACT64_BENCH { 32 } else { 25 };
 
 /// Zero every byte of `digest` past [`KECCAK256_MERKLE_DIGEST_BYTES`].
 #[inline(always)]

@@ -16,3 +16,17 @@ pub mod pow;
 
 #[cfg(test)]
 gpu_core::force_serial_libtest!();
+
+#[cfg(test)]
+#[test]
+fn cpu_inner_blake2s_rounds_match_cuda() {
+    let rounds = if upstream::USE_REDUCED_BLAKE2_ROUNDS {
+        7
+    } else {
+        10
+    };
+    let header = include_str!("../native/hash.cuh");
+    assert!(header
+        .lines()
+        .any(|line| line.trim() == format!("constexpr unsigned ROUNDS = {rounds};")));
+}

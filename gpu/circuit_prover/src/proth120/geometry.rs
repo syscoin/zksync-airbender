@@ -122,7 +122,9 @@ impl L1WrapGeometry {
             batching_pow_bits: l1_wrap_batching_pow_bits(config, circuit),
         };
         assert!(
-            (geometry.packed_base_columns, geometry.packed_setup_columns) == (12, 2),
+            matches!((geometry.pack_log2, geometry.packed_base_columns, geometry.packed_setup_columns), (3, 12, 2))
+                || (circuit_type == CircuitType::L1Wrap22
+                    && (geometry.pack_log2, geometry.packed_base_columns, geometry.packed_setup_columns, geometry.log_base_values_per_leaf) == (2, 24, 3, 1)),
             "{circuit_type:?}: physical_packing_log2 {} yields unsupported packed memory and setup widths ({}, {})",
             geometry.pack_log2, geometry.packed_base_columns, geometry.packed_setup_columns
         );

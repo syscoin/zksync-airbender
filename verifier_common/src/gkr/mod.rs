@@ -1,9 +1,8 @@
 use crate::lazy_vec::LazyVec;
-use crate::structs::TranscriptState;
+use crate::structs::{Blake2sTranscript, TranscriptState};
 use blake2s_u32::{AlignedArray64, BLAKE2S_BLOCK_SIZE_U32_WORDS, BLAKE2S_DIGEST_SIZE_U32_WORDS};
 use field::{Field, FieldExtension, PrimeField};
 use non_determinism_source::U32WordNonDeterminismSource;
-use transcript::Blake2sTranscript;
 
 #[repr(usize)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -252,7 +251,7 @@ pub fn make_initial_transcript<
                 >, padding);
         assert_eq!(meaningful_part_len % core::mem::size_of::<u32>(), 0);
         let total_words = meaningful_part_len / core::mem::size_of::<u32>();
-        let seed = Blake2sTranscript::<{ ::prover::definitions::USE_REDUCED_BLAKE2_ROUNDS }>::commit_initial_using_hasher_and_aligned_buffer(
+        let seed = Blake2sTranscript::commit_initial_using_hasher_and_aligned_buffer(
             &mut hasher,
             state_as_flattened_buffers,
             total_words,
