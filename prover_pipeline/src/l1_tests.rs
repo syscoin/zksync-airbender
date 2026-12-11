@@ -80,7 +80,7 @@ fn export_setup_frontier(mode: SoundnessMode) {
     let artifact: ProofArtifact =
         proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), "l1"));
     let bundle = artifact.l1.expect("L1 artifact contains the wrap bundle");
-    bundle.validate().expect("committed L1 wrap bundle");
+    bundle.validate(mode).expect("committed L1 wrap bundle");
     let setup_commitment = &bundle.proof.whir_proof.setup_commitment;
 
     let rom = ::prover::common_constants::rom::L1_WRAP_ROM;
@@ -89,16 +89,17 @@ fn export_setup_frontier(mode: SoundnessMode) {
     setups::pad_bytecode_for_proving_with_rom(&mut binary, rom);
     setups::pad_bytecode_for_proving_with_rom(&mut text, rom);
     let worker = Worker::new();
-    let setup = match mode {
-        SoundnessMode::PessimisticConjecture => {
-            unified_reduced_machine_proth120_2_21::l1_wrap::l1_wrap_setup(&binary, &text, &worker)
-        }
-        SoundnessMode::EthproofsSoundnessCalc => {
-            unified_reduced_machine_proth120_2_22::l1_wrap::l1_wrap_setup(&binary, &text, &worker)
-        }
-    };
     let config =
         ::prover::gkr::prover_config::example_configs::l1_wrap::packed_prover_config_in_mode(mode);
+    let setup = match config.trace_len_log2 {
+        21 => {
+            unified_reduced_machine_proth120_2_21::l1_wrap::l1_wrap_setup(&binary, &text, &worker)
+        }
+        22 => {
+            unified_reduced_machine_proth120_2_22::l1_wrap::l1_wrap_setup(&binary, &text, &worker)
+        }
+        log2 => panic!("unsupported wrap trace length 2^{log2}"),
+    };
     let pack_log2 = config.pack_log2();
     let twiddles = ::prover::fft::Twiddles::new(1 << (config.trace_len_log2 + pack_log2), &worker);
     let inputs: Vec<&[Proth120]> = setup
@@ -232,6 +233,7 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
     let loaded = load_and_validate_program(&source, &artifact).unwrap();
     let mut trusted = TrustedParams {
         schema_version: 1,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         program_hash: fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
         soundness_mode: SoundnessMode::PessimisticConjecture,
         programs: vec![],
@@ -291,23 +293,18 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
     // Standard chain; no L1 setup record may be synthesized on the caller's behalf.
     let encoded = serde_json::to_vec(&trusted).unwrap();
     let trusted: TrustedParams = serde_json::from_slice(&encoded).unwrap();
-    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        verify_artifact_with_trusted_params_in_mode(
-            &artifact,
-            &source,
-            trusted.soundness_mode,
-            Some(&trusted),
-        )
-    }))
+    let missing = "trusted params have no record for this program hash and machine";
+    let error = verify_artifact_with_trusted_params_in_mode(
+        &artifact,
+        &source,
+        trusted.soundness_mode,
+        Some(&trusted),
+    )
     .expect_err("missing L1 records must refuse");
-    let message = failure
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| failure.downcast_ref::<&str>().copied())
-        .unwrap_or_default();
-    assert!(
-        message.contains("trusted params have no record for this program hash and machine"),
-        "{message}"
+    assert_eq!(error, missing);
+    assert_eq!(
+        trusted.nevm_zero_unrolled_recursion_hash().unwrap_err(),
+        missing
     );
 }
 

@@ -1,7 +1,6 @@
 //! Backend-independent execution proving: setup construction, simulation and
 //! replay, the trace cache and the commit/prove protocol. Builds without CUDA.
 #![feature(allocator_api)]
-#![feature(get_mut_unchecked)]
 #![feature(likely_unlikely)]
 #![feature(pointer_is_aligned_to)]
 

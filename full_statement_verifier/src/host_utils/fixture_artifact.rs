@@ -21,6 +21,8 @@ pub enum ProofTarget {
 #[derive(Deserialize)]
 pub struct ChainArtifact {
     schema_version: u32,
+    #[serde(default = "legacy_inner_rounds")]
+    inner_blake2s_rounds: u8,
     pub security_level: SecurityLevel,
     pub soundness_mode: SoundnessMode,
     pub target: ProofTarget,
@@ -31,6 +33,10 @@ pub struct ChainArtifact {
     pub setups: Setups,
 }
 
+fn legacy_inner_rounds() -> u8 {
+    7
+}
+
 impl ChainArtifact {
     pub fn load(mode: SoundnessMode, chain: &str) -> Self {
         let artifact: Self =
@@ -38,6 +44,11 @@ impl ChainArtifact {
         assert_eq!(
             artifact.schema_version, ARTIFACT_SCHEMA_VERSION,
             "unsupported proof artifact schema version"
+        );
+        assert_eq!(
+            artifact.inner_blake2s_rounds,
+            verifier_common::prover::definitions::INNER_BLAKE2S_ROUNDS,
+            "fixture inner BLAKE2s profile mismatch"
         );
         assert_eq!(artifact.soundness_mode, mode);
         let target = match chain {

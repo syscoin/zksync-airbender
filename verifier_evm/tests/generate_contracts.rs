@@ -22,7 +22,9 @@ fn checked_final_pc(
         panic!("expected single-chunk operation mode");
     };
     assert_eq!(
-        prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS,
+        prover::gkr::prover_config::example_configs::l1_wrap::external_challenges_pow_bits(
+            &common::prover_config(mode)
+        ),
         *external_challenges_pow_bits,
         "pinned external PoW floor must match proof aux"
     );

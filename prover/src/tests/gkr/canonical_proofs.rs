@@ -5,7 +5,7 @@ use super::orchestration::canonical_fixtures::{
     CanonicalTrace, SparseInitsAndTeardowns,
 };
 use super::orchestration::common::hardcoded_external_challenges;
-use crate::definitions::{GKRExternalChallenges, SoundnessMode};
+use crate::definitions::{GKRExternalChallenges, SoundnessMode, USE_REDUCED_BLAKE2_ROUNDS};
 use crate::gkr::prover::setup::GKRSetup;
 use crate::gkr::prover::{
     prove_configured_with_gkr_with_storage_and_backend, DefaultBabyBearGKRBackend, GKRProof,
@@ -267,7 +267,7 @@ fn prove(prepared: Prepared, challenges: &GKRExternalChallenges<BF, E4>, worker:
         BF,
         E4,
         DefaultTreeConstructor,
-        Blake2sTranscript,
+        Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
         _,
         _,
     >(

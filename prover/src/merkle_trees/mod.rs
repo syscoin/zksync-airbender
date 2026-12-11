@@ -15,6 +15,7 @@ pub mod on_disk;
 pub type DefaultTreeConstructor =
     crate::merkle_trees::blake2s_for_everything_tree::Blake2sU32MerkleTreeWithCap<
         std::alloc::Global,
+        { crate::definitions::USE_REDUCED_BLAKE2_ROUNDS },
     >;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
@@ -594,6 +595,47 @@ pub trait ColumnMajorMerkleTreeConstructor<F: PrimeField>:
         layout: on_disk::OnDiskTreeLayout,
         num_cosets: usize,
     ) -> on_disk::OnDiskTree<Self>;
+}
+
+#[cfg(test)]
+mod default_tree_profile_tests {
+    use super::{ColumnMajorMerkleTreeConstructor, DefaultTreeConstructor, PathQueryable};
+    use crate::definitions::USE_REDUCED_BLAKE2_ROUNDS;
+    use field::baby_bear::base::BabyBearField;
+    use worker::Worker;
+
+    #[test]
+    fn production_tree_matches_compiled_round_profile() {
+        let worker = Worker::new_with_num_threads(1);
+        let mut left = [0u32; 8];
+        let mut right = [0u32; 8];
+        for i in 0..8 {
+            left[i] = i as u32;
+            right[i] = (i + 8) as u32;
+        }
+        let actual =
+            <DefaultTreeConstructor as ColumnMajorMerkleTreeConstructor<BabyBearField>>::build_over_leaf_hashes(
+                vec![left, right],
+                1,
+                &worker,
+            );
+        // Full-round BLAKE2s-256 of the sixteen little-endian words 0..16,
+        // generated independently with Python's hashlib.blake2s.
+        let full = [
+            0xc6449764, 0xa856e2f9, 0x1dd57ef7, 0x1f310eb0, 0xbd83507a, 0xa9b498d6, 0x387809a5,
+            0x264a7830,
+        ];
+        let block: [u32; 16] = core::array::from_fn(|i| i as u32);
+        let mut reduced = [0u32; 8];
+        blake2s_u32::Blake2sState::compress_two_to_one::<true>(&block, &mut reduced);
+        assert_ne!(full, reduced);
+        let expected = if USE_REDUCED_BLAKE2_ROUNDS {
+            reduced
+        } else {
+            full
+        };
+        assert_eq!(actual.get_cap().cap.as_slice(), &[expected]);
+    }
 }
 
 #[cfg(test)]

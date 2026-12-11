@@ -276,7 +276,7 @@ impl<ND, T: TracingType<Allocator>> Produced<ND, T> {
                 WorkerResult::SnapshotReplayed(index) => replayed.push(index),
                 WorkerResult::TracingData(data) => {
                     use UnifiedOpcodeTracingDataWithTimestamp::{Mem, NonMem};
-                    match data.tracing_data {
+                    match data.tracing_data.publish() {
                         TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(trace)) => {
                             rows.extend(
                                 trace.chunks.iter().flat_map(|chunk| chunk.iter().copied()),

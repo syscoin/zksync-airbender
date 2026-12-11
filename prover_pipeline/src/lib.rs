@@ -1348,6 +1348,7 @@ fn finalize_artifact(
 
     ProofArtifact {
         schema_version: ARTIFACT_SCHEMA_VERSION,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         security_level: COMPILED_SECURITY_LEVEL,
         soundness_mode: config.soundness_mode,
         target: config.target,
@@ -1557,6 +1558,8 @@ fn recursion_paths(
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TrustedParams {
     schema_version: u32,
+    #[serde(default = "artifact::legacy_inner_blake2s_rounds")]
+    inner_blake2s_rounds: u8,
     program_hash: [u8; 32],
     soundness_mode: SoundnessMode,
     programs: Vec<TrustedProgramParams>,
@@ -1684,6 +1687,7 @@ pub fn compute_trusted_params(
     }
     Ok(TrustedParams {
         schema_version: 1,
+        inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         program_hash: fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
         soundness_mode,
         programs,
@@ -1693,6 +1697,11 @@ pub fn compute_trusted_params(
 impl TrustedParams {
     fn validate(&self, loaded: &LoadedProgram, expected_mode: SoundnessMode) {
         assert_eq!(self.schema_version, 1, "unsupported trusted params schema");
+        assert_eq!(
+            self.inner_blake2s_rounds,
+            prover::definitions::INNER_BLAKE2S_ROUNDS,
+            "trusted params inner BLAKE2s profile mismatch"
+        );
         assert_eq!(
             self.program_hash,
             fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
@@ -1704,7 +1713,30 @@ impl TrustedParams {
         );
     }
 
-    fn resolve(&self, program: ChainProgram) -> &TrustedProgramParams {
+    /// Use the upstream zero-unrolled path chosen by the Syscoin settlement deployment.
+    pub fn nevm_zero_unrolled_recursion_hash(&self) -> Result<[u32; 8], String> {
+        let mode = SoundnessMode::PessimisticConjecture;
+        if self.schema_version != 1 || self.soundness_mode != mode {
+            return Err("NEVM requires version 1 pessimistic trusted parameters".into());
+        }
+        let blake = BlakeMode::Compression.tag();
+        let layers = expected_chain_end_params(
+            ProofTarget::L1,
+            mode,
+            fixed_chain_layers(ProofTarget::L1, mode),
+            blake,
+            blake,
+            blake,
+            FsvExit::Plain,
+            &mut |program| Ok(self.resolve(program)?.end_params),
+        )?;
+        Ok(rebuild_chain(&layers)?.record().0)
+    }
+
+    fn resolve(&self, program: ChainProgram) -> Result<&TrustedProgramParams, String> {
+        if self.inner_blake2s_rounds != prover::definitions::INNER_BLAKE2S_ROUNDS {
+            return Err("trusted params inner BLAKE2s profile mismatch".into());
+        }
         let (hash, machine) = match program {
             ChainProgram::User => (self.program_hash, SetupMachine::UnrolledFullUnsigned),
             ChainProgram::Fsv(program, profile, blake, exit, machine) => {
@@ -1722,9 +1754,11 @@ impl TrustedParams {
             .filter(|record| record.machine == machine && record.program_hash == hash);
         let record = entries
             .next()
-            .expect("trusted params have no record for this program hash and machine");
-        assert!(entries.next().is_none(), "duplicate trusted program params");
-        record
+            .ok_or("trusted params have no record for this program hash and machine")?;
+        if entries.next().is_some() {
+            return Err("duplicate trusted program params".into());
+        }
+        Ok(record)
     }
 }
 
@@ -1784,7 +1818,7 @@ fn verify_accepted_artifact(
         artifact.compression_exit,
         &mut |program| match trusted {
             Some(trusted) => {
-                let record = trusted.resolve(program);
+                let record = trusted.resolve(program)?;
                 trusted_setups = Some(&record.setups);
                 Ok(record.end_params)
             }

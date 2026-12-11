@@ -1,4 +1,11 @@
-pub use crate::transcript::{Blake2sTranscript, CommitBuf, Seed, TranscriptState};
+pub use crate::transcript::Seed;
+use crate::USE_REDUCED_BLAKE2_ROUNDS;
+
+/// Proof-specific transcript types used by the generated verifiers. Do not use
+/// the generic transcript's legacy default at a prover/verifier boundary.
+pub type Blake2sTranscript = crate::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;
+pub type CommitBuf<const N: usize> = crate::transcript::CommitBuf<N, USE_REDUCED_BLAKE2_ROUNDS>;
+pub type TranscriptState = crate::transcript::TranscriptState<USE_REDUCED_BLAKE2_ROUNDS>;
 use core::mem::MaybeUninit;
 
 pub struct FoldBuffers<E: Copy, const N: usize> {

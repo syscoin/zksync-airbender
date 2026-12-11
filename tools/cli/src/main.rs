@@ -1,3 +1,5 @@
+mod nevm_export;
+
 use base64::Engine;
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
@@ -13,6 +15,7 @@ use riscv_transpiler::ir::{
 use riscv_transpiler::vm::{DelegationsCounters, RamWithRomRegion, SimpleTape, State, VM};
 use serde::Serialize;
 use serde_json::Value;
+use std::error::Error;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::{fs, iter};
@@ -130,6 +133,8 @@ enum RunMachine {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Verify a statement-bound L1 artifact and encode its NEVM verifier calldata.
+    ExportNevmProof(nevm_export::ExportArgs),
     /// Generate proof artifact for a single input.
     Prove {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
@@ -252,6 +257,9 @@ enum Commands {
         /// for the proofs made with `--zk-compression-exit`.
         #[arg(long)]
         zk_compression_exit: bool,
+        /// Print the zero-unrolled plain-exit identity selected by Syscoin settlement.
+        #[arg(long)]
+        nevm_recursion_hash: bool,
         #[arg(short, long)]
         output: String,
     },
@@ -324,59 +332,38 @@ struct BatchSummaryItem {
     total_ms: u64,
 }
 
-fn fetch_data_from_json_rpc(url: &str) -> Result<Option<String>, reqwest::Error> {
-    let client = Client::new();
-    let response = client.post(url).send()?.json::<Value>()?;
-
-    match &response["result"] {
-        Value::String(data) => {
-            let tmp_data = data.strip_prefix("0x").unwrap_or(data);
-            Ok(Some(tmp_data.to_string()))
-        }
-        _ => Ok(None),
+fn fetch_input_data(input: &InputConfig) -> Result<Option<Vec<u32>>, Box<dyn Error>> {
+    if let Some(input_file) = &input.input_file {
+        let data = fs::read_to_string(input_file)?;
+        return parse_input_data(data.trim(), &input.input_type).map(Some);
     }
+    if let Some(url) = &input.input_rpc {
+        let response: Value = Client::new().post(url).send()?.error_for_status()?.json()?;
+        let result = response
+            .get("result")
+            .and_then(Value::as_str)
+            .ok_or("prover input RPC must return a string result")?;
+        let data = result.strip_prefix("0x").unwrap_or(result);
+        return parse_input_data(data, &InputType::ProverInputJson).map(Some);
+    }
+    Ok(None)
 }
 
-fn fetch_input_data(input: &InputConfig) -> Result<Option<Vec<u32>>, reqwest::Error> {
-    let (data, input_type) = if let Some(input_file) = &input.input_file {
-        (
-            Some(fs::read_to_string(input_file).unwrap().trim().to_string()),
-            input.input_type.clone(),
-        )
-    } else if let Some(url) = &input.input_rpc {
-        (fetch_data_from_json_rpc(url)?, InputType::ProverInputJson)
-    } else {
-        return Ok(None);
-    };
-
-    parse_input_data(data, input_type)
-}
-
-fn parse_input_data(
-    data: Option<String>,
-    input_type: InputType,
-) -> Result<Option<Vec<u32>>, reqwest::Error> {
+fn parse_input_data(data: &str, input_type: &InputType) -> Result<Vec<u32>, Box<dyn Error>> {
     match input_type {
-        InputType::Hex => Ok(data.map(|d| u32_from_hex_string(&d))),
+        InputType::Hex => Ok(u32_from_hex_string(data)),
         InputType::ProverInputJson => {
-            if let Some(data) = data {
-                let json: Value = serde_json::from_str(&data).expect("Failed to parse JSON");
-                let prover_input = json["prover_input"].as_str().unwrap_or_default();
-
-                let decoded = base64::engine::general_purpose::STANDARD
-                    .decode(prover_input)
-                    .expect("Failed to decode base64 input");
-
-                let prover_input: Vec<u32> = decoded
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|chunk| u32::from_le_bytes(*chunk))
-                    .collect();
-                Ok(Some(prover_input))
-            } else {
-                Ok(None)
+            let input: Value = serde_json::from_str(data)?;
+            let encoded = input
+                .get("prover_input")
+                .and_then(Value::as_str)
+                .ok_or("expected a base64 string in the prover_input field")?;
+            let decoded = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+            let (words, remainder) = decoded.as_chunks::<4>();
+            if !remainder.is_empty() {
+                return Err("prover_input must contain complete little-endian u32 words".into());
             }
+            Ok(words.iter().copied().map(u32::from_le_bytes).collect())
         }
     }
 }
@@ -463,6 +450,12 @@ fn run_cli() {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::ExportNevmProof(args) => {
+            if let Err(error) = nevm_export::run(args) {
+                eprintln!("NEVM proof export failed: {error}");
+                std::process::exit(1);
+            }
+        }
         Commands::Prove {
             bin,
             text,
@@ -479,11 +472,11 @@ fn run_cli() {
             let source = program_source(bin, text, elf);
             let prover_config = make_prover_config(soundness_mode, target, backend, settings);
 
-            let mut prover = ProgramProver::new(source, prover_config)
-                .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
             let input_words = fetch_input_data(&input)
                 .expect("Failed to fetch input")
                 .unwrap_or_default();
+            let mut prover = ProgramProver::new(source, prover_config)
+                .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
             let artifact = prover
                 .prove_words(batch_id, input_words)
                 .unwrap_or_else(|e| panic!("Proving failed: {}", e));
@@ -520,10 +513,8 @@ fn run_cli() {
                 let input_data = fs::read_to_string(input_path)
                     .unwrap_or_else(|e| panic!("Failed to read {}: {}", input_path, e));
 
-                let parsed_words =
-                    parse_input_data(Some(input_data.trim().to_string()), input_type.clone())
-                        .expect("Failed to parse input")
-                        .unwrap_or_default();
+                let parsed_words = parse_input_data(input_data.trim(), &input_type)
+                    .unwrap_or_else(|e| panic!("Failed to parse {input_path}: {e}"));
 
                 let batch_id = batch_id_base + idx as u64;
                 let artifact = prover
@@ -606,8 +597,17 @@ fn run_cli() {
             target,
             backend,
             zk_compression_exit,
+            nevm_recursion_hash,
             output,
         } => {
+            if nevm_recursion_hash
+                && (target < ProofTarget::Compression
+                    || soundness_mode != SoundnessMode::PessimisticConjecture
+                    || zk_compression_exit)
+            {
+                Cli::command().error(ErrorKind::ArgumentConflict,
+                    "--nevm-recursion-hash requires a plain-exit compression or L1 target in pessimistic-conjecture mode").exit();
+            }
             let source = program_source(bin, text, elf);
             let params = prover_pipeline::compute_trusted_params(
                 &source,
@@ -617,6 +617,15 @@ fn run_cli() {
                 compression_exit(zk_compression_exit),
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
+            if nevm_recursion_hash {
+                let hash = params
+                    .nevm_zero_unrolled_recursion_hash()
+                    .expect("release recursion identity");
+                println!(
+                    "NEVM recursion identity (zero extra unrolled layers): {}",
+                    hex::encode(prover_pipeline::chain_hash_bytes32(&hash))
+                );
+            }
             prover_pipeline::serialize_to_file(&params, &output);
         }
         Commands::L1ChainHashes {
@@ -846,4 +855,48 @@ fn run_binary_with_decoder<D: DecodingOptions>(
     );
 
     (state.registers.map(|register| register.value), finished)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_input_decodes_complete_little_endian_words() {
+        assert_eq!(
+            parse_input_data(
+                r#"{"prover_input":"AAAAAARDAgH/////"}"#,
+                &InputType::ProverInputJson
+            )
+            .unwrap(),
+            [0, 0x01024304, u32::MAX]
+        );
+        assert!(
+            parse_input_data(r#"{"prover_input":""}"#, &InputType::ProverInputJson)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn worker_input_rejects_malformed_payloads() {
+        for data in [
+            r#"{}"#,
+            r#"[]"#,
+            r#"["AQIDBA=="]"#,
+            r#"{"prover_input":null}"#,
+            r#"{"prover_input":[1,2]}"#,
+            r#"{"prover_input":123}"#,
+            r#"{"prover_input":"invalid!"}"#,
+            r#"{"prover_input":"AQ=="}"#,
+            r#"{"prover_input":"AQIDBAU="}"#,
+            r#"{"prover_input":"AQIDBAUG"}"#,
+            r#"{"prover_input":"AQIDBAUGBw=="}"#,
+        ] {
+            assert!(
+                parse_input_data(data, &InputType::ProverInputJson).is_err(),
+                "{data}"
+            );
+        }
+    }
 }

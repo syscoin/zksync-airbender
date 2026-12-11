@@ -2,8 +2,12 @@ use ::cs::definitions::*;
 use ::field::*;
 use transcript::Blake2sTranscript;
 
-// pub const USE_REDUCED_BLAKE2_ROUNDS: bool = false;
-pub const USE_REDUCED_BLAKE2_ROUNDS: bool = true;
+/// The V33 full-round inner proof profile. Must match the CUDA hash kernels.
+/// This applies to proof commitments and challenges, not to guest application hashes
+/// or the outer Keccak L1 proof. Never mix artifacts across the two round counts.
+pub const USE_REDUCED_BLAKE2_ROUNDS: bool = false;
+/// The prover's selected inner hash profile, for off-chain artifact validation.
+pub const INNER_BLAKE2S_ROUNDS: u8 = if USE_REDUCED_BLAKE2_ROUNDS { 7 } else { 10 };
 
 fn split_u32_into_pair_u16(num: u32) -> (u32, u32) {
     let high_word = num >> 16;

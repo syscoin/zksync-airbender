@@ -14,10 +14,79 @@ use riscv_transpiler::witness::{
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+struct TraceStorage<T, A: HostTraceAllocator> {
+    rows: Vec<T, A>,
+    completed: std::sync::atomic::AtomicUsize,
+}
+
+pub(crate) struct PendingChunk<T, A: HostTraceAllocator> {
+    storage: Arc<TraceStorage<T, A>>,
+    base: *mut T,
+    reserved: usize,
+}
+
+// SAFETY: the vector never reallocates and each reservation has exactly one writer.
+unsafe impl<T: Send + Sync, A: HostTraceAllocator> Send for PendingChunk<T, A> {}
+
+impl<T: Copy, A: HostTraceAllocator> PendingChunk<T, A> {
+    pub fn new(capacity: usize, allocator: A) -> Self {
+        let mut rows = Vec::with_capacity_in(capacity, allocator);
+        let base = rows.as_mut_ptr();
+        Self {
+            storage: Arc::new(TraceStorage {
+                rows,
+                completed: 0.into(),
+            }),
+            base,
+            reserved: 0,
+        }
+    }
+
+    pub fn remaining(&self) -> usize {
+        self.storage.rows.capacity() - self.reserved
+    }
+
+    pub fn reserve(&mut self, count: usize) -> PtrRange<T, A> {
+        assert!(count > 0 && count <= self.remaining());
+        // SAFETY: this checked range is inside the allocation and disjoint from prior reservations.
+        let start = unsafe { self.base.add(self.reserved) };
+        self.reserved += count;
+        // SAFETY: the exclusive end is at most one past the allocation.
+        let end = unsafe { self.base.add(self.reserved) };
+        PtrRange {
+            start,
+            end,
+            storage: Some(Arc::clone(&self.storage)),
+            count,
+        }
+    }
+
+    pub fn into_rows(self, disposition: crate::messages::TraceDisposition) -> Arc<Vec<T, A>> {
+        let TraceStorage {
+            mut rows,
+            completed,
+        } = Arc::try_unwrap(self.storage)
+            .unwrap_or_else(|_| panic!("replay still owns trace storage"));
+        if let crate::messages::TraceDisposition::Publish = disposition {
+            assert_eq!(
+                completed.into_inner(),
+                self.reserved,
+                "incomplete trace replay"
+            );
+            // SAFETY: every exclusive range was consumed, each row was written, and no writer remains.
+            unsafe {
+                rows.set_len(self.reserved);
+            }
+        }
+        Arc::new(rows)
+    }
+}
+
 pub(crate) struct PtrRange<T, A: HostTraceAllocator> {
-    pub start: *mut T,
-    pub end: *mut T,
-    pub _chunk: Option<Arc<Vec<T, A>>>,
+    pub(super) start: *mut T,
+    pub(super) end: *mut T,
+    storage: Option<Arc<TraceStorage<T, A>>>,
+    count: usize,
 }
 
 impl<T, A: HostTraceAllocator> Default for PtrRange<T, A> {
@@ -25,17 +94,28 @@ impl<T, A: HostTraceAllocator> Default for PtrRange<T, A> {
         Self {
             start: std::ptr::null_mut(),
             end: std::ptr::null_mut(),
-            _chunk: None,
+            storage: None,
+            count: 0,
         }
     }
 }
 
-// SAFETY: `PtrRange<T>` is a raw pointer pair into a host buffer owned by
-// `_chunk`. The owning chunk is moved across threads alongside the range,
-// so the lifetime of the pointed-to memory matches the receiver thread's
-// access window. Concurrent mutation is controlled by the queue's pop/push
-// discipline, not by the type itself.
-unsafe impl<T, A: HostTraceAllocator> Send for PtrRange<T, A> {}
+impl<T, A: HostTraceAllocator> Drop for PtrRange<T, A> {
+    fn drop(&mut self) {
+        if self.start == self.end {
+            if let Some(storage) = &self.storage {
+                // Arc release/acquire orders the writes before publication. The shared count
+                // is updated once per completed range, outside the per-row hot path.
+                storage
+                    .completed
+                    .fetch_add(self.count, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+// SAFETY: this handle owns its exclusive range and the Arc keeps the allocation alive.
+unsafe impl<T: Send + Sync, A: HostTraceAllocator> Send for PtrRange<T, A> {}
 
 pub(crate) trait DataTraceRanges {}
 

@@ -76,7 +76,7 @@ fn collect_l1_wrap_trace<A: HostTraceAllocator>(
         "L1Wrap trace has unfinished replay snapshots"
     );
     let TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(tracing_data)) =
-        trace.tracing_data
+        trace.tracing_data.publish()
     else {
         panic!("L1Wrap requires a unified trace");
     };
@@ -185,7 +185,9 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             .unwrap();
         use ::prover::gkr::prover_config::example_configs::l1_wrap;
         let external_challenges_pow_bits = match circuit_type {
-            CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => l1_wrap::EXTERNAL_CHALLENGES_POW_BITS,
+            CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => l1_wrap::external_challenges_pow_bits(
+                &l1_wrap::packed_prover_config_in_mode(self.configuration.soundness_mode),
+            ),
             other => panic!("{other:?} is not an L1 wrap circuit"),
         };
         let operation_mode = OperationMode::SingleChunk {
@@ -251,9 +253,11 @@ mod tests {
             WorkerResult::TracingData(TracingData {
                 circuit_type: CircuitType::L1Wrap21,
                 sequence_id: 0,
-                tracing_data: TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(
-                    ChunkedTraceHolder { chunks: vec![] },
-                )),
+                tracing_data: crate::messages::PendingTracingData::new(|_| {
+                    TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(
+                        ChunkedTraceHolder { chunks: vec![] },
+                    ))
+                }),
                 participating_snapshot_indexes: BTreeSet::from([0, 2]),
             }),
             WorkerResult::InitsAndTeardownsData(InitsAndTeardownsData {

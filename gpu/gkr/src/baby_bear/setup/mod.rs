@@ -8,7 +8,7 @@ use gpu_core::{
         context::DeviceAllocation,
         device_tracing::Range,
         field::{BF, E4},
-        static_host::{alloc_static_pinned_box_uninit, StaticPinnedBox},
+        static_host::{alloc_static_pinned_vec, copy_static_pinned_from_device, StaticPinnedBox},
     },
 };
 use gpu_hash::blake2s::Digest;
@@ -535,12 +535,16 @@ pub(super) fn flatten_setup_columns_into_pinned_buffer(
     columns_count: usize,
     trace_len: usize,
 ) -> CudaResult<StaticPinnedBox<BF>> {
-    let mut raw_hypercube_evals = alloc_static_pinned_box_uninit(columns_count * trace_len)?;
-    for (column_idx, src_column) in setup.hypercube_evals.iter().enumerate() {
-        let dst_range = column_idx * trace_len..(column_idx + 1) * trace_len;
-        raw_hypercube_evals[dst_range].copy_from_slice(src_column.as_ref());
+    assert_eq!(setup.hypercube_evals.len(), columns_count);
+    let len = columns_count
+        .checked_mul(trace_len)
+        .expect("setup length overflow");
+    let mut values = alloc_static_pinned_vec(len)?;
+    for column in &setup.hypercube_evals {
+        assert_eq!(column.len(), trace_len, "setup column length mismatch");
+        values.extend_from_slice(column.as_ref());
     }
-    Ok(raw_hypercube_evals)
+    Ok(values.into_boxed_slice())
 }
 
 pub(super) fn precompute_partial_tree_cache_in_holder(
@@ -570,16 +574,9 @@ pub(super) fn precompute_partial_tree_cache_in_holder(
         _ => unreachable!("host setup precomputation always caches partial trees"),
     };
 
-    // Store the cap in pinned host memory for subsequent H2D transfers.
-    // Synchronize before returning the host data.
-    let cap_size = 1usize << log_tree_cap_size;
-    let mut unified_tree_cap = alloc_static_pinned_box_uninit::<Digest>(cap_size)?;
-    memory_copy_async(
-        &mut unified_tree_cap[..],
-        trace_holder.unified_device_cap(),
-        context.get_exec_stream(),
-    )?;
-    context.get_exec_stream().synchronize()?;
+    let cap = trace_holder.unified_device_cap();
+    assert_eq!(cap.len(), 1usize << log_tree_cap_size);
+    let unified_tree_cap = copy_static_pinned_from_device(cap)?;
 
     Ok((partial_trees, unified_tree_cap))
 }

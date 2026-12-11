@@ -7,7 +7,9 @@ use era_cudart::slice::DeviceSlice;
 use gpu_core::allocator::tracker::AllocationPlacement;
 use gpu_core::primitives::field::PR;
 use gpu_core::primitives::nvtx::scoped_range;
-use gpu_core::primitives::static_host::{alloc_static_pinned_box_uninit, StaticPinnedBox};
+use gpu_core::primitives::static_host::{
+    alloc_static_pinned_vec, copy_static_pinned_from_device, StaticPinnedBox,
+};
 use gpu_hash::keccak256::Digest;
 use gpu_ntt::proth120::TwiddleDescriptor;
 use gpu_prover_context::transfer::Transfer;
@@ -29,21 +31,6 @@ pub struct L1WrapSetupHost {
     pub(crate) roots: Arc<StaticPinnedBox<Digest>>,
     top_nodes: Arc<StaticPinnedBox<Digest>>,
     cap: Arc<StaticPinnedBox<Digest>>,
-}
-
-fn copy_to_pinned<T: Copy>(
-    source: &DeviceSlice<T>,
-    context: &ProverContext,
-) -> CudaResult<StaticPinnedBox<T>> {
-    let host = alloc_static_pinned_box_uninit(source.len().max(1))?;
-    if source.is_empty() {
-        let mut empty = host.into_vec();
-        empty.clear();
-        return Ok(empty.into_boxed_slice());
-    }
-    let mut host = host;
-    memory_copy_async(&mut host[..], source, context.get_exec_stream())?;
-    Ok(host)
 }
 
 impl L1WrapSetupHost {
@@ -82,19 +69,16 @@ impl L1WrapSetupHost {
         let len = columns_count
             .checked_mul(rows)
             .expect("L1WrapSetupHost: setup length overflow");
-        let mut raw_hypercube_evals = alloc_static_pinned_box_uninit(len)?;
-        for (column, destination) in setup
-            .hypercube_evals
-            .iter()
-            .zip(raw_hypercube_evals.chunks_mut(rows))
-        {
+        let mut raw = alloc_static_pinned_vec(len)?;
+        for column in &setup.hypercube_evals {
             assert_eq!(
                 column.len(),
                 rows,
                 "L1WrapSetupHost: setup column length mismatch"
             );
-            destination.copy_from_slice(column.as_ref());
+            raw.extend_from_slice(column.as_ref());
         }
+        let raw_hypercube_evals = raw.into_boxed_slice();
         let mut raw = TraceHolder::new_without_cosets(
             log_rows,
             cfg.log_lde_factor,
@@ -122,11 +106,11 @@ impl L1WrapSetupHost {
         )?;
         drop(twiddle_factors);
         oracle.commit(&cfg, twiddles, context)?;
-        let retained = copy_to_pinned(oracle.uninit_retained_mut(), context)?;
-        let roots = copy_to_pinned(oracle.uninit_roots_mut(), context)?;
-        let top_nodes = copy_to_pinned(oracle.uninit_top_nodes_mut(), context)?;
-        let cap = copy_to_pinned(oracle.cap_digests(), context)?;
         context.get_exec_stream().synchronize()?;
+        let retained = copy_static_pinned_from_device(oracle.uninit_retained_mut())?;
+        let roots = copy_static_pinned_from_device(oracle.uninit_roots_mut())?;
+        let top_nodes = copy_static_pinned_from_device(oracle.uninit_top_nodes_mut())?;
+        let cap = copy_static_pinned_from_device(oracle.cap_digests())?;
         Ok(Self {
             log_rows,
             columns_count,

@@ -216,7 +216,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             std::mem::take(&mut acc.uninitialized_tracing_data)
                 .into_values()
                 .for_each(|data| {
-                    self.free_tracing_data(data.tracing_data);
+                    self.free_allocators(data.tracing_data.discard());
                 });
             std::mem::take(&mut acc.unpaired_unified_inits_and_teardowns)
                 .into_values()
@@ -228,7 +228,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             std::mem::take(&mut acc.unpaired_unified_tracing_data)
                 .into_values()
                 .for_each(|data| {
-                    self.free_tracing_data(data.tracing_data);
+                    self.free_allocators(data.tracing_data.discard());
                 });
         } else {
             assert!(acc.uninitialized_tracing_data.is_empty());

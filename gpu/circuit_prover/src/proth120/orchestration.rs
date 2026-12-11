@@ -198,8 +198,14 @@ impl<'r, 'a, A: GoodAllocator + 'a> ProofPipeline for L1WrapProofRequest<'r, 'a,
         } = joined;
         let circuit = params.circuit;
         let geometry = params.geometry;
-        let cfg =
-            PackedCommitConfig::from_prover_config(params.config, params.partial_trees.memory);
+        // A 24-column tile with ten skipped layers exceeds the NTT planner's
+        // 32 MiB tile limit. Retaining one more tree layer preserves the root and openings.
+        let skip_bottom = if geometry.packed_base_columns == 24 {
+            params.partial_trees.memory.min(9)
+        } else {
+            params.partial_trees.memory
+        };
+        let cfg = PackedCommitConfig::from_prover_config(params.config, skip_bottom);
         let rows = geometry.rows;
         let memory_columns = geometry.memory_columns;
         let witness_columns = geometry.witness_columns;

@@ -22,6 +22,9 @@ function(ab_cuda_configure_target target)
     if (ARG_INCLUDE_DIRS)
         target_include_directories(${target} PRIVATE ${ARG_INCLUDE_DIRS})
     endif ()
+    if (AB_V33_COMPACT64_BENCH)
+        target_compile_definitions(${target} PRIVATE AB_V33_COMPACT64_BENCH=1)
+    endif ()
 
     set_target_properties(${target} PROPERTIES
             CUDA_STANDARD 20
