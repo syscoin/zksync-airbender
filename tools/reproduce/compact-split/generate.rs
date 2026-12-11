@@ -74,7 +74,7 @@ fn main() {
         "trace_len_log2": config.trace_len_log2,
         "pack_log2": config.pack_log2(),
         "batching_pow_bits": batching_pow,
-        "external_pow_bits": lookup_pow.max(l1_wrap::EXTERNAL_CHALLENGES_POW_BITS),
+        "external_pow_bits": lookup_pow.max(l1_wrap::external_challenges_pow_bits(&config)),
         "outer_openings": config.whir_schedule.queries_per_round().iter().sum::<usize>(),
         "merkle_digest_bytes": KECCAK256_MERKLE_DIGEST_BYTES,
         "final_pc": final_pc,

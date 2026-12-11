@@ -35,6 +35,10 @@ def main():
         raise ValueError("split verifier package has the wrong wrap geometry")
     if profile == "compact64_pow32_21_wrap22" and (manifest["batching_pow_bits"], manifest["external_pow_bits"]) != (32, 21):
         raise ValueError("split verifier package has the wrong work factors")
+    if profile == "compact64_wrap22" and (
+        manifest.get("batching_pow_bits", 31), manifest.get("external_pow_bits", 20)
+    ) != (31, 20):
+        raise ValueError("historical Compact64 work factors differ from 31/20")
     default_harness = Path(__file__).resolve().parent / "compact-split" / "OfflineSplit.t.sol"
     harness = Path(os.environ.get("V33_SPLIT_HARNESS", default_harness)).read_bytes()
     if hashlib.sha256(harness).hexdigest() != manifest["harness_sha256"]:

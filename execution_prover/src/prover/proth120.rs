@@ -185,7 +185,9 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             .unwrap();
         use ::prover::gkr::prover_config::example_configs::l1_wrap;
         let external_challenges_pow_bits = match circuit_type {
-            CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => l1_wrap::EXTERNAL_CHALLENGES_POW_BITS,
+            CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => l1_wrap::external_challenges_pow_bits(
+                &l1_wrap::packed_prover_config_in_mode(self.configuration.soundness_mode),
+            ),
             other => panic!("{other:?} is not an L1 wrap circuit"),
         };
         let operation_mode = OperationMode::SingleChunk {

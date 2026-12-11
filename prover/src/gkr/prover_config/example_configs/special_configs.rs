@@ -142,7 +142,20 @@ pub mod l1_wrap {
     pub const ETHPROOFS_TRACE_LEN_LOG2: usize = 22;
     pub const PACK_LOG2: usize = 3;
     pub const EXPLICIT_OUTPUT_LOG2: usize = 2;
-    pub const EXTERNAL_CHALLENGES_POW_BITS: u32 = if crate::V33_POW32_21_BENCH { 21 } else { 20 };
+    pub const EXTERNAL_CHALLENGES_POW_BITS: u32 = 20;
+
+    pub fn external_challenges_pow_bits(config: &ProverConfig) -> u32 {
+        if crate::V33_POW32_21_BENCH
+            && matches!(config.base_soundness, BaseSoundness::PessimisticConjecture)
+            && config.trace_len_log2 == 22
+            && config.pack_log2() == 2
+            && config.base_round().batching_pow_bits == Some(32)
+        {
+            21
+        } else {
+            EXTERNAL_CHALLENGES_POW_BITS
+        }
+    }
 
     const PESSIMISTIC_BASE_LDE_FACTOR: usize = 1 << 8;
     const PESSIMISTIC_INTERNAL_LDE_FACTORS: [usize; 4] = [1 << 9, 1 << 12, 1 << 17, 1 << 21];
@@ -286,6 +299,20 @@ pub mod l1_wrap {
     }
 
     #[test]
+    fn retuned_external_work_is_scoped_to_the_exact_wrap() {
+        let ethproofs = ethproofs_packed_prover_config();
+        assert_eq!(external_challenges_pow_bits(&ethproofs), 20);
+        let selected = pessimistic_packed_prover_config();
+        assert_eq!(
+            external_challenges_pow_bits(&selected),
+            if crate::V33_POW32_21_BENCH { 21 } else { 20 }
+        );
+        let mut historical = selected;
+        historical.whir_schedule.base_round.batching_pow_bits = Some(31);
+        assert_eq!(external_challenges_pow_bits(&historical), 20);
+    }
+
+    #[test]
     fn v33_compact64_bench_preserves_geometry_and_pins_work() {
         assert_eq!(crate::definitions::INNER_BLAKE2S_ROUNDS, 10);
         let baseline = default_pessimistic_packed_prover_config();
@@ -320,7 +347,7 @@ pub mod l1_wrap {
                 Some(if crate::V33_POW32_21_BENCH { 32 } else { 31 })
             );
             assert_eq!(
-                EXTERNAL_CHALLENGES_POW_BITS,
+                external_challenges_pow_bits(&pessimistic_packed_prover_config()),
                 if crate::V33_POW32_21_BENCH { 21 } else { 20 }
             );
             assert_eq!(new.base_round.folding_pow_bits, 29);

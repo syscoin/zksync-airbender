@@ -42,6 +42,10 @@ git -C "$root" archive "$revision" | tar -x -C "$stage/work"
 # The split generator predates Compact64. Its encoder and prover dependencies
 # must retain the width and WHIR schedule from the selected candidate build.
 git -C "$root" archive "$split" verifier_evm/src/generator verifier_evm/src/templates verifier_evm/src/lib.rs | tar -x -C "$stage/work"
+if [[ $1 == compact64_pow32_21_wrap22 ]]; then
+    # The pinned split generator originally baked one global challenge floor.
+    (cd "$stage/work"; git apply tools/reproduce/compact-split/retuned-external-floor.patch)
+fi
 mkdir -p "$stage/work/verifier_evm/examples"
 cp "$stage/work/tools/reproduce/compact-split/generate.rs" "$stage/work/verifier_evm/examples/v33_split.rs"
 (

@@ -18,9 +18,10 @@ impl L1Bundle {
         }
     }
 
-    pub(crate) fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self, mode: SoundnessMode) -> Result<(), String> {
+        use prover::gkr::prover_config::example_configs::l1_wrap;
         let external_challenges_pow_bits =
-            prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS;
+            l1_wrap::external_challenges_pow_bits(&l1_wrap::packed_prover_config_in_mode(mode));
         if !matches!(
             self.operation_mode,
             OperationMode::SingleChunk {
@@ -54,7 +55,7 @@ pub(super) fn expected_setup_cap_size(target: ProofTarget, mode: SoundnessMode) 
 pub(super) fn validate_artifact_envelope(artifact: &ProofArtifact) -> Result<(), String> {
     match (artifact.target, &artifact.l1) {
         (ProofTarget::L1, Some(bundle)) => {
-            bundle.validate()?;
+            bundle.validate(artifact.soundness_mode)?;
             use prover::gkr::prover_config::example_configs::l1_wrap;
             let config = l1_wrap::packed_prover_config_in_mode(artifact.soundness_mode);
             if bundle.proof.whir_proof.whir_schedule != config.whir_schedule {
