@@ -2,7 +2,6 @@
 /.vscode
 /target
 tools/gkr_verifier/target
-/Cargo.lock
 /output
 **/.foundry/
 rustc-ice-*.*
