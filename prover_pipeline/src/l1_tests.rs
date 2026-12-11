@@ -107,7 +107,7 @@ fn export_setup_frontier(mode: SoundnessMode) {
     let artifact: ProofArtifact =
         proof_fixtures::read_file(proof_fixtures::chain_artifact(mode.file_suffix(), "l1"));
     let bundle = artifact.l1.expect("L1 artifact contains the wrap bundle");
-    bundle.validate().expect("committed L1 wrap bundle");
+    bundle.validate(mode).expect("committed L1 wrap bundle");
     let setup_commitment = &bundle.proof.whir_proof.setup_commitment;
 
     let rom = ::prover::common_constants::rom::L1_WRAP_ROM;

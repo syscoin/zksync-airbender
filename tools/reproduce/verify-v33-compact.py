@@ -11,6 +11,8 @@ import sys
 import tempfile
 
 PROFILES = {"legacy37": (7, 37, 25), "compact37": (10, 37, 25), "compact64": (10, 64, 32)}
+PROFILES.update(compact37_wrap22=PROFILES["compact37"], compact64_wrap22=PROFILES["compact64"])
+PROFILES["compact64_pow32_21_wrap22"] = PROFILES["compact64"]
 SPLIT_REVISION = "e4ae847b2aace4595d204a4858e2c2edaeb21c44"
 
 
@@ -29,6 +31,14 @@ def main():
             or (manifest["inner_blake2s_rounds"], manifest["outer_openings"],
                 manifest["merkle_digest_bytes"]) != PROFILES[profile]):
         raise ValueError("split verifier package has the wrong profile")
+    if profile.endswith("_wrap22") and (manifest["trace_len_log2"], manifest["pack_log2"]) != (22, 2):
+        raise ValueError("split verifier package has the wrong wrap geometry")
+    if profile == "compact64_pow32_21_wrap22" and (manifest["batching_pow_bits"], manifest["external_pow_bits"]) != (32, 21):
+        raise ValueError("split verifier package has the wrong work factors")
+    if profile == "compact64_wrap22" and (
+        manifest.get("batching_pow_bits", 31), manifest.get("external_pow_bits", 20)
+    ) != (31, 20):
+        raise ValueError("historical Compact64 work factors differ from 31/20")
     default_harness = Path(__file__).resolve().parent / "compact-split" / "OfflineSplit.t.sol"
     harness = Path(os.environ.get("V33_SPLIT_HARNESS", default_harness)).read_bytes()
     if hashlib.sha256(harness).hexdigest() != manifest["harness_sha256"]:

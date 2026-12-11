@@ -1,0 +1,11 @@
+--- a/verifier_evm/src/generator/assemble.rs
++++ b/verifier_evm/src/generator/assemble.rs
+@@ -365,7 +365,7 @@
+     let lookup_pow_bits =
+         prover_config.lookup_challenges_pow_bits::<_, _, Keccak256Transcript>(circuit);
+     let external_pow_bits = lookup_pow_bits
+-        .max(prover::gkr::prover_config::example_configs::l1_wrap::EXTERNAL_CHALLENGES_POW_BITS);
++        .max(prover::gkr::prover_config::example_configs::l1_wrap::external_challenges_pow_bits(prover_config));
+     for (gate, bits) in [
+         ("external challenges", external_pow_bits),
+         ("WHIR batching", whir_batch_pow_bits),

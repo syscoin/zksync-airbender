@@ -138,11 +138,24 @@ pub mod l1_wrap {
     use std::path::PathBuf;
     use std::sync::OnceLock;
 
-    pub const PESSIMISTIC_TRACE_LEN_LOG2: usize = 21;
+    pub const PESSIMISTIC_TRACE_LEN_LOG2: usize = if crate::V33_WRAP22_BENCH { 22 } else { 21 };
     pub const ETHPROOFS_TRACE_LEN_LOG2: usize = 22;
     pub const PACK_LOG2: usize = 3;
     pub const EXPLICIT_OUTPUT_LOG2: usize = 2;
     pub const EXTERNAL_CHALLENGES_POW_BITS: u32 = 20;
+
+    pub fn external_challenges_pow_bits(config: &ProverConfig) -> u32 {
+        if crate::V33_POW32_21_BENCH
+            && matches!(config.base_soundness, BaseSoundness::PessimisticConjecture)
+            && config.trace_len_log2 == 22
+            && config.pack_log2() == 2
+            && config.base_round().batching_pow_bits == Some(32)
+        {
+            21
+        } else {
+            EXTERNAL_CHALLENGES_POW_BITS
+        }
+    }
 
     const PESSIMISTIC_BASE_LDE_FACTOR: usize = 1 << 8;
     const PESSIMISTIC_INTERNAL_LDE_FACTORS: [usize; 4] = [1 << 9, 1 << 12, 1 << 17, 1 << 21];
@@ -171,6 +184,14 @@ pub mod l1_wrap {
         CONFIG
             .get_or_init(|| {
                 let mut config = default_pessimistic_packed_prover_config();
+                if crate::V33_WRAP22_BENCH {
+                    assert!(
+                        std::env::var_os(SCHEDULE_ENV).is_none(),
+                        "wrap22 benchmark forbids a second schedule override"
+                    );
+                    assert_eq!(config.whir_message_size_log2(), 24);
+                    config.validate_for_whir_message_size(24);
+                }
                 if crate::V33_COMPACT64_BENCH {
                     assert!(
                         std::env::var_os(SCHEDULE_ENV).is_none(),
@@ -180,7 +201,7 @@ pub mod l1_wrap {
                     let base = &mut schedule.base_round;
                     base.num_queries = 19;
                     base.queries_pow_bits = 32;
-                    base.batching_pow_bits = Some(31);
+                    base.batching_pow_bits = Some(if crate::V33_POW32_21_BENCH { 32 } else { 31 });
                     base.folding_pow_bits = 29;
                     for (i, round) in schedule.internal_rounds.iter_mut().enumerate() {
                         round.num_queries = [17, 12, 9, 7][i];
@@ -238,7 +259,11 @@ pub mod l1_wrap {
                 cap_size: CAP_SIZE,
                 base_round: crate::gkr::prover_config::WhirBaseRoundSchedule {
                     lde_factor_log2: PESSIMISTIC_BASE_LDE_FACTOR.trailing_zeros() as usize,
-                    physical_packing_log2: PACK_LOG2,
+                    physical_packing_log2: if crate::V33_WRAP22_BENCH {
+                        2
+                    } else {
+                        PACK_LOG2
+                    },
                     fold_log2: 1,
                     batching_pow_bits: None,
                     folding_pow_bits: 10,
@@ -274,6 +299,20 @@ pub mod l1_wrap {
     }
 
     #[test]
+    fn retuned_external_work_is_scoped_to_the_exact_wrap() {
+        let ethproofs = ethproofs_packed_prover_config();
+        assert_eq!(external_challenges_pow_bits(&ethproofs), 20);
+        let selected = pessimistic_packed_prover_config();
+        assert_eq!(
+            external_challenges_pow_bits(&selected),
+            if crate::V33_POW32_21_BENCH { 21 } else { 20 }
+        );
+        let mut historical = selected;
+        historical.whir_schedule.base_round.batching_pow_bits = Some(31);
+        assert_eq!(external_challenges_pow_bits(&historical), 20);
+    }
+
+    #[test]
     fn v33_compact64_bench_preserves_geometry_and_pins_work() {
         assert_eq!(crate::definitions::INNER_BLAKE2S_ROUNDS, 10);
         let baseline = default_pessimistic_packed_prover_config();
@@ -303,7 +342,14 @@ pub mod l1_wrap {
             assert_eq!(width, 32);
             assert_eq!(new.queries_per_round(), [19, 17, 12, 9, 7]);
             assert_eq!(new.queries_pow_bits_per_round(), [32, 31, 32, 32, 32]);
-            assert_eq!(new.base_round.batching_pow_bits, Some(31));
+            assert_eq!(
+                new.base_round.batching_pow_bits,
+                Some(if crate::V33_POW32_21_BENCH { 32 } else { 31 })
+            );
+            assert_eq!(
+                external_challenges_pow_bits(&pessimistic_packed_prover_config()),
+                if crate::V33_POW32_21_BENCH { 21 } else { 20 }
+            );
             assert_eq!(new.base_round.folding_pow_bits, 29);
             assert_eq!(
                 new.internal_rounds
@@ -334,7 +380,14 @@ pub mod l1_wrap {
                         + (1u64 << r.ood_pow_bits)
                 })
                 .sum();
-            assert_eq!(queries + base + internal, 31_686_656_000);
+            assert_eq!(
+                queries + base + internal,
+                if crate::V33_POW32_21_BENCH {
+                    33_834_139_648
+                } else {
+                    31_686_656_000
+                }
+            );
         } else {
             assert_eq!(width, 25);
             assert_eq!(new, old);

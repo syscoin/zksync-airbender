@@ -41,6 +41,9 @@ impl ExecutionKind {
             Self::Unified => Some(CircuitType::Unrolled(UnrolledCircuitType::Unified)),
             Self::Unified22 => Some(CircuitType::Unrolled(UnrolledCircuitType::Unified22)),
             Self::L1Wrap => Some(match soundness_mode {
+                SoundnessMode::PessimisticConjecture if prover::V33_WRAP22_BENCH => {
+                    CircuitType::L1Wrap22
+                }
                 SoundnessMode::PessimisticConjecture => CircuitType::L1Wrap21,
                 SoundnessMode::EthproofsSoundnessCalc => CircuitType::L1Wrap22,
             }),

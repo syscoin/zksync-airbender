@@ -12,7 +12,11 @@ use std::{
 };
 use verifier_evm::encoding::{encode_single_tx, FormatParams};
 
-const LAYOUT: &[u8] = include_bytes!("../../../circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_21/generated/layout.json");
+const LAYOUT: &[u8] = if prover::V33_WRAP22_BENCH {
+    include_bytes!("../../../circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_22/generated/layout.json")
+} else {
+    include_bytes!("../../../circuit_defs/unrolled_circuits/unified_reduced_machine_proth120_2_21/generated/layout.json")
+};
 
 #[derive(Args)]
 pub(super) struct ExportArgs {
@@ -37,6 +41,12 @@ pub(super) struct ExportArgs {
     /// Explicitly acknowledge a Compact64 benchmark export, never release calldata.
     #[arg(long)]
     compact64_benchmark: bool,
+    /// Acknowledge the experimental four-way packed 2^22-row wrap.
+    #[arg(long)]
+    wrap22_benchmark: bool,
+    /// Acknowledge the experimental 32/21 outer work factors.
+    #[arg(long = "pow32-21-benchmark")]
+    pow32_21_benchmark: bool,
     /// New file for raw binary fallback calldata.
     #[arg(long)]
     output: PathBuf,
@@ -52,6 +62,12 @@ fn parse_word(value: &str) -> Result<[u8; 32], String> {
 pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
     if args.compact64_benchmark != prover::V33_COMPACT64_BENCH {
         return Err("--compact64-benchmark must match the CLI build profile".into());
+    }
+    if args.wrap22_benchmark != prover::V33_WRAP22_BENCH {
+        return Err("--wrap22-benchmark must match the CLI build profile".into());
+    }
+    if args.pow32_21_benchmark != prover::V33_POW32_21_BENCH {
+        return Err("--pow32-21-benchmark must match the CLI build profile".into());
     }
     if args.compact64_benchmark {
         eprintln!("Exporting experimental Compact64 calldata; not release-qualified");

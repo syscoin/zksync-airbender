@@ -36,20 +36,45 @@ gpu_uuid=$(nvidia-smi -i "${GPU_INDEX:-0}" --query-gpu=uuid --format=csv,noheade
 [[ $gpu_uuid =~ ^GPU-[0-9a-fA-F-]+$ ]] || { echo 'Expected one physical CUDA GPU' >&2; exit 2; }
 export CUDA_VISIBLE_DEVICES="$gpu_uuid"
 printf 'preset=%s\nmeasured_gpu=%s\n' "$memory_preset" "$gpu_uuid" >> "$out/hardware.txt"
+case ${AB_V33_WRAP22_BENCH:-0} in
+    0|1) export AB_V33_WRAP22_BENCH=${AB_V33_WRAP22_BENCH:-0} ;;
+    *) echo 'AB_V33_WRAP22_BENCH must be 0 or 1' >&2; exit 2 ;;
+esac
+retune=${AB_V33_POW32_21_BENCH:-0}
+case $retune in
+    0) ;;
+    1) [[ $AB_V33_WRAP22_BENCH == 1 ]] || { echo '32/21 requires wrap22' >&2; exit 2; } ;;
+    *) echo 'AB_V33_POW32_21_BENCH must be 0 or 1' >&2; exit 2 ;;
+esac
+baseline=compact37
+candidate=compact64
+if [[ $retune == 1 ]]; then
+    baseline=compact64
+    candidate=compact64_pow32_21
+fi
 case ${COMPACT_BENCH_ORDER:-baseline-first} in
-    baseline-first) runs=(compact37 compact64) ;;
-    candidate-first) runs=(compact64 compact37) ;;
+    baseline-first) runs=("$baseline" "$candidate") ;;
+    candidate-first) runs=("$candidate" "$baseline") ;;
     *) echo 'COMPACT_BENCH_ORDER must be baseline-first or candidate-first' >&2; exit 2 ;;
 esac
 for profile in "${runs[@]}"; do
-    dir="$out/$profile"
-    mkdir -- "$dir"
+    export AB_V33_POW32_21_BENCH=0
     export AB_V33_COMPACT64_BENCH=0
     export_flags=()
-    if [[ $profile == compact64 ]]; then
+    if [[ $profile != compact37 ]]; then
         export AB_V33_COMPACT64_BENCH=1
         export_flags+=(--compact64-benchmark)
+        if [[ $profile == compact64_pow32_21 ]]; then
+            export AB_V33_POW32_21_BENCH=1
+            export_flags+=(--pow32-21-benchmark)
+        fi
     fi
+    if [[ $AB_V33_WRAP22_BENCH == 1 ]]; then
+        profile=${profile}_wrap22
+        export_flags+=(--wrap22-benchmark)
+    fi
+    dir="$out/$profile"
+    mkdir -- "$dir"
     # Cargo can treat an older checkout's path dependency as fresh when the
     # absolute target is shared and source timestamps predate the cached build.
     target="$target_root/$revision/$profile"

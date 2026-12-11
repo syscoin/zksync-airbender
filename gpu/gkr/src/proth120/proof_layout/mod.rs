@@ -100,8 +100,9 @@ impl ProofLayoutPr {
     pub fn new(programs: &GkrProgramsPr, config: &ProverConfig) -> Self {
         let pack_log2 = config.pack_log2();
         assert!(
-            pack_log2 == 3,
-            "Proth120 proof pack_log2 must be 3, got {pack_log2}"
+            pack_log2 == 3 || (pack_log2 == 2 && config.trace_len_log2 == 22),
+            "Proth120 unsupported proof packing {pack_log2} for trace log {}",
+            config.trace_len_log2
         );
         let circuit = &programs.runtime_circuit;
         let log = circuit.trace_len.trailing_zeros() as usize;
