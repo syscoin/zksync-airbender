@@ -67,3 +67,24 @@ An independent offline Osaka split verifier accepted all four exported proofs pe
 Both profiles reached 22,184 MiB of sampled total device memory. Peak host RSS was approximately 46.3–46.5 GiB. These measurements describe the private testnet workload and the 21 GiB prover arena on the rented RTX 5090.
 
 The benchmark used the public statement `b6a0e47cbd81124a86afa9b343b18a158e11c1c0a2c86a1def4cce1f67e1bab4`, independently derived recursion identity `229b945701ad493b3800991a19b732cc4f50b5e3eba46aaff90c1b92edd16662`, and trusted parameter file SHA-256 `6f60d8295e7c701828df9514dc8a673e8a27abd161a0231a6c7e59ff235e4893`. The private witness remains with the benchmark operator. Production deployment and release qualification are separate.
+
+## Compact64 outer work comparison
+
+To compare the measured 31-bit batching / 20-bit external-challenge profile against 32/21, select the following compile-time flags. The prover rejects the retune unless both the Compact64 and wrap22 flags are enabled.
+
+```bash
+export AB_V33_COMPACT64_BENCH=1 AB_V33_WRAP22_BENCH=1 AB_V33_POW32_21_BENCH=1
+cargo build --locked --release -p cli --bin cli --features gpu --target-dir "$BUILD_ROOT/compact64_pow32_21_wrap22"
+```
+
+Use the original wrap22 ten-round guest ELF and the same independent payment trusted parameters. When running `export-nevm-proof`, pass `--compact64-benchmark --wrap22-benchmark --pow32-21-benchmark`. Generate and pin the new verifier package independently:
+
+```bash
+tools/reproduce/generate-v33-split-verifier.sh compact64_pow32_21_wrap22 "$L1_WRAP_ELF" \
+  5a3ba2f5ae20637e3868165273f76b6826ca415a8219d9e9137ac44aca485ca5 "$VERIFIERS"
+sha256sum "$VERIFIERS/compact64_pow32_21_wrap22/verifier.json"
+```
+
+Give the verifier callback the independently obtained package digest in `V33_COMPACT64_POW32_21_WRAP22_VERIFIER_SHA256`. The local two-profile benchmark runner selects `compact64_wrap22` as its control and `compact64_pow32_21_wrap22` as its candidate when both `AB_V33_WRAP22_BENCH` and `AB_V33_POW32_21_BENCH` are 1. Keep each package's pin, both expected public words and the input proof fixed across repeats.
+
+Both nonces occupy eight bytes. The expected raw length for the published four-payment geometry remains 118,642 bytes. Acceptance under the historical verifier does not identify the stronger profile because both proof-of-work predicates are nested. Qualification requires the stronger package and its effective 32/21 work factors; record the accepted raw digest, gas and timings from the actual run.
