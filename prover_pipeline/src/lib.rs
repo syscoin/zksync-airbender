@@ -41,10 +41,7 @@ use full_statement_verifier::host_utils::{
     native_verify_unrolled_in_mode, FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
-use full_statement_verifier::recursion_chain::{
-    check_chain_state_on_l1, L1ChainStateError, VerifiedProof, MAX_RECURSION_LAYERS_ON_L1,
-    RECURSION_CHAIN_REGISTER_WORDS,
-};
+use full_statement_verifier::recursion_chain::{VerifiedProof, RECURSION_CHAIN_REGISTER_WORDS};
 pub use l1_wrap::L1Bundle;
 use l1_wrap::{
     advance_l1_wrap, validate_artifact_envelope, validate_compression_proof, L1_WRAP_KIND,
@@ -780,20 +777,20 @@ fn pipeline_registrations(
     );
     let mut programs = Vec::new();
     if target > ProofTarget::Base {
-        for program in [
-            FsvProgram::UnrolledBaseLayer,
-            FsvProgram::UnrolledRecursionLayer,
-        ] {
-            programs.push((
-                fsv.words(program, FsvProfile::Standard, SetupMachine::UnrolledReduced),
-                ExecutionKind::Unrolled,
-                ProofProfile::Standard,
-            ));
-        }
+        // The base verifier runs only on the reduced machine. The bridge
+        // proves the unrolled recursion guest directly on the unified machine.
+        programs.push((
+            fsv.words(
+                FsvProgram::UnrolledBaseLayer,
+                FsvProfile::Standard,
+                SetupMachine::UnrolledReduced,
+            ),
+            ExecutionKind::Unrolled,
+            ProofProfile::Standard,
+        ));
     }
     if target >= ProofTarget::RecursionUnified {
         for program in [
-            FsvProgram::UnrolledBaseLayer,
             FsvProgram::UnrolledRecursionLayer,
             FsvProgram::UnifiedRecursionLayer,
         ] {
@@ -1117,6 +1114,9 @@ impl ProgramProver {
     /// `verify_artifact_in_mode` verifies without trusting this prover.
     pub fn verify(&mut self, artifact: &ProofArtifact) -> Result<[u32; 16], String> {
         artifact.validate_expected_mode(self.config.soundness_mode)?;
+        if artifact.target != ProofTarget::Base && chain_unrolled_layers(artifact)? != 1 {
+            return Err("counted recursion requires one unrolled pass".into());
+        }
         if artifact.target != self.config.target {
             validate_continuation_request(artifact, self.config.target)?;
         }
@@ -1341,55 +1341,6 @@ fn finalize_artifact(
 // Verification
 // ==============================================================================
 
-/// Trusted unified chain hashes, under a caller-selected standard soundness mode, for zero, one,
-/// or at least two unrolled recursion layers: the hashes of [`recursion_paths_in_mode`] for
-/// [`ProofTarget::RecursionUnified`].
-///
-/// They do not depend on the compression exit: the unified chain ends before compression, and
-/// the compression proofs of either exit continue the same unified proofs.
-pub fn unified_verification_chain_hashes_in_mode(
-    source: &ProgramSource,
-    mode: SoundnessMode,
-) -> Result<[[u32; 8]; 3], String> {
-    three_chain_hashes(recursion_paths_in_mode(
-        source,
-        mode,
-        ProofTarget::RecursionUnified,
-        FsvExit::Plain,
-    )?)
-}
-
-/// The chain hashes an L1 verifier pins for a program, under a caller-selected standard soundness
-/// mode, for proofs whose base run took zero, one, or at least two unrolled recursion layers: the
-/// hashes of [`recursion_paths_in_mode`] for [`ProofTarget::L1`].
-///
-/// Each is the chain an L1 proof reports: the wrap verifies the last compression proof and
-/// outputs its chain, unextended, in registers x18..x25. The EVM verifier returns those registers
-/// as `auxInput`, [`chain_hash_bytes32`].
-///
-/// `compression_exit` is the exit of the repeatable compression guest that proved the chain,
-/// [`ProgramProverConfig::compression_exit`]. The two exits are different programs, so they
-/// have different hashes; an L1 verifier pins those of the proofs it accepts.
-pub fn l1_verification_chain_hashes_in_mode(
-    source: &ProgramSource,
-    mode: SoundnessMode,
-    compression_exit: FsvExit,
-) -> Result<[[u32; 8]; 3], String> {
-    three_chain_hashes(recursion_paths_in_mode(
-        source,
-        mode,
-        ProofTarget::L1,
-        compression_exit,
-    )?)
-}
-
-fn three_chain_hashes(paths: Vec<RecursionPath>) -> Result<[[u32; 8]; 3], String> {
-    let hashes: Vec<[u32; 8]> = paths.iter().map(RecursionPath::chain_hash).collect();
-    hashes
-        .try_into()
-        .map_err(|hashes: Vec<_>| format!("expected 3 recursion paths, found {}", hashes.len()))
-}
-
 /// A chain hash as a bytes32: the eight words, each little-endian, in order. This is how the
 /// EVM verifier returns the chain of an L1 proof (registers x18..x25) as `auxInput`.
 pub fn chain_hash_bytes32(hash: &[u32; 8]) -> [u8; 32] {
@@ -1400,122 +1351,38 @@ pub fn chain_hash_bytes32(hash: &[u32; 8]) -> [u8; 32] {
     bytes
 }
 
-/// The proofs of a program whose recursion chains have one hash: the base runs that took
-/// `unrolled_layers` unrolled recursion layers.
-///
-/// The hash of a chain commits to the base program and to the program at every position that
-/// the chain records (`full_statement_verifier::recursion_chain`), not to the number of proofs at
-/// a position. Of the positions, the unrolled layers decide whether `[0]` (one or more) and `[1]`
-/// (two or more) are recorded, and with that which program is at `[2]`; every other position is
-/// recorded by every chain of the mode. So a program has three paths per target and mode: zero,
-/// one, and two or more unrolled layers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RecursionPath {
-    /// The unrolled recursion layers of the base runs on this path, up to the most that the L1
-    /// verifier of the mode accepts (`MAX_RECURSION_LAYERS_ON_L1`, with one unified recursion
-    /// round).
-    pub unrolled_layers: std::ops::RangeInclusive<usize>,
-    /// The chain of the first of these runs, with one unified recursion round.
-    pub chain: FsvRecursionChain,
-}
-
-impl RecursionPath {
-    pub fn chain_hash(&self) -> [u32; 8] {
-        self.chain.record().0
-    }
-}
-
-/// The recursion paths of a program's `target` proofs (`RecursionUnified`, `Compression` or
-/// `L1`) under a standard soundness mode, derived from the program and the checked-in fsv
-/// binaries without proving: one per distinct chain hash, by unrolled recursion layers.
-///
-/// For every number of unrolled recursion layers, from none until the L1 verifier of the mode
-/// rejects the chain, it walks the chain that the pipeline produces up to the L1 wrap
-/// (`expected_chain_end_params`, then `RecursionChain::try_advance` as the verifiers do), and
-/// requires it to end in a state that the L1 verifier accepts (`check_chain_state_on_l1`,
-/// `ChainMilestones::permitted_on_l1`). The chain of a `target` proof is the start of that walk:
-/// up to the final unified-layer proof for `RecursionUnified`, the whole of it for `Compression`
-/// and `L1`, as the wrap reports the chain of the last compression proof unextended.
-///
-/// `compression_exit` is the exit of the repeatable compression guest,
-/// [`ProgramProverConfig::compression_exit`]. A `RecursionUnified` chain has no compression
-/// guest, so it takes [`FsvExit::Plain`] only; the masking exit needs a mode that has such a
-/// guest. Either mismatch is an error.
-pub fn recursion_paths_in_mode(
+/// The canonical path binds one reduced pass, the bridge and the repeated unified verifier.
+/// Repeating the last program changes its counter while preserving the digest.
+pub fn native_chain_hash(
     source: &ProgramSource,
     mode: SoundnessMode,
     target: ProofTarget,
-    compression_exit: FsvExit,
-) -> Result<Vec<RecursionPath>, String> {
-    if target < ProofTarget::RecursionUnified {
-        return Err(format!("{target:?} proofs carry no final chain"));
-    }
+    exit: FsvExit,
+) -> Result<[u32; 8], String> {
+    validate_native_profile(target, mode, exit)?;
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
     let mut end_params = recomputed_end_params(&loaded, &worker, mode);
-    recursion_paths(mode, target, compression_exit, &mut end_params)
+    Ok(native_chain(mode, &mut end_params)?.record().0)
 }
 
-fn recursion_paths(
+fn native_chain(
     mode: SoundnessMode,
-    target: ProofTarget,
-    compression_exit: FsvExit,
     end_params: &mut dyn FnMut(ChainProgram) -> Result<[u32; 8], String>,
-) -> Result<Vec<RecursionPath>, String> {
-    // The walk below always goes up to the L1 wrap, so `expected_chain_end_params` sees the L1
-    // target; the exit of a chain that ends before compression is refused here.
-    if target < ProofTarget::Compression && !compression_exit.is_plain() {
-        return Err(format!(
-            "a {target:?} chain has no compression guest to exit with {compression_exit:?}"
-        ));
-    }
+) -> Result<FsvRecursionChain, String> {
+    let target = ProofTarget::RecursionUnified;
     let tag = BlakeMode::Compression.tag();
-    let mut paths: Vec<RecursionPath> = Vec::new();
-    // Every unrolled layer is a recursion layer of the chain: the L1 bound ends the walk.
-    for unrolled_layers in 0..=MAX_RECURSION_LAYERS_ON_L1 as usize {
-        let n = fixed_chain_layers(ProofTarget::L1, mode) + unrolled_layers;
-        let layers = expected_chain_end_params(
-            ProofTarget::L1,
-            mode,
-            n,
-            tag,
-            tag,
-            tag,
-            compression_exit,
-            end_params,
-        )?;
-        let (_, l1_state) = rebuild_chain(&layers)?.record();
-        match check_chain_state_on_l1(mode, &l1_state) {
-            Ok(_) => {}
-            Err(L1ChainStateError::TooManyRecursionLayers) if !paths.is_empty() => return Ok(paths),
-            Err(error) => {
-                return Err(format!(
-                    "the L1 verifier rejects the chain with {unrolled_layers} unrolled recursion layers: {error:?}"
-                ))
-            }
-        }
-
-        let chain = rebuild_chain(&layers[..fixed_chain_layers(target, mode) + unrolled_layers])?;
-        let hash = chain.record().0;
-        match paths.iter().position(|path| path.chain_hash() == hash) {
-            Some(last) if last + 1 == paths.len() => {
-                let path = &mut paths[last];
-                path.unrolled_layers = *path.unrolled_layers.start()..=unrolled_layers;
-            }
-            Some(_) => {
-                return Err(format!(
-                    "the chain with {unrolled_layers} unrolled recursion layers repeats an earlier path"
-                ))
-            }
-            None => paths.push(RecursionPath {
-                unrolled_layers: unrolled_layers..=unrolled_layers,
-                chain,
-            }),
-        }
-    }
-    Err(format!(
-        "the L1 verifier accepts more than {MAX_RECURSION_LAYERS_ON_L1} recursion layers"
-    ))
+    let layers = expected_chain_end_params(
+        target,
+        mode,
+        fixed_chain_layers(target, mode) + 1,
+        tag,
+        tag,
+        tag,
+        FsvExit::Plain,
+        end_params,
+    )?;
+    rebuild_chain(&layers)
 }
 
 /// Complete caller-trusted verification records for one program and mode.
@@ -1677,19 +1544,7 @@ impl TrustedParams {
             return Err("NEVM requires version 2 Ext6 trusted parameters".into());
         }
         validate_native_profile(target, mode, FsvExit::Plain)?;
-        let blake = BlakeMode::Compression.tag();
-        let layers = expected_chain_end_params(
-            target,
-            mode,
-            // Match the one unrolled proof required by the counted native profile.
-            fixed_chain_layers(target, mode) + 1,
-            blake,
-            blake,
-            blake,
-            FsvExit::Plain,
-            &mut |program| Ok(self.resolve(program)?.end_params),
-        )?;
-        Ok(rebuild_chain(&layers)?.record())
+        Ok(native_chain(mode, &mut |program| Ok(self.resolve(program)?.end_params))?.record())
     }
 
     fn resolve(&self, program: ChainProgram) -> Result<&TrustedProgramParams, String> {
@@ -2475,18 +2330,15 @@ mod recursion_binding_tests {
     fn cpu_unified_verification_chain_binds_program() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/hashed_fibonacci");
         let [first, second] = ["app_plain.bin", "app_blake2_with_compression.bin"].map(|name| {
-            unified_verification_chain_hashes_in_mode(
+            native_chain_hash(
                 &ProgramSource::legacy_binaries_from_bin(dir.join(name)),
-                SoundnessMode::PessimisticConjecture,
+                SoundnessMode::EthproofsSoundnessCalc,
+                ProofTarget::RecursionUnified,
+                FsvExit::Plain,
             )
             .unwrap()
         });
-        for hash in first {
-            assert!(
-                !second.contains(&hash),
-                "different guests must have different hashes"
-            );
-        }
+        assert_ne!(first, second);
     }
 
     /// The recursion chain a top-layer proof carries for a base program with
@@ -2772,92 +2624,28 @@ mod compression_exit_tests {
 
     const ZK_MODE: SoundnessMode = SoundnessMode::EthproofsSoundnessCalc;
 
-    fn zk_config(
-        soundness_mode: SoundnessMode,
-        target: ProofTarget,
-        ram_size: RamSize,
-    ) -> ProgramProverConfig {
-        ProgramProverConfig {
-            soundness_mode,
-            target,
-            ram_size,
-            compression_exit: FsvExit::ZkMasking,
-            ..Default::default()
-        }
-    }
-
     #[test]
-    fn masking_exit_needs_compression_a_built_guest_and_ram() {
-        for target in [ProofTarget::Compression, ProofTarget::L1] {
-            for ram_size in [RamSize::Mib128, RamSize::Gib1, RamSize::Gib4] {
-                zk_config(ZK_MODE, target, ram_size).validate().unwrap();
-            }
-        }
-        for (config, expected) in [
-            (
-                zk_config(ZK_MODE, ProofTarget::RecursionUnified, RamSize::Gib1),
-                "needs a target with compression",
-            ),
-            (
-                zk_config(
-                    SoundnessMode::PessimisticConjecture,
-                    ProofTarget::L1,
-                    RamSize::Gib1,
-                ),
-                "no compression guest with the ZkMasking exit is built",
-            ),
-            (
-                zk_config(ZK_MODE, ProofTarget::L1, RamSize::Mib32),
-                "above the selected RAM size",
-            ),
+    fn counted_exit_has_no_masking_guest() {
+        for target in [
+            ProofTarget::RecursionUnified,
+            ProofTarget::Compression,
+            ProofTarget::L1,
         ] {
-            let error = config.validate().unwrap_err();
-            assert!(error.contains(expected), "{expected}: {error}");
-        }
-        // the plain exit has no requirement
-        for &soundness_mode in SoundnessMode::ALL {
-            ProgramProverConfig {
-                soundness_mode,
-                target: ProofTarget::Base,
-                ram_size: RamSize::Mib32,
-                ..Default::default()
+            for ram_size in [
+                RamSize::Mib32,
+                RamSize::Mib128,
+                RamSize::Gib1,
+                RamSize::Gib4,
+            ] {
+                let config = ProgramProverConfig {
+                    target,
+                    ram_size,
+                    compression_exit: FsvExit::ZkMasking,
+                    ..Default::default()
+                };
+                assert!(config.validate().is_err());
             }
-            .validate()
-            .unwrap();
         }
-    }
-
-    #[test]
-    fn masking_exit_selects_only_the_repeatable_compression_guest() {
-        let plain = FsvPrograms::load(ProofTarget::L1, ZK_MODE, FsvExit::Plain);
-        let zk = FsvPrograms::load(ProofTarget::L1, ZK_MODE, FsvExit::ZkMasking);
-        let masking_guest = load_fsv(&FsvDescriptor {
-            exit: FsvExit::ZkMasking,
-            ..FsvDescriptor::compression(ZK_MODE, FsvProfile::Compression)
-        });
-        assert_eq!(
-            zk.compression_program(CompressionRole::Recurrent),
-            (masking_guest.bin(), masking_guest.text())
-        );
-        assert_ne!(
-            zk.compression_program(CompressionRole::Recurrent),
-            plain.compression_program(CompressionRole::Recurrent)
-        );
-        assert_eq!(
-            zk.compression_program(CompressionRole::First),
-            plain.compression_program(CompressionRole::First)
-        );
-        let wrap = |fsv: &FsvPrograms| fsv.compression_wrap.as_ref().unwrap().digest();
-        assert_eq!(wrap(&zk), wrap(&plain));
-        assert_eq!(zk.compression_exit(CompressionRole::First), FsvExit::Plain);
-        assert_eq!(
-            zk.compression_exit(CompressionRole::Recurrent),
-            FsvExit::ZkMasking
-        );
-        assert_eq!(
-            plain.compression_exit(CompressionRole::Recurrent),
-            FsvExit::Plain
-        );
     }
 
     fn chain_guests(
@@ -2887,35 +2675,13 @@ mod compression_exit_tests {
     }
 
     #[test]
-    fn expected_chain_has_the_claimed_exit_at_the_repeatable_compression_layers() {
-        use FsvExit::{Plain, ZkMasking};
-        use FsvProfile::{Compression, Standard};
-        // no unrolled layer: bridge, final, then the three compression layers
+    fn counted_chain_selects_three_plain_verifiers() {
+        let target = ProofTarget::RecursionUnified;
         assert_eq!(
-            chain_guests(ProofTarget::Compression, ZK_MODE, 6, ZkMasking).unwrap(),
-            [
-                (Standard, Plain),
-                (Standard, Plain),
-                (Standard, Plain),
-                (Compression, ZkMasking),
-                (Compression, ZkMasking),
-            ]
+            chain_guests(target, ZK_MODE, 4, FsvExit::Plain).unwrap(),
+            vec![(FsvProfile::Standard, FsvExit::Plain); 3]
         );
-        assert!(chain_guests(ProofTarget::Compression, ZK_MODE, 6, Plain)
-            .unwrap()
-            .iter()
-            .all(|(_, exit)| *exit == Plain));
-        // a claim that no built guest backs is an error, not a panic
-        let error = chain_guests(
-            ProofTarget::Compression,
-            SoundnessMode::PessimisticConjecture,
-            6,
-            ZkMasking,
-        )
-        .unwrap_err();
-        assert!(error.contains("no compression guest"), "{error}");
-        let error = chain_guests(ProofTarget::RecursionUnified, ZK_MODE, 3, ZkMasking).unwrap_err();
-        assert!(error.contains("has no compression guest"), "{error}");
+        assert!(chain_guests(target, ZK_MODE, 4, FsvExit::ZkMasking).is_err());
     }
 
     #[test]

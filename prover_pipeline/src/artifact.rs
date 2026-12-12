@@ -101,51 +101,11 @@ impl ProofArtifact {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BlakeMode;
-
-    fn artifact(mode: SoundnessMode) -> ProofArtifact {
-        ProofArtifact {
-            schema_version: ARTIFACT_SCHEMA_VERSION,
-            security_level: crate::COMPILED_SECURITY_LEVEL,
-            soundness_mode: mode,
-            inner_blake2s_rounds: INNER_BLAKE2S_ROUNDS,
-            target: ProofTarget::Base,
-            batch_id: 0,
-            cycles: 0,
-            program_cycles: 0,
-            program_bin_keccak: [0; 32],
-            program_text_keccak: [0; 32],
-            timings_ms: ProofTimingsMs::default(),
-            proof_counts: ProofCounts::default(),
-            chain_end_params: vec![[0; 8]],
-            l1: None,
-            chain: FsvRecursionChain::begin(&[0; 8]),
-            blake_unrolled: BlakeMode::Compression.tag().to_owned(),
-            blake_bridge: BlakeMode::Compression.tag().to_owned(),
-            blake_final: BlakeMode::Compression.tag().to_owned(),
-            compression_exit: Default::default(),
-            proof: ProgramProof {
-                riscv_proofs: Default::default(),
-                compiled_riscv_circuits: Default::default(),
-                inits_and_teardown_proofs: Vec::new(),
-                inits_and_teardowns_circuit: None,
-                delegation_proofs: Default::default(),
-                compiled_delegation_circuits: Default::default(),
-                register_final_values: Vec::new(),
-                final_pc: 0,
-                final_timestamp: 4,
-                end_params: [0; 8],
-                recursion_chain_preimage: None,
-                pow_challenge: 0,
-                num_it_circuits: None,
-            },
-            setups: Setups::new(),
-        }
-    }
+    use crate::compression_tests::native_artifact;
 
     #[test]
     fn transient_proving_metadata_is_not_stored() {
-        let mut artifact = artifact(SoundnessMode::DEFAULT);
+        let mut artifact = native_artifact();
         artifact.timings_ms.total_ms = 123;
         let value = serde_json::to_value(&artifact).unwrap();
         assert!(value.get("backend").is_none());
@@ -157,7 +117,7 @@ mod tests {
     #[test]
     fn compression_exit_is_stored_only_for_the_masking_exit() {
         use verifier_common::fsv_binaries::FsvExit;
-        let mut artifact = artifact(SoundnessMode::DEFAULT);
+        let mut artifact = native_artifact();
         let value = serde_json::to_value(&artifact).unwrap();
         assert!(value.get("compression_exit").is_none());
         let decoded: ProofArtifact = serde_json::from_value(value).unwrap();
@@ -172,8 +132,8 @@ mod tests {
 
     #[test]
     fn legacy_round_profile_is_rejected() {
-        let mode = SoundnessMode::DEFAULT;
-        let mut value = serde_json::to_value(artifact(mode)).unwrap();
+        let mode = SoundnessMode::EthproofsSoundnessCalc;
+        let mut value = serde_json::to_value(native_artifact()).unwrap();
         let matching: ProofArtifact = serde_json::from_value(value.clone()).unwrap();
         matching.validate_expected_mode(mode).unwrap();
 
@@ -193,7 +153,7 @@ mod tests {
             ARTIFACT_SCHEMA_VERSION,
             ARTIFACT_SCHEMA_VERSION + 1,
         ] {
-            let mut value = serde_json::to_value(artifact(SoundnessMode::DEFAULT)).unwrap();
+            let mut value = serde_json::to_value(native_artifact()).unwrap();
             value["schema_version"] = version.into();
             let decoded = serde_json::from_value::<ProofArtifact>(value);
             assert_eq!(decoded.is_ok(), version == ARTIFACT_SCHEMA_VERSION);
@@ -201,27 +161,38 @@ mod tests {
     }
 
     #[test]
-    fn committed_chain_encoding() {
-        for &mode in SoundnessMode::ALL {
+    fn native_chain_encoding() {
+        let mut artifact = native_artifact();
+        artifact
+            .chain
+            .advance(crate::VerifiedProof::UnifiedWithDelegation, &[4; 8]);
+        let bytes = proof_fixtures::encode(&artifact, Vec::new());
+        let decoded: ProofArtifact = proof_fixtures::decode(&bytes);
+        decoded
+            .validate_expected_mode(SoundnessMode::EthproofsSoundnessCalc)
+            .unwrap();
+        assert_eq!(decoded.target, ProofTarget::RecursionUnified);
+        assert_eq!(decoded.security_level, SecurityLevel::Sec152);
+        assert_eq!(decoded.program_cycles, 102);
+        assert_eq!(decoded.chain_end_params, artifact.chain_end_params);
+        assert_eq!(
+            decoded.chain.record(),
+            (artifact.chain.record().0, [0, 2, 0, 3])
+        );
+        assert_eq!(proof_fixtures::encode(&decoded, Vec::new()), bytes);
+    }
+
+    #[test]
+    fn committed_sec100_chains_do_not_decode_as_ext6() {
+        for mode in proof_fixtures::MODES {
             for chain in proof_fixtures::CHAINS {
-                let path = proof_fixtures::chain_artifact(mode.file_suffix(), chain);
-                let artifact: ProofArtifact = proof_fixtures::read_file(&path);
-                let (target, entries) = match chain {
-                    "base" => (ProofTarget::Base, 1),
-                    "unified" => (ProofTarget::RecursionUnified, 3),
-                    "unrolled" => (ProofTarget::RecursionUnrolled, 2),
-                    "unrolled_unified" => (ProofTarget::RecursionUnified, 4),
-                    "compression" => (ProofTarget::Compression, 6),
-                    "l1" => (ProofTarget::L1, 6),
-                    _ => unreachable!(),
-                };
-                assert_eq!(artifact.soundness_mode, mode);
-                assert_eq!(artifact.target, target);
-                assert_eq!(artifact.program_cycles, 102);
-                assert_eq!(artifact.chain_end_params.len(), entries);
-                assert_eq!(
-                    proof_fixtures::encode(&artifact, Vec::new()),
-                    std::fs::read(path).unwrap()
+                let path = proof_fixtures::chain_artifact(mode, chain);
+                let bytes = std::fs::read(path).unwrap();
+                let json = proof_fixtures::decode_json(&bytes);
+                let err = serde_json::from_slice::<ProofArtifact>(&json).unwrap_err();
+                assert!(
+                    err.to_string().contains("unknown variant `Sec100`"),
+                    "{mode}/{chain}: {err}"
                 );
             }
         }

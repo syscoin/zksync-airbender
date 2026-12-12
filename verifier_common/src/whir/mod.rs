@@ -63,6 +63,10 @@ pub fn fold_base_openings<F: field::Field, E: field::Field + field::FieldExtensi
         return;
     }
     const BATCH: usize = 2;
+    #[expect(
+        clippy::chunks_exact_to_as_chunks,
+        reason = "as_chunks changes the pinned RV32 verifier text and recursion digest"
+    )]
     let chunks = challenges.chunks_exact(BATCH);
     let tail = chunks.remainder();
     for batch in chunks {

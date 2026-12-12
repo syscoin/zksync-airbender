@@ -1,6 +1,7 @@
 use super::*;
-use prover::definitions::{GKRExternalChallenges, SoundnessMode};
+use prover::definitions::GKRExternalChallenges;
 use prover::gkr::whir::{WhirBaseLayerCommitmentAndQueries, WhirPolyCommitProof};
+use setups::unrolled_circuits::unified_reduced_machine;
 
 pub(super) fn empty_gkr_proof<
     F: prover::field::PrimeField,
@@ -63,23 +64,13 @@ pub(super) fn empty_proof() -> ProgramProof {
     }
 }
 
-/// A fake single-instance compression proof: the reduced family with `instances`
-/// instances, one inits-and-teardowns instance, no delegation proofs.
-pub(super) fn fake_compression_proof(final_pc: u32, instances: usize) -> ProgramProof {
-    fake_compression_proof_for_profile(final_pc, instances, CompressionProfile::Final)
-}
-
-pub(super) fn fake_compression_proof_for_profile(
-    final_pc: u32,
-    instances: usize,
-    profile: CompressionProfile,
-) -> ProgramProof {
-    let family = profile.circuit().get_family_idx() as u32;
-    let schedule = profile
-        .config(SoundnessMode::PessimisticConjecture)
+/// Only the fields inspected by the host envelope checks are populated.
+fn fake_compression_proof(instances: usize) -> ProgramProof {
+    let family = CompressionProfile::Step.circuit().get_family_idx() as u32;
+    let schedule = CompressionProfile::Step
+        .config(SoundnessMode::EthproofsSoundnessCalc)
         .whir_schedule;
     let mut proof = empty_proof();
-    proof.final_pc = final_pc;
     proof.riscv_proofs.insert(
         family,
         (0..instances)
@@ -90,53 +81,50 @@ pub(super) fn fake_compression_proof_for_profile(
             })
             .collect(),
     );
-    let layout = match profile {
-        CompressionProfile::Step => serde_json::from_str(include_str!(
-            "../../circuit_defs/unrolled_circuits/unified_reduced_machine/generated/layout.json"
-        ))
-        .unwrap(),
-        CompressionProfile::Final => unified_reduced_machine_2_22_layout(),
-    };
-    proof.compiled_riscv_circuits.insert(family, layout);
+    proof
+        .compiled_riscv_circuits
+        .insert(family, unified_reduced_machine::get_circuit_for::<23>(true));
     proof.num_it_circuits = Some(1);
     proof
 }
 
-/// The committed 2^22 unified layout, the compiled circuit a compression proof
-/// carries.
-pub(super) fn unified_reduced_machine_2_22_layout(
-) -> prover::cs::gkr_compiler::GKRCircuitArtifact<prover::field::baby_bear::base::BabyBearField> {
-    serde_json::from_str(include_str!(
-        "../../circuit_defs/unrolled_circuits/unified_reduced_machine_2_22/generated/layout.json"
-    ))
-    .unwrap()
-}
-
-pub(super) fn compression_artifact(target: ProofTarget, n: usize) -> ProofArtifact {
+pub(super) fn native_artifact() -> ProofArtifact {
+    let mut chain = FsvRecursionChain::begin(&[1; 8]);
+    chain.advance(VerifiedProof::Unrolled, &[2; 8]);
+    chain.advance(VerifiedProof::UnifiedWithDelegation, &[3; 8]);
+    chain.advance(VerifiedProof::UnifiedWithDelegation, &[4; 8]);
     finalize_artifact(
         &ProgramProverConfig {
-            target,
             backend: ProverBackend::Cpu,
             ..Default::default()
         },
         0,
         &program(),
         RecursionState {
-            stage: target,
+            stage: ProofTarget::RecursionUnified,
             l1: None,
-            proof: if target >= ProofTarget::Compression {
-                fake_compression_proof(0, 1)
-            } else {
-                empty_proof()
-            },
+            proof: empty_proof(),
             setups: BTreeMap::new(),
-            chain_end_params: (1..=n).map(|i| [i as u32; 8]).collect(),
-            chain: FsvRecursionChain::begin(&[1; 8]),
-            input_is_base: target == ProofTarget::Base,
+            chain_end_params: (1..=4).map(|i| [i; 8]).collect(),
+            chain,
+            input_is_base: false,
             timings: ProofTimingsMs::default(),
-            program_cycles: 0,
+            program_cycles: 102,
         },
     )
+}
+
+pub(super) fn compression_artifact() -> ProofArtifact {
+    let mut artifact = native_artifact();
+    artifact.target = ProofTarget::Compression;
+    artifact.proof = fake_compression_proof(1);
+    for word in [5, 6, 6] {
+        artifact
+            .chain
+            .advance(VerifiedProof::UnifiedWithoutDelegation, &[word; 8]);
+        artifact.chain_end_params.push([word; 8]);
+    }
+    artifact
 }
 
 #[test]
@@ -147,7 +135,7 @@ fn ethproofs_compression_gkr_security_margins() {
     use prover::transcript::{Blake2sTranscript, Transcript};
 
     let mode = SoundnessMode::EthproofsSoundnessCalc;
-    let circuit = &setups::unrolled_circuits::unified_reduced_machine::get_circuit(true);
+    let circuit = &unified_reduced_machine::get_circuit_for::<23>(true);
     type T = Blake2sTranscript<false, BabyBearExt6>;
     let config = CompressionProfile::Step.config(mode);
     let BaseSoundness::Ethproofs(ProximityRegime::JohnsonBound { m }) = config.base_soundness
@@ -190,65 +178,68 @@ fn ethproofs_compression_gkr_security_margins() {
 
 #[test]
 fn compression_artifacts_require_the_fixed_chain_tail() {
-    assert_eq!(
-        chain_unrolled_layers(&compression_artifact(ProofTarget::Compression, 7)).unwrap(),
-        1
-    );
-    assert_eq!(
-        chain_unrolled_layers(&compression_artifact(ProofTarget::L1, 6)).unwrap(),
-        0
-    );
-    assert!(chain_unrolled_layers(&compression_artifact(ProofTarget::Compression, 5)).is_err());
+    let mut artifact = compression_artifact();
+    assert_eq!(chain_unrolled_layers(&artifact).unwrap(), 1);
+    artifact.target = ProofTarget::L1;
+    artifact.chain_end_params.pop();
+    assert_eq!(chain_unrolled_layers(&artifact).unwrap(), 0);
+    artifact.chain_end_params.pop();
+    assert!(chain_unrolled_layers(&artifact).is_err());
 }
 
 #[test]
-fn compression_final_rejects_compression_sized_setup_caps() {
-    let family = CompressionProfile::Final.circuit().get_family_idx() as u32;
-    let mut artifact = compression_artifact(ProofTarget::Compression, 6);
+fn native_artifact_rejects_compression_sized_setup_caps() {
+    let family = UnrolledCircuitType::Unified.get_family_idx() as u32;
+    let mut artifact = native_artifact();
     let setup = |cap_size| setups::UnrolledCircuitSetupParams {
         family_idx: family,
-        capacity: CompressionProfile::Final.circuit().get_domain_size() as u32,
+        capacity: UnrolledCircuitType::Unified.get_domain_size() as u32,
         setup_caps: prover::merkle_trees::MerkleTreeCapVarLength {
             cap: vec![[7; 8]; cap_size],
         },
     };
-    artifact.setups.insert(
-        family,
-        setup(CompressionProfile::Final.cap_size(SoundnessMode::PessimisticConjecture)),
-    );
+    artifact.setups.insert(family, setup(16));
     validate_artifact_envelope(&artifact).unwrap();
     artifact.setups.insert(
         family,
-        setup(CompressionProfile::Step.cap_size(SoundnessMode::PessimisticConjecture)),
+        setup(CompressionProfile::Step.cap_size(artifact.soundness_mode)),
     );
-    assert!(validate_artifact_envelope(&artifact)
-        .unwrap_err()
-        .contains("leafs"));
+    let err = verify_artifact_in_mode(
+        &artifact,
+        &ProgramSource::elf("must-not-read.elf"),
+        artifact.soundness_mode,
+    )
+    .unwrap_err();
+    assert!(err.contains("leafs"), "{err}");
 }
 
-/// A compression artifact is admitted against the trusted chain of the supplied
-/// program before its continuation proves anything: a history that hashes
-/// consistently but is not the program's chain is rejected.
 #[test]
-fn compression_continuation_requires_the_trusted_chain() {
+fn native_artifact_requires_one_unrolled_layer() {
+    for layers in [3, 5] {
+        let mut artifact = native_artifact();
+        artifact.chain_end_params.resize(layers, [5; 8]);
+        let err = verify_artifact_in_mode(
+            &artifact,
+            &ProgramSource::elf("must-not-read.elf"),
+            artifact.soundness_mode,
+        )
+        .unwrap_err();
+        assert!(err.contains("one-prefix"), "{err}");
+    }
+}
+
+#[test]
+fn native_artifact_requires_the_trusted_chain() {
     let source = ProgramSource::legacy_binaries_from_bin(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/basic_fibonacci/app.bin"),
     );
-    let mut artifact: ProofArtifact = proof_fixtures::read_file(proof_fixtures::chain_artifact(
-        "pessimistic_conjecture",
-        "compression",
-    ));
-    artifact.chain_end_params[0][0] ^= 1;
-    // the same chain over the altered base program, so that the artifact stays consistent
-    let mut end_params = *artifact.chain.end_params();
-    end_params[0][0] ^= 1;
-    artifact.chain = FsvRecursionChain::from_non_determinism_source_and_register_state(
-        &mut end_params.into_iter().flatten(),
-        &artifact.chain.record().1,
-    );
-    validate_continuation_request(&artifact, ProofTarget::L1).unwrap();
-    let error = verify_artifact_in_mode(&artifact, &source, SoundnessMode::PessimisticConjecture)
-        .unwrap_err();
+    let program = load_program(&source).unwrap();
+    let mut artifact = native_artifact();
+    artifact.program_bin_keccak = program.bin_keccak;
+    artifact.program_text_keccak = program.text_keccak;
+    // The synthetic history is internally consistent but does not prove this program.
+    validate_artifact_chain(&artifact).unwrap();
+    let error = verify_artifact_in_mode(&artifact, &source, artifact.soundness_mode).unwrap_err();
     assert!(
         error.contains("do not match the trusted per-layer end-params"),
         "{error}"
@@ -257,62 +248,49 @@ fn compression_continuation_requires_the_trusted_chain() {
 
 #[test]
 fn compression_proof_profile_requires_the_trace_and_every_instance_schedule() {
-    for profile in CompressionProfile::ALL {
-        let proof = fake_compression_proof_for_profile(0, 1, profile);
-        validate_compression_proof(&proof, profile, 1, SoundnessMode::PessimisticConjecture)
-            .unwrap();
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let profile = CompressionProfile::Step;
+    let family = profile.circuit().get_family_idx() as u32;
+    for &(_, scheduled, instances) in compression_schedule(mode) {
+        assert_eq!(scheduled, profile);
+        let mut proof = fake_compression_proof(instances);
+        validate_compression_proof(&proof, profile, instances, mode).unwrap();
+        proof.riscv_proofs.get_mut(&family).unwrap()[instances - 1]
+            .whir_proof
+            .whir_schedule
+            .base_round
+            .num_queries += 1;
+        assert!(validate_compression_proof(&proof, profile, instances, mode)
+            .unwrap_err()
+            .contains("WHIR schedule"));
     }
-    let mut proof = fake_compression_proof_for_profile(0, 2, CompressionProfile::Step);
-    let family = UnrolledCircuitType::Unified.get_family_idx() as u32;
-    proof.riscv_proofs.get_mut(&family).unwrap()[1]
-        .whir_proof
-        .whir_schedule = CompressionProfile::Final
-        .config(SoundnessMode::PessimisticConjecture)
-        .whir_schedule;
-    assert!(validate_compression_proof(
-        &proof,
-        CompressionProfile::Step,
-        2,
-        SoundnessMode::PessimisticConjecture
-    )
-    .unwrap_err()
-    .contains("WHIR schedule"));
-    let proof = fake_compression_proof_for_profile(0, 2, CompressionProfile::Final);
-    assert!(validate_compression_proof(
-        &proof,
-        CompressionProfile::Final,
-        1,
-        SoundnessMode::PessimisticConjecture
-    )
-    .unwrap_err()
-    .contains("expected 1"));
-    let proof = fake_compression_proof_for_profile(0, 1, CompressionProfile::Step);
-    assert!(validate_compression_proof(
-        &proof,
-        CompressionProfile::Final,
-        1,
-        SoundnessMode::PessimisticConjecture
-    )
-    .unwrap_err()
-    .contains("trace length"));
+    let proof = fake_compression_proof(2);
+    assert!(validate_compression_proof(&proof, profile, 1, mode)
+        .unwrap_err()
+        .contains("expected 1"));
+    let mut proof = fake_compression_proof(1);
+    proof
+        .compiled_riscv_circuits
+        .insert(family, unified_reduced_machine::get_circuit(true));
+    assert!(validate_compression_proof(&proof, profile, 1, mode)
+        .unwrap_err()
+        .contains("trace length"));
 }
 
 #[test]
 fn ethproofs_compression_envelope_uses_its_last_step_profile() {
-    let mode = SoundnessMode::EthproofsSoundnessCalc;
-    let mut artifact: ProofArtifact = proof_fixtures::read_file(proof_fixtures::chain_artifact(
-        mode.file_suffix(),
-        "compression",
-    ));
-    artifact.validate_expected_mode(mode).unwrap();
+    let mut artifact = compression_artifact();
+    artifact
+        .validate_expected_mode(SoundnessMode::EthproofsSoundnessCalc)
+        .unwrap();
     validate_artifact_envelope(&artifact).unwrap();
-    assert_eq!(chain_unrolled_layers(&artifact).unwrap(), 0);
+    validate_continuation_request(&artifact, ProofTarget::L1).unwrap();
     let family = CompressionProfile::Step.circuit().get_family_idx() as u32;
     artifact.proof.riscv_proofs.get_mut(&family).unwrap()[0]
         .whir_proof
-        .whir_schedule = CompressionProfile::Step
-        .config(SoundnessMode::PessimisticConjecture)
-        .whir_schedule;
+        .whir_schedule
+        .base_round
+        .num_queries += 1;
     assert!(validate_artifact_envelope(&artifact)
         .unwrap_err()
         .contains("WHIR schedule"));

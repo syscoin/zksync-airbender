@@ -25,6 +25,7 @@ tools/gkr_verifier/dump_recursive_verifiers.sh
 cargo test --locked --profile release-thin -p verifier_generator --test link_native140
 cargo test --locked --profile release-thin -p prover --test check_memory --test native_ext6
 cargo test --locked --profile release-thin -p full_statement_verifier --test native_count --test nc1_prefix_splice
+cargo test --locked --profile release-thin -p prover_pipeline --lib -- --test-threads=1
 cargo build --locked --profile release-thin -p cli
 ```
 
@@ -39,6 +40,13 @@ cli=target/release-thin/cli
 "$cli" verify --proof proof.zlib --bin app.bin --text app.text \
     --trusted-params trusted.json
 ```
+
+The pipeline suite replays the raw 3,840-transfer proof from
+`fixtures/native/erc20_3840.le32` and checks the statement, recursion digest
+and counts. Its 1,403,572 bytes exclude the separate statement. The fixture
+uses the [experimental fee schedule](https://github.com/syscoin/zksync-os/commit/8f5f6c7c011bba23bd87f27134dcf874cf36a748).
+The application embeds build paths. Compare both image hashes below before
+using a rebuilt guest with this proof.
 
 ## Benchmark reference
 

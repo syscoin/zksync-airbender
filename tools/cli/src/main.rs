@@ -5,7 +5,7 @@ use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use prover_pipeline::{
     default_backend_for_build, deserialize_from_file, load_program_words, serialize_to_file,
     u32_from_hex_string, FsvExit, ProgramProver, ProgramProverConfig, ProgramSource, ProofArtifact,
-    ProofTarget, ProverBackend, RamSize, RecursionPath, SoundnessMode,
+    ProofTarget, ProverBackend, RamSize, SoundnessMode,
 };
 use reqwest::blocking::Client;
 use riscv_transpiler::ir::simple_instruction_set::preprocess_bytecode;
@@ -270,14 +270,7 @@ enum Commands {
         #[arg(short, long)]
         output: String,
     },
-    /// Print the recursion chain hashes of a program's proofs, one per recursion path: proofs
-    /// whose base run took 0, 1 or 2+ unrolled recursion layers.
-    ///
-    /// It walks the chains that the pipeline produces up to the L1 wrap, for every number of
-    /// unrolled layers that the L1 verifier of the mode accepts, and prints each distinct chain
-    /// hash once. A chain hash commits to the program at every recorded position of the chain,
-    /// not to how many proofs a position has, so there are three per program, target and mode.
-    /// Progress output goes to stderr, the result alone to stdout.
+    /// Print the native chain hash for the fixed single unrolled pass.
     L1ChainHashes {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
         #[arg(short, long, required_unless_present = "elf", conflicts_with = "elf")]
@@ -290,13 +283,8 @@ enum Commands {
         elf: Option<String>,
         #[clap(flatten)]
         soundness: SoundnessArgs,
-        /// Stage whose chain is printed: `l1` is the `auxInput` the EVM verifier reports,
-        /// `recursion-unified` the chain of a final unified-layer proof.
-        #[arg(long, value_enum, default_value = "l1")]
+        #[arg(long, value_enum, default_value = "recursion-unified")]
         target: ChainHashTarget,
-        /// The chains of the proofs made with `--zk-compression-exit`: the repeatable
-        /// compression guest ends with the zero-knowledge masking sequence. Only for
-        /// `--target l1`, in a soundness mode that has such a guest.
         #[arg(long)]
         zk_compression_exit: bool,
         /// Print a JSON object instead of one line per recursion path.
@@ -650,31 +638,36 @@ fn run_cli() {
             json,
         } => {
             let source = program_source(bin, text, elf);
-            let (proof_target, exit) = match target {
-                ChainHashTarget::RecursionUnified => {
-                    if zk_compression_exit {
-                        Cli::command()
-                            .error(
-                                ErrorKind::ArgumentConflict,
-                                "--zk-compression-exit needs --target l1: the unified chain \
-                                 ends before compression and is the same for both exits",
-                            )
-                            .exit();
-                    }
-                    (ProofTarget::RecursionUnified, None)
-                }
-                ChainHashTarget::L1 => {
-                    (ProofTarget::L1, Some(compression_exit(zk_compression_exit)))
-                }
+            let proof_target = match target {
+                ChainHashTarget::RecursionUnified => ProofTarget::RecursionUnified,
+                ChainHashTarget::L1 => ProofTarget::L1,
             };
-            let paths = prover_pipeline::recursion_paths_in_mode(
+            let hash = prover_pipeline::native_chain_hash(
                 &source,
                 soundness_mode,
                 proof_target,
-                exit.unwrap_or(FsvExit::Plain),
+                compression_exit(zk_compression_exit),
             )
-            .unwrap_or_else(|error| panic!("Chain hash derivation failed: {error}"));
-            print_chain_hashes(&paths, soundness_mode, target, exit, json);
+            .unwrap_or_else(|err| {
+                Cli::command()
+                    .error(ErrorKind::ArgumentConflict, err)
+                    .exit()
+            });
+            let hash = format!(
+                "0x{}",
+                hex::encode(prover_pipeline::chain_hash_bytes32(&hash))
+            );
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "soundness_mode": soundness_mode.cli_name(),
+                        "target":"recursion-unified", "compression_exit":null, "chain_hashes":{"1":hash}
+                    })
+                );
+            } else {
+                println!("unrolled layers 1: {hash}");
+            }
         }
         Commands::Run {
             bin,
@@ -696,73 +689,6 @@ fn run_cli() {
                 expected_results,
                 machine,
             );
-        }
-    }
-}
-
-/// A recursion path's label: its unrolled recursion layers, the last path open-ended ("2+").
-fn recursion_path_label(path: &RecursionPath, last: bool) -> String {
-    let (start, end) = (path.unrolled_layers.start(), path.unrolled_layers.end());
-    if last {
-        format!("{start}+")
-    } else if start == end {
-        start.to_string()
-    } else {
-        format!("{start}-{end}")
-    }
-}
-
-/// A chain hash as the bytes32 L1 reads from registers x18..x25: every word little-endian, in
-/// register order.
-fn chain_hash_bytes32_hex(hash: &[u32; 8]) -> String {
-    let hex: String = prover_pipeline::chain_hash_bytes32(hash)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!("0x{hex}")
-}
-
-/// The result goes to stdout alone; progress and timing output goes to stderr. `exit` is the
-/// compression exit of the chains, `None` for the unified chains, which end before compression.
-fn print_chain_hashes(
-    paths: &[RecursionPath],
-    soundness_mode: SoundnessMode,
-    target: ChainHashTarget,
-    exit: Option<FsvExit>,
-    json: bool,
-) {
-    let target = target
-        .to_possible_value()
-        .expect("no skipped variants")
-        .get_name()
-        .to_string();
-    let labelled = paths.iter().enumerate().map(|(i, path)| {
-        (
-            recursion_path_label(path, i + 1 == paths.len()),
-            chain_hash_bytes32_hex(&path.chain_hash()),
-        )
-    });
-    if json {
-        let chain_hashes: serde_json::Map<String, Value> =
-            labelled.map(|(label, hash)| (label, hash.into())).collect();
-        let output = serde_json::json!({
-            "soundness_mode": soundness_mode.cli_name(),
-            "target": target,
-            "compression_exit": exit,
-            "chain_hashes": chain_hashes,
-        });
-        println!("{}", serde_json::to_string_pretty(&output).unwrap());
-    } else {
-        let exit = exit
-            .map(|exit| format!(", compression exit {exit:?}"))
-            .unwrap_or_default();
-        println!(
-            "soundness mode {}, target {target}{exit}",
-            soundness_mode.cli_name()
-        );
-        for (label, hash) in labelled {
-            let label = format!("unrolled layers {label}:");
-            println!("{label:<20}{hash}");
         }
     }
 }

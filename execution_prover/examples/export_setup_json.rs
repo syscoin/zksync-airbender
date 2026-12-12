@@ -104,7 +104,9 @@ fn build_unrolled_setup_with_cache_mode(
         U::InitsAndTeardowns => {
             panic!("inits-and-teardowns is binary-independent and is set up as a common circuit")
         }
-        U::Unified22 => unreachable!("unified 2^22 is outside the setup export scope"),
+        U::Unified23 | U::Unified22 => {
+            unreachable!("compression is outside the setup export scope")
+        }
     };
     let supported_csrs: Vec<u16> = D::get_delegation_types_for_machine_type(machine_type)
         .iter()
@@ -158,7 +160,7 @@ fn build_unrolled_setup_with_cache_mode(
         U::NonMemory(N::MulDivUnsigned) => {
             mul_div_unsigned_circuit_setup::<Global>(&table_data, use_caches, worker)
         }
-        U::InitsAndTeardowns | U::Unified | U::Unified22 => unreachable!(),
+        U::InitsAndTeardowns | U::Unified | U::Unified23 | U::Unified22 => unreachable!(),
     };
     CanonicalCircuitSetup::Riscv(setup)
 }

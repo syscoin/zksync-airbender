@@ -13,8 +13,6 @@ use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfil
 /// Loaded once, before backend initialization. Unused guests remain absent.
 pub(super) struct FsvPrograms {
     unrolled_base: Option<VerifiedFsvProgram>,
-    unrolled_recursion: Option<VerifiedFsvProgram>,
-    bridge_base: Option<VerifiedFsvProgram>,
     bridge_recursion: Option<VerifiedFsvProgram>,
     unified: Option<VerifiedFsvProgram>,
     /// The Standard special-opcodes unified verifier used by the first compression layer.
@@ -59,18 +57,6 @@ impl FsvPrograms {
         Self {
             unrolled_base: load(
                 recursion,
-                FsvProgram::UnrolledBaseLayer,
-                standard,
-                BlakeMode::Compression,
-            ),
-            unrolled_recursion: load(
-                recursion,
-                FsvProgram::UnrolledRecursionLayer,
-                standard,
-                BlakeMode::Compression,
-            ),
-            bridge_base: load(
-                unified,
                 FsvProgram::UnrolledBaseLayer,
                 standard,
                 BlakeMode::Compression,
@@ -177,10 +163,6 @@ impl FsvPrograms {
     pub(super) fn get(&self, program: FsvProgram, machine: SetupMachine) -> &VerifiedFsvProgram {
         let guest = match (program, machine) {
             (FsvProgram::UnrolledBaseLayer, SetupMachine::UnrolledReduced) => &self.unrolled_base,
-            (FsvProgram::UnrolledRecursionLayer, SetupMachine::UnrolledReduced) => {
-                &self.unrolled_recursion
-            }
-            (FsvProgram::UnrolledBaseLayer, SetupMachine::Unified) => &self.bridge_base,
             (FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified) => &self.bridge_recursion,
             (FsvProgram::UnifiedRecursionLayer, SetupMachine::Unified) => &self.unified,
             other => unreachable!("unsupported pipeline guest {other:?}"),

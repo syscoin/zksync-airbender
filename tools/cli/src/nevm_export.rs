@@ -69,7 +69,13 @@ impl BuildProfile {
         if self.pow32_21_benchmark != prover::V33_POW32_21_BENCH {
             return Err("--pow32-21-benchmark must match the CLI build profile");
         }
-        Ok(())
+        // A wrapped worker must fail its preflight before starting a GPU job.
+        prover_pipeline::ProgramProverConfig {
+            target: ProofTarget::L1,
+            ..Default::default()
+        }
+        .validate()
+        .map_err(|_| "this native build cannot export an L1 wrap")
     }
 }
 
@@ -154,12 +160,7 @@ mod tests {
     use clap::Parser;
 
     #[test]
-    fn profile_matches_only_the_compiled_flags() {
-        let expected = (
-            prover::V33_WRAP22_BENCH,
-            prover::V33_COMPACT64_BENCH,
-            prover::V33_POW32_21_BENCH,
-        );
+    fn wrapped_worker_rejects_native_build_before_proving() {
         for mask in 0..8 {
             let mut argv = vec!["cli", "check-nevm-profile", "--backend", "cpu"];
             for (bit, flag) in [
@@ -174,10 +175,7 @@ mod tests {
             let Commands::CheckNevmProfile { profile, .. } = Cli::parse_from(argv).command else {
                 unreachable!()
             };
-            assert_eq!(
-                profile.check().is_ok(),
-                (mask & 1 != 0, mask & 2 != 0, mask & 4 != 0) == expected
-            );
+            assert!(profile.check().is_err());
         }
     }
 
