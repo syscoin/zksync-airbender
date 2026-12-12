@@ -27,12 +27,14 @@ analysis must be completed before selecting release parameters.
 
 On one dedicated CUDA host, use an actual representative compression proof,
 its guest and trusted parameters, and independently expected statement and
-recursion words. Provide an output directory that does not already exist:
+recursion words. Set `OUTER_VERIFIER` to an executable offline verifier that takes
+the profile, proof file, expected statement and expected recursion word in that
+order. It must exit nonzero on failure. Use a fresh output directory.
 
 ```bash
 bash tools/reproduce/bench-v33-compact64.sh \
   /absolute/path/compact-bench guest.elf compression.json trusted.json \
-  "$EXPECTED_STATEMENT" "$EXPECTED_RECURSION"
+  "$EXPECTED_STATEMENT" "$EXPECTED_RECURSION" "$OUTER_VERIFIER"
 ```
 
 The script isolates the outer wrap and compares `compact37` and `compact64`
