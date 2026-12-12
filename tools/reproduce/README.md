@@ -48,3 +48,30 @@ No Docker or emulation is needed. The build is made host- and path-independent b
 After the script finishes, `git status` must be clean for an already-committed commit;
 `git diff --stat tools/gkr_verifier verifier/src/generated circuit_defs/setups/generated` shows
 what a source change moved.
+
+## Compact64 comparison
+
+The isolated benchmark requires an independent **offline** outer verification
+adapter in addition to the CUDA prover and exporter:
+
+```sh
+bash tools/reproduce/bench-v33-compact64.sh OUT_DIR GUEST_ELF COMPRESSION_PROOF \
+  TRUSTED_PARAMS EXPECTED_STATEMENT EXPECTED_RECURSION OUTER_VERIFIER
+```
+
+The executable is called as `OUTER_VERIFIER PROFILE PROOF_BIN EXPECTED_STATEMENT
+EXPECTED_RECURSION`, where `PROFILE` is `compact37` or `compact64`. Use a
+locally qualified verifier for each profile, for example each profile's
+regenerated EVM verifier evaluated in a local Foundry harness. The adapter
+must check the outer proof against independently pinned verifier/setup
+artifacts and require **both** returned public words to match the expected
+values. Exit nonzero on any mismatch. The stock Compact37 verifier is not a
+valid verifier for Compact64. Do not use the exporter itself as the adapter:
+its checks do not establish outer-proof acceptance.
+
+The benchmark records the adapter and input digests, verifies they are
+unchanged, and writes a profile's success summary only after the adapter
+succeeds and the proof bytes remain unchanged. Adapter output is recorded
+in `outer-verify.log`. Verification is separate from the measured GPU
+proving time; an adapter exit code does not demonstrate deployment or
+settlement. Do not sign or broadcast transactions from the adapter.

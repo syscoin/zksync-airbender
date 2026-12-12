@@ -34,6 +34,9 @@ pub(super) struct ExportArgs {
     /// Trusted parameters from the release deployment.
     #[arg(long)]
     trusted_params: Option<PathBuf>,
+    /// Explicitly acknowledge a Compact64 benchmark export, never release calldata.
+    #[arg(long)]
+    compact64_benchmark: bool,
     /// New file for raw binary fallback calldata.
     #[arg(long)]
     output: PathBuf,
@@ -47,6 +50,12 @@ fn parse_word(value: &str) -> Result<[u8; 32], String> {
 }
 
 pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
+    if args.compact64_benchmark != prover::V33_COMPACT64_BENCH {
+        return Err("--compact64-benchmark must match the CLI build profile".into());
+    }
+    if args.compact64_benchmark {
+        eprintln!("Exporting experimental Compact64 calldata; not release-qualified");
+    }
     let artifact = read_artifact(&args.proof);
     if artifact.target != ProofTarget::L1 {
         return Err("expected an L1 wrap artifact".into());

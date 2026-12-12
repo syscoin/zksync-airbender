@@ -386,7 +386,7 @@ mod test {
 
     fn merkle_keccak(bytes: &[u8]) -> [u8; 32] {
         let mut out = keccak(bytes);
-        out[25..].fill(0);
+        out[super::super::keccak256_hash_leafs::KECCAK256_MERKLE_DIGEST_BYTES..].fill(0);
         out
     }
 
