@@ -3,7 +3,7 @@ pub(super) mod proof;
 
 use super::inits_and_teardowns::{self, TeardownColumns};
 use crate::precomputations::CpuCircuitPrecomputations;
-use crate::upstream::{Backend, DefaultBabyBearBackend, DefaultBabyBearGKRBackend, BF, E4};
+use crate::upstream::{Backend, DefaultBabyBearBackend, DefaultBabyBearGKRBackend, BF, EF};
 use execution_prover::backend::CircuitPrecomputation;
 use execution_prover_model::allocator::HostTraceAllocator;
 use execution_prover_model::trace::InitsAndTeardownsTraceHost;
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use worker::Worker;
 
-type CpuTwiddles = <DefaultBabyBearBackend as Backend<BF, E4>>::TwiddleSet;
+type CpuTwiddles = <DefaultBabyBearBackend as Backend<BF, EF>>::TwiddleSet;
 
 #[derive(Default)]
 pub(super) struct BabyBearJobs {
@@ -35,7 +35,7 @@ impl BabyBearJobs {
         self.twiddles
             .entry(message_len)
             .or_insert_with(|| {
-                Arc::new(<DefaultBabyBearBackend as Backend<BF, E4>>::make_twiddles(
+                Arc::new(<DefaultBabyBearBackend as Backend<BF, EF>>::make_twiddles(
                     &self.backend,
                     message_len,
                     worker,

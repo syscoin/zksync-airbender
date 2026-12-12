@@ -273,6 +273,12 @@ template <class T, unsigned LOG_WARP_SIZE> struct load_unit_warp {
 
 template <class T, ld_modifier MODIFIER = ld_modifier::none, unsigned STRIDE = 1>
 static constexpr DEVICE_FORCEINLINE T load(const T *address, const unsigned offset = 0) {
+  // An Ext6 element or pair spans three transactions. The caller's
+  // offset is an element index while the primitive indexes load units.
+  if constexpr ((sizeof(T) == 24 || sizeof(T) == 48) && STRIDE == 1) {
+    address += offset;
+    return ld<T, typename load_unit<T>::type, MODIFIER, STRIDE>(address, 0);
+  }
   return ld<T, typename load_unit<T>::type, MODIFIER, STRIDE>(address, offset);
 }
 
@@ -283,6 +289,12 @@ static constexpr DEVICE_FORCEINLINE T load_warp(const T *address, const unsigned
 
 template <class T, st_modifier MODIFIER = st_modifier::none, unsigned STRIDE = 1>
 static constexpr DEVICE_FORCEINLINE void store(T *address, const T &value, const unsigned offset = 0) {
+  // An Ext6 element or pair spans three transactions. The caller's
+  // offset is an element index while the primitive indexes load units.
+  if constexpr ((sizeof(T) == 24 || sizeof(T) == 48) && STRIDE == 1) {
+    address += offset;
+    return st<T, typename load_unit<T>::type, MODIFIER, STRIDE>(address, value, 0);
+  }
   st<T, typename load_unit<T>::type, MODIFIER, STRIDE>(address, value, offset);
 }
 

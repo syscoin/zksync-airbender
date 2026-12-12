@@ -6,6 +6,7 @@ use transcript::Transcript;
 
 pub mod commitment_geometry;
 pub mod example_configs;
+pub mod native140;
 pub mod pow_bits;
 pub mod whir_schedule;
 

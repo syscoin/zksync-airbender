@@ -26,7 +26,7 @@ extern __shared__ __align__(16) uint8_t residue_smem[];
 // The committed coefficient leaf of point x = omega_{N C}^c omega_N^{row + k M}
 // (row `row` of natural coset `c`) holds slot r = P_r(x^V), and
 // x^V = omega_{M C}^c * omega_M^row. `coeffs` is the existing bit-reversed
-// monomial copy: four BF limb columns of N, each bit-reversed over log N, so
+// monomial copy: BB_EXT_WORDS BF limb columns of N, each bit-reversed over log N, so
 // block b (rows b*M .. (b+1)*M) of a limb column is the bit-reversed
 // coefficient vector of P_{bitrev_V(b)}.
 //
@@ -158,9 +158,8 @@ DEVICE_FORCEINLINE void reduce_block_subtrees_hybrid(u32 state[STATE_SIZE]) {
 
 // ---------------------------------------------------------------------------
 // Sub-warp family: M = N / V <= 16. One warp owns one 32-leaf subtree, which
-// spans 32 / M bit-reverse-adjacent cosets. M = 16 runs a shuffle DIT per
-// half-warp coset; smaller M evaluates its V slots by Horner (M = 2 is the
-// affine form). Both read the block-shared coefficient copy in smem.
+// spans 32 / M bit-reverse-adjacent cosets. Evaluate each slot by Horner
+// using the block-shared coefficient copy (M = 2 is the affine form).
 // ---------------------------------------------------------------------------
 
 template <bool QUERY>
@@ -180,129 +179,28 @@ DEVICE_FORCEINLINE void hash_residue_leaf_subwarp(const bf *coef_smem, const par
 
   ::airbender::hash::initialize(state);
   u32 t = 0;
-  u32 block[BLOCK_SIZE];
-  for (unsigned s0 = 0; s0 < v; s0 += 4) {
+  ::airbender::hash::absorb_e4_stream(state, t, v, [=](unsigned s) {
+    const unsigned base = bitreverse_low_bits(s, log_v) << log_m;
+    bf acc[BB_EXT_WORDS];
+    unsigned p = base + bitreverse_low_bits(m - 1u, log_m);
 #pragma unroll
-    for (unsigned j = 0; j < 4; j++) {
-      const unsigned s = s0 + j;
-      if (s < v) {
-        const unsigned base = bitreverse_low_bits(s, log_v) << log_m;
-        bf acc[4];
-        unsigned p = base + bitreverse_low_bits(m - 1u, log_m);
+    for (unsigned l = 0; l < BB_EXT_WORDS; l++)
+      acc[l] = coef_smem[l * n + p];
+    for (unsigned tt = m - 1u; tt-- > 0;) {
+      p = base + bitreverse_low_bits(tt, log_m);
 #pragma unroll
-        for (unsigned l = 0; l < 4; l++)
-          acc[l] = coef_smem[l * n + p];
-        for (unsigned tt = m - 1u; tt-- > 0;) {
-          p = base + bitreverse_low_bits(tt, log_m);
+      for (unsigned l = 0; l < BB_EXT_WORDS; l++)
+        acc[l] = bf::fma(acc[l], y, coef_smem[l * n + p]);
+    }
+    if constexpr (QUERY) {
+      if (leaf_out != nullptr) {
 #pragma unroll
-          for (unsigned l = 0; l < 4; l++)
-            acc[l] = bf::fma(acc[l], y, coef_smem[l * n + p]);
-        }
-#pragma unroll
-        for (unsigned l = 0; l < 4; l++) {
-          block[4 * j + l] = bf::into_raw_u32(acc[l]);
-          if constexpr (QUERY) {
-            if (leaf_out != nullptr)
-              leaf_out[4 * s + l] = acc[l];
-          }
-        }
-      } else {
-#pragma unroll
-        for (unsigned l = 0; l < 4; l++)
-          block[4 * j + l] = 0;
+        for (unsigned l = 0; l < BB_EXT_WORDS; l++)
+          leaf_out[BB_EXT_WORDS * s + l] = acc[l];
       }
     }
-    const unsigned remaining = v - s0;
-    if (remaining <= 4)
-      ::airbender::hash::compress<true>(state, t, block, 4 * remaining);
-    else
-      ::airbender::hash::compress<false>(state, t, block, BLOCK_SIZE);
-  }
-}
-
-// M = 16 residue transform for the sub-warp family. The 16 rows of one coset
-// are the 16 lanes of a half-warp. Every lane holds bit-reversed position
-// `row` of each (residue, limb) column, scales it by g^{bitrev_4(row)} for
-// g = omega_{M C}^c, and a four-stage DIT over `__shfl_xor_sync` leaves lane
-// `row` holding P_s(y_row) for that column: its own leaf slot, absorbed into
-// the Blake block directly. Replaces the O(M^2) Horner evaluation at M = 16.
-template <bool QUERY, unsigned LOG_M>
-DEVICE_FORCEINLINE void hash_residue_leaf_subwarp_shuffle(const bf *coef_smem, const params_inverse_power_source &inverse_powers, const unsigned log_n,
-                                                          const unsigned log_c, const unsigned log_v, const unsigned tree_leaf, bf *leaf_out,
-                                                          u32 state[STATE_SIZE]) {
-  constexpr unsigned M = 1u << LOG_M;
-  const unsigned order = inverse_powers.params.omega_log_order;
-  const unsigned exponent_mask = (1u << order) - 1u;
-  const unsigned n = 1u << log_n;
-  const unsigned v = 1u << log_v;
-  const unsigned row = tree_leaf & (M - 1u);
-  const unsigned coset = bitreverse_low_bits(tree_leaf >> LOG_M, log_c);
-  const unsigned natural_t = bitreverse_low_bits(row, LOG_M);
-  const bf scale = omega_forward_power(inverse_powers, exponent_mask, (coset * natural_t) << (order - LOG_M - log_c));
-  // Stage j pairs positions (i0, i0 + 2^j) with twiddle omega_M^{k << (LOG_M - 1 - j)},
-  // k = i0 & (2^j - 1) = row & (2^j - 1) for both lanes of the pair. Stage 0 has k = 0.
-  bf twiddles[LOG_M];
-#pragma unroll
-  for (unsigned stage = 1; stage < LOG_M; stage++) {
-    const unsigned k = row & ((1u << stage) - 1u);
-    twiddles[stage] = omega_forward_power(inverse_powers, exponent_mask, (k << (LOG_M - 1u - stage)) << (order - LOG_M));
-  }
-  twiddles[0] = bf::ONE();
-
-  ::airbender::hash::initialize(state);
-  u32 t = 0;
-  u32 block[BLOCK_SIZE];
-  for (unsigned s0 = 0; s0 < v; s0 += 4) {
-#pragma unroll
-    for (unsigned j = 0; j < 4; j++) {
-      const unsigned s = s0 + j;
-      if (s < v) {
-        const unsigned base = bitreverse_low_bits(s, log_v) << LOG_M;
-#pragma unroll
-        for (unsigned l = 0; l < 4; l++) {
-          bf x = bf::mul(coef_smem[l * n + base + row], scale);
-#pragma unroll
-          for (unsigned stage = 0; stage < LOG_M; stage++) {
-            const unsigned half = 1u << stage;
-            const bf other = bf::from_reduced_raw_repr(__shfl_xor_sync(FULL_MASK, bf::into_raw_u32(x), half));
-            if (stage == 0) {
-              x = (row & half) ? bf::sub(other, x) : bf::add(x, other);
-            } else if (row & half) {
-              x = bf::sub(other, bf::mul(x, twiddles[stage]));
-            } else {
-              x = bf::add(x, bf::mul(other, twiddles[stage]));
-            }
-          }
-          block[4 * j + l] = bf::into_raw_u32(x);
-          if constexpr (QUERY) {
-            if (leaf_out != nullptr)
-              leaf_out[4 * s + l] = x;
-          }
-        }
-      } else {
-#pragma unroll
-        for (unsigned l = 0; l < 4; l++)
-          block[4 * j + l] = 0;
-      }
-    }
-    const unsigned remaining = v - s0;
-    if (remaining <= 4)
-      ::airbender::hash::compress<true>(state, t, block, 4 * remaining);
-    else
-      ::airbender::hash::compress<false>(state, t, block, BLOCK_SIZE);
-  }
-}
-
-template <bool QUERY>
-DEVICE_FORCEINLINE void hash_residue_leaf_subwarp_dispatch(const bf *coef_smem, const params_inverse_power_source &inverse_powers, const unsigned log_n,
-                                                           const unsigned log_c, const unsigned log_v, const unsigned tree_leaf, bf *leaf_out,
-                                                           u32 state[STATE_SIZE]) {
-  if (log_n - log_v == 4)
-    hash_residue_leaf_subwarp_shuffle<QUERY, 4>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, leaf_out, state);
-  else if (log_n - log_v == 3)
-    hash_residue_leaf_subwarp_shuffle<QUERY, 3>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, leaf_out, state);
-  else
-    hash_residue_leaf_subwarp<QUERY>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, leaf_out, state);
+    return e4(acc);
+  });
 }
 
 // The commit-only reduction compacts eight subtrees across a block. All
@@ -311,7 +209,7 @@ EXTERN __launch_bounds__(256) __global__
     void ab_whir_residue_commit_subwarp_cooperative_kernel(const bf *coeffs, u32 *boundary_roots, const whir_leaf_transform_params transform_params,
                                                            const unsigned log_n, const unsigned log_c, const unsigned log_v, const unsigned subtrees_count) {
   bf *coef_smem = reinterpret_cast<bf *>(residue_smem);
-  const unsigned coef_count = 4u << log_n;
+  const unsigned coef_count = BB_EXT_WORDS << log_n;
   for (unsigned i = threadIdx.x; i < coef_count; i += blockDim.x)
     coef_smem[i] = load_ca(coeffs + i);
   __syncthreads();
@@ -322,7 +220,7 @@ EXTERN __launch_bounds__(256) __global__
   const params_inverse_power_source inverse_powers{transform_params};
   u32 state[STATE_SIZE] = {};
   if (subtree < subtrees_count)
-    hash_residue_leaf_subwarp_dispatch<false>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, nullptr, state);
+    hash_residue_leaf_subwarp<false>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, nullptr, state);
   // Finish all coefficient reads before reusing shared memory for digests.
   __syncthreads();
   reduce_block_subtrees(state);
@@ -339,7 +237,7 @@ EXTERN __launch_bounds__(32) __global__
   if (query >= indexes_count)
     return;
   bf *coef_smem = reinterpret_cast<bf *>(residue_smem);
-  const unsigned coef_count = 4u << log_n;
+  const unsigned coef_count = BB_EXT_WORDS << log_n;
   for (unsigned i = threadIdx.x; i < coef_count; i += blockDim.x)
     coef_smem[i] = load_ca(coeffs + i);
   __syncthreads();
@@ -347,19 +245,19 @@ EXTERN __launch_bounds__(32) __global__
   const unsigned q = indexes[query];
   const unsigned tree_leaf = (q & ~WARP_MASK) | lane;
   const bool is_output_lane = tree_leaf == q;
-  bf *leaf_out = is_output_lane ? leaves + (static_cast<size_t>(query) << (log_v + 2)) : nullptr;
+  bf *leaf_out = is_output_lane ? leaves + ((static_cast<size_t>(query) << log_v) * BB_EXT_WORDS) : nullptr;
   const params_inverse_power_source inverse_powers{transform_params};
   u32 state[STATE_SIZE];
-  hash_residue_leaf_subwarp_dispatch<true>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, leaf_out, state);
+  hash_residue_leaf_subwarp<true>(coef_smem, inverse_powers, log_n, log_c, log_v, tree_leaf, leaf_out, state);
   u32 *merkle_paths = paths + static_cast<size_t>(query) * layers_count * STATE_SIZE;
   ::airbender::hash::collect_merkle_path_warp(state, merkle_paths, STATE_SIZE, lane, is_output_lane, q, log_total_leaves, layers_count, partial_tree);
 }
 
 // ---------------------------------------------------------------------------
 // Block family: 32 <= M <= 256, V >= 4. One block of M threads owns one coset
-// (thread = row = leaf). Each step scales and transforms four residue
-// polynomials (16 BF columns of M) in smem, then every leaf absorbs exactly
-// one Blake2s block of those four slots; V / 4 steps per coset. Commitment
+// (thread = row = leaf). Each step transforms one Blake2s block of limbs.
+// An extension value may straddle two blocks. The final block is padded
+// with zero columns but only the real words are committed. Commitment
 // reduces the block cooperatively to one boundary root per 32 rows.
 // ---------------------------------------------------------------------------
 
@@ -392,18 +290,17 @@ DEVICE_FORCEINLINE void hash_residue_coset_block(const bf *coeffs, const params_
 
   ::airbender::hash::initialize(state);
   u32 t = 0;
-  const unsigned steps = v >> 2;
+  const unsigned steps = (v * BB_EXT_WORDS + BLOCK_SIZE - 1) / BLOCK_SIZE;
   const unsigned half_m = m >> 1;
   const unsigned pair = tid & (half_m - 1u);
   const unsigned column_parity = tid >> (log_m - 1u);
   for (unsigned b = 0; b < steps; b++) {
 #pragma unroll
-    for (unsigned j = 0; j < 4; j++) {
-      const unsigned block_index = bitreverse_low_bits(4 * b + j, log_v);
-      const bf *src = coeffs + (block_index << log_m) + tid;
-#pragma unroll
-      for (unsigned l = 0; l < 4; l++)
-        tile[((4 * j + l) << log_m) + tid] = bf::mul(load_ca(src + l * n), scale[tid]);
+    for (unsigned j = 0; j < BLOCK_SIZE; j++) {
+      const unsigned word = b * BLOCK_SIZE + j;
+      const unsigned block_index = bitreverse_low_bits(word / BB_EXT_WORDS, log_v);
+      const unsigned limb = word % BB_EXT_WORDS;
+      tile[(j << log_m) + tid] = word < v * BB_EXT_WORDS ? bf::mul(load_ca(coeffs + (block_index << log_m) + tid + limb * n), scale[tid]) : bf::ZERO();
     }
     __syncthreads();
     // Radix-2 DIT over the 16 columns: bit-reversed input, natural output.
@@ -430,12 +327,12 @@ DEVICE_FORCEINLINE void hash_residue_coset_block(const bf *coeffs, const params_
       const bf value = tile[(w << log_m) + tid];
       block[w] = bf::into_raw_u32(value);
       if constexpr (QUERY) {
-        if (leaf_out != nullptr)
+        if (leaf_out != nullptr && BLOCK_SIZE * b + w < v * BB_EXT_WORDS)
           leaf_out[BLOCK_SIZE * b + w] = value;
       }
     }
     if (b + 1 == steps)
-      ::airbender::hash::compress<true>(state, t, block, BLOCK_SIZE);
+      ::airbender::hash::compress<true>(state, t, block, v * BB_EXT_WORDS - b * BLOCK_SIZE);
     else
       ::airbender::hash::compress<false>(state, t, block, BLOCK_SIZE);
     __syncthreads();
@@ -514,17 +411,16 @@ DEVICE_FORCEINLINE void hash_residue_coset_block_radix4_m256_unity(const bf *coe
 
   ::airbender::hash::initialize(state);
   u32 t = 0;
-  const unsigned steps = v >> 2;
+  const unsigned steps = (v * BB_EXT_WORDS + BLOCK_SIZE - 1) / BLOCK_SIZE;
   const unsigned quad = tid & (QUADS - 1u);
   const unsigned column_group = tid >> LOG_QUADS;
   for (unsigned b = 0; b < steps; b++) {
 #pragma unroll
-    for (unsigned j = 0; j < 4; j++) {
-      const unsigned block_index = bitreverse_low_bits(4 * b + j, log_v);
-      const bf *src = coeffs + (block_index << LOG_M) + tid;
-#pragma unroll
-      for (unsigned l = 0; l < 4; l++)
-        tile[((4 * j + l) << LOG_M) + tid] = bf::mul(load_ca(src + l * n), scale[tid]);
+    for (unsigned j = 0; j < BLOCK_SIZE; j++) {
+      const unsigned word = b * BLOCK_SIZE + j;
+      const unsigned block_index = bitreverse_low_bits(word / BB_EXT_WORDS, log_v);
+      const unsigned limb = word % BB_EXT_WORDS;
+      tile[(j << LOG_M) + tid] = word < v * BB_EXT_WORDS ? bf::mul(load_ca(coeffs + (block_index << LOG_M) + tid + limb * n), scale[tid]) : bf::ZERO();
     }
     __syncthreads();
 #pragma unroll
@@ -596,7 +492,7 @@ DEVICE_FORCEINLINE void hash_residue_coset_block_radix4_m256_unity(const bf *coe
       block[w] = bf::into_raw_u32(value);
     }
     if (b + 1 == steps)
-      ::airbender::hash::compress<true>(state, t, block, BLOCK_SIZE);
+      ::airbender::hash::compress<true>(state, t, block, v * BB_EXT_WORDS - b * BLOCK_SIZE);
     else
       ::airbender::hash::compress<false>(state, t, block, BLOCK_SIZE);
     __syncthreads();
@@ -633,7 +529,7 @@ EXTERN __launch_bounds__(256) __global__
   const unsigned coset = bitreverse_low_bits(q >> log_m, log_c);
   const unsigned row_q = q & (m - 1u);
   const bool is_output_lane = threadIdx.x == row_q;
-  bf *leaf_out = is_output_lane ? leaves + (static_cast<size_t>(query) << (log_v + 2)) : nullptr;
+  bf *leaf_out = is_output_lane ? leaves + ((static_cast<size_t>(query) << log_v) * BB_EXT_WORDS) : nullptr;
   const params_inverse_power_source inverse_powers{transform_params};
   u32 state[STATE_SIZE];
   hash_residue_coset_block<true>(coeffs, inverse_powers, log_n, log_c, log_v, coset, leaf_out, state);

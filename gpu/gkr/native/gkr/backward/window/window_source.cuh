@@ -30,7 +30,7 @@ static_assert(bwd_window_corner_index(3, 0, 1, 0) == 26);
 static_assert(bwd_window_corner_index(3, 1, 0, 0) == 28);
 static_assert(bwd_window_corner_index(3, 1, 1, 1) == 31);
 
-template <typename T, u32 Count> struct alignas((sizeof(T) * Count < 32) ? sizeof(T) * Count : 32) bwd_window_packed_values {
+template <typename T, u32 Count> struct alignas((alignof(T) * Count < 32) ? alignof(T) * Count : 32) bwd_window_packed_values {
   T values[Count];
 };
 

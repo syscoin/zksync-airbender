@@ -90,9 +90,11 @@ fn forward_artifact(circuit_type: CircuitType) -> (&'static [u8], &'static str) 
         CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => {
             (INITS, "inits_and_teardowns")
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22) => {
-            (UNIFIED, "unified_reduced_machine")
-        }
+        CircuitType::Unrolled(
+            UnrolledCircuitType::Unified
+            | UnrolledCircuitType::Unified23
+            | UnrolledCircuitType::Unified22,
+        ) => (UNIFIED, "unified_reduced_machine"),
         CircuitType::Delegation(DelegationCircuitType::BigIntWithControl) => {
             (BIGINT, "bigint_with_extended_control")
         }

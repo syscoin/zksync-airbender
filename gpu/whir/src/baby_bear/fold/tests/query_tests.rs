@@ -190,7 +190,7 @@ fn whir_build_eq_values_preserves_large_eval_buffer() {
     let mut evals = context
         .alloc(trace_len, AllocationPlacement::BestFit)
         .unwrap();
-    let fill = E4::from_array_of_base([BF::new(7), BF::new(13), BF::new(29), BF::new(43)]);
+    let fill = E4::from_array_of_base(std::array::from_fn(|i| BF::new([7, 13, 29, 43, 47, 61][i])));
     get_powers_by_val(fill, 0, &mut evals, stream).unwrap();
     stream.synchronize().unwrap();
 
@@ -210,12 +210,9 @@ fn whir_build_eq_values_preserves_large_eval_buffer() {
     let mut point = context.alloc(24, AllocationPlacement::BestFit).unwrap();
     let coordinates = (0..24)
         .map(|idx| {
-            E4::from_array_of_base([
-                BF::new((idx + 3) as u32),
-                BF::new((idx + 17) as u32),
-                BF::new((idx + 31) as u32),
-                BF::new((idx + 53) as u32),
-            ])
+            E4::from_array_of_base(std::array::from_fn(|i| {
+                BF::new((idx + [3, 17, 31, 53, 71, 89][i]) as u32)
+            }))
         })
         .collect::<Vec<_>>();
     copy_small_to_device(&mut point, &coordinates, &context).unwrap();

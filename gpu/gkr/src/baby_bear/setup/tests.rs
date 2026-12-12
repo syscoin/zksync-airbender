@@ -661,7 +661,8 @@ fn forward_setup_generic_lookup_fused_kernel_matches_expected_for_max_width() {
     let generic_lookup_len = 64;
     let setup = make_test_cpu_setup(trace_len, generic_lookup_width, generic_lookup_len);
     let context = make_test_context(256, 64);
-    let lookup_alpha = E4::from_array_of_base([BF::new(3), BF::new(5), BF::new(7), BF::new(11)]);
+    let lookup_alpha =
+        E4::from_array_of_base(std::array::from_fn(|i| BF::new([3, 5, 7, 11, 13, 17][i])));
 
     let actual = launch_generic_lookup_preprocessing(
         &setup,
@@ -690,7 +691,9 @@ fn forward_setup_generic_lookup_fused_kernel_handles_single_column() {
     let generic_lookup_len = 32;
     let setup = make_test_cpu_setup(trace_len, generic_lookup_width, generic_lookup_len);
     let context = make_test_context(256, 64);
-    let lookup_alpha = E4::from_array_of_base([BF::new(13), BF::new(17), BF::new(19), BF::new(23)]);
+    let lookup_alpha = E4::from_array_of_base(std::array::from_fn(|i| {
+        BF::new([13, 17, 19, 23, 29, 31][i])
+    }));
 
     let actual = launch_generic_lookup_preprocessing(
         &setup,
@@ -720,11 +723,14 @@ fn forward_setup_schedule_generic_lookup_matches_cpu() {
     let log_lde_factor = 1u32;
     let log_rows_per_leaf = 1u32;
     let log_tree_cap_size = 1u32;
-    let lookup_alpha = E4::from_array_of_base([BF::new(3), BF::new(5), BF::new(7), BF::new(11)]);
-    let lookup_additive_part =
-        E4::from_array_of_base([BF::new(13), BF::new(17), BF::new(19), BF::new(23)]);
-    let constraints_batch_challenge =
-        E4::from_array_of_base([BF::new(29), BF::new(31), BF::new(37), BF::new(41)]);
+    let lookup_alpha =
+        E4::from_array_of_base(std::array::from_fn(|i| BF::new([3, 5, 7, 11, 13, 17][i])));
+    let lookup_additive_part = E4::from_array_of_base(std::array::from_fn(|i| {
+        BF::new([13, 17, 19, 23, 29, 31][i])
+    }));
+    let constraints_batch_challenge = E4::from_array_of_base(std::array::from_fn(|i| {
+        BF::new([29, 31, 37, 41, 43, 47][i])
+    }));
 
     for padding in [Some(BF::MINUS_ONE), None, Some(BF::new(7))] {
         let setup = make_padded_test_cpu_setup(
@@ -815,8 +821,9 @@ fn forward_setup_generic_lookup_fused_kernel_overwrites_stale_fill_values() {
     let generic_lookup_len = 32;
     let setup = make_test_cpu_setup(trace_len, generic_lookup_width, generic_lookup_len);
     let context = make_test_context(256, 64);
-    let lookup_alpha = E4::from_array_of_base([BF::new(3), BF::new(5), BF::new(7), BF::new(11)]);
-    let stale = E4::from_array_of_base([BF::new(1), BF::new(2), BF::new(3), BF::new(4)]);
+    let lookup_alpha =
+        E4::from_array_of_base(std::array::from_fn(|i| BF::new([3, 5, 7, 11, 13, 17][i])));
+    let stale = E4::from_array_of_base(std::array::from_fn(|i| BF::new([1, 2, 3, 4, 5, 6][i])));
     let mut fill_values: DeviceAllocation<E4> = context
         .alloc(LOOKUP_FILL_COUNT, AllocationPlacement::BestFit)
         .unwrap();

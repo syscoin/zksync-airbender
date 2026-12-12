@@ -39,10 +39,9 @@ EXTERN __global__ void ab_accumulate_whir_base_columns_with_serialized_bf_e4_ker
   }
 
   store<e4, st_modifier::cs>(metadata.result, acc, gid);
-  store<bf, st_modifier::cs>(serialized_bf, acc.base_coefficient_from_flat_idx(0), gid);
-  store<bf, st_modifier::cs>(serialized_bf, acc.base_coefficient_from_flat_idx(1), rows + gid);
-  store<bf, st_modifier::cs>(serialized_bf, acc.base_coefficient_from_flat_idx(2), 2 * rows + gid);
-  store<bf, st_modifier::cs>(serialized_bf, acc.base_coefficient_from_flat_idx(3), 3 * rows + gid);
+#pragma unroll
+  for (unsigned i = 0; i < BB_EXT_WORDS; ++i)
+    store<bf, st_modifier::cs>(serialized_bf, acc.base_coefficient_from_flat_idx(i), i * rows + gid);
 }
 
 } // namespace airbender::whir

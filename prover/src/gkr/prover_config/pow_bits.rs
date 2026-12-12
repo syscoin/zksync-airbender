@@ -5,6 +5,8 @@ use transcript::ChallengePointMass;
 
 use super::{BaseSoundness, ProximityRegime};
 
+pub mod native_ext6;
+
 /// `floor(log2 |E|)` for the challenge field `E` of degree `E::DEGREE` over `F`.
 ///
 /// BabyBear quartic: `p = 2^31 - 2^27 + 1`, `4·log2(p) ≈ 123.63` → `123`.
@@ -12,6 +14,12 @@ use super::{BaseSoundness, ProximityRegime};
 /// the soundness-safe choice: a smaller field size in the formulas can only
 /// *increase* the required PoW, never decrease it.
 pub const fn challenge_field_size_log2<F: PrimeField, E: FieldExtension<F>>() -> usize {
+    // p^6 exceeds u128. Squaring the high bits of p^3 bounds both sides.
+    if F::CHARACTERISTICS_U128 == 0x7800_0001 && E::DEGREE == 6 {
+        let hi = F::CHARACTERISTICS_U128.pow(3) >> 32;
+        assert!((hi * hi).ilog2() == ((hi + 1) * (hi + 1)).ilog2());
+        return 64 + (hi * hi).ilog2() as usize;
+    }
     let mut size = 1u128;
     let mut i = 0;
     while i < E::DEGREE {
@@ -222,7 +230,13 @@ pub const fn batched_proximity_check_pow_bits<F: PrimeField, E: FieldExtension<F
         message_size_log2,
         lde_factor_log2,
         num_batched_oracles,
-        challenge_field_size_log2::<F, E>(),
+        // Native Ext6 reduces six 32-bit words. At most 3^6 preimages give
+        // floor(192 - log2(729)) = 182 usable bits in the random-word model.
+        if F::CHARACTERISTICS_U128 == 0x7800_0001 && E::DEGREE == 6 {
+            182
+        } else {
+            challenge_field_size_log2::<F, E>()
+        },
     ) as u32
 }
 

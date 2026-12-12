@@ -8,7 +8,7 @@ pub(crate) use cs::utils::split_u32_into_pair_u16;
 
 pub(crate) use fft::Twiddles;
 pub(crate) use field::baby_bear::base::BabyBearField as BF;
-pub(crate) use field::baby_bear::ext4::BabyBearExt4 as E4;
+pub(crate) use field::baby_bear::ext6::BabyBearExt6 as EF;
 pub(crate) use field::{Field, PrimeField, Proth120};
 
 pub(crate) use prover::allocation_pool::GenericAllocationPool;
@@ -27,15 +27,16 @@ pub(crate) use prover::tracers::oracles::transpiler_oracles::delegation::Delegat
 /// The transcript the whole protocol is bound to. Spelled out rather than left
 /// to the type's default, because a different round count is a different proof.
 pub(crate) type Blake2sTranscript =
-    prover::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;
+    prover::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, EF>;
 pub(crate) use prover::gkr::prover::setup::GKRSetup as CpuGKRSetup;
 pub(crate) use prover::gkr::prover::stages::initial_commit::{
     commit_merged_memory_and_witness_recompute, commit_merged_memory_and_witness_subtrees,
 };
 pub(crate) use prover::gkr::prover::{
-    prove_configured_with_gkr_with_storage_and_backend, Backend, DefaultBabyBearBackend,
-    DefaultBabyBearGKRBackend, NaiveGKRBackend, OperationMode, Proth120WorkStealingLazyBackend,
-    RsCodewordSource, SetupCommitment, TwiddleSetOps, WhirOracleStorage,
+    prove_configured_with_gkr_with_storage_and_backend, Backend,
+    NaiveGKRBackend as DefaultBabyBearGKRBackend, NaiveGKRBackend, OperationMode,
+    Proth120WorkStealingLazyBackend, RsCodewordSource, SetupCommitment, TwiddleSetOps,
+    WhirOracleStorage, WorkStealingBackend as DefaultBabyBearBackend,
 };
 pub(crate) use prover::gkr::prover_config::{CommitmentMode, ProverConfig};
 pub(crate) use prover::gkr::whir::coset_commit::CosetByCosetBaseCommitment;

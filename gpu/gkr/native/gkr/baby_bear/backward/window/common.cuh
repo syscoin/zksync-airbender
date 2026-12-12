@@ -6,11 +6,13 @@
 
 namespace airbender::gkr {
 
-static_assert(BWD_COEFF_BANK_CAPACITY * sizeof(e4) == 28 * 1024, "coefficient bank size drift");
+static_assert(BWD_COEFF_BANK_CAPACITY * sizeof(e4) == 42 * 1024, "coefficient bank size drift");
 
 } // namespace airbender::gkr
 
-EXTERN __device__ __constant__ e4 ab_gkr_bwd_coeff_bank[airbender::gkr::BWD_COEFF_BANK_CAPACITY];
+// The six-limb bank and the remaining BabyBear and Proth120 constants
+// exceed 64 KiB together. Keep the same symbol and populate it as usual.
+EXTERN __device__ e4 ab_gkr_bwd_coeff_bank[airbender::gkr::BWD_COEFF_BANK_CAPACITY];
 #define AB_GKR_BWD_COEFF(slot) (::ab_gkr_bwd_coeff_bank[(slot)])
 
 EXTERN __device__ __constant__ e4 ab_gkr_main_layer_claim_point[airbender::gkr::GKR_MAIN_LAYER_CLAIM_POINT_LEN];

@@ -190,33 +190,18 @@ fn cpu_compression_rejects_tampered_streams() {
 #[test]
 #[should_panic(expected = "Ethproofs Compression instance count must be in 1..=3")]
 fn ethproofs_compression_rejects_four_instances() {
-    use full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc;
+    use full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_152_compression_native140;
     use prover::field::{
-        baby_bear::base::BabyBearField, baby_bear::ext4::BabyBearExt4, FieldExtension,
+        baby_bear::base::BabyBearField, baby_bear::ext6::BabyBearExt6, FieldExtension,
     };
 
-    let artifact: ProofArtifact = proof_fixtures::read_file(proof_fixtures::chain_artifact(
-        "ethproofs_soundcalc",
-        "compression",
-    ));
-    let setup_words: usize = artifact
-        .setups
-        .values()
-        .map(|params| params.flattened_setup_caps().len())
-        .sum();
-    let challenge_words = <BabyBearExt4 as FieldExtension<BabyBearField>>::DEGREE
-        * prover::definitions::GKRExternalChallenges::<BabyBearField, BabyBearExt4>::TOTAL_CHALLENGES;
-    let count_offset =
-        setup_words + 3 * artifact.proof.register_final_values.len() + 3 + challenge_words;
-    let mut stream = build_unified_stream(
-        &artifact.setups,
-        &artifact.proof,
-        BlakeMode::BlakeSpecialOpcodes,
-    );
-    assert_eq!(stream[count_offset], 1);
-    stream[count_offset] = 4;
-    stream.truncate(count_offset + 1);
-    let _ = verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc::<
+    let cap = CompressionProfile::Step.cap_size(SoundnessMode::EthproofsSoundnessCalc);
+    let challenge_words = <BabyBearExt6 as FieldExtension<BabyBearField>>::DEGREE
+        * prover::definitions::GKRExternalChallenges::<BabyBearField, BabyBearExt6>::TOTAL_CHALLENGES;
+    // The instance limit applies before the proof body.
+    let mut stream = vec![0u32; cap * 8 + 3 * 32 + 3 + challenge_words];
+    stream.push(4);
+    let _ = verify_unified_circuit_recursion_layer_sec_152_compression_native140::<
         _,
         verifier_common::errors::DebugErrorCreator,
         { verifier_common::USE_REDUCED_BLAKE2_ROUNDS },
@@ -303,7 +288,9 @@ fn supplied_standard_records_refuse_an_l1_chain_without_recomputation() {
     .expect_err("missing L1 records must refuse");
     assert_eq!(error, missing);
     assert_eq!(
-        trusted.nevm_zero_unrolled_recursion_hash().unwrap_err(),
+        trusted
+            .native_identity(ProofTarget::Compression)
+            .unwrap_err(),
         missing
     );
 }

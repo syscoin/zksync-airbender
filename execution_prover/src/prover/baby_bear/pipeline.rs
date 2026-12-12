@@ -17,7 +17,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         binary_key: usize,
         non_determinism_source: ND,
         pow_challenge: u64,
-        external_challenges: Option<GKRExternalChallenges<BF, E4>>,
+        external_challenges: Option<GKRExternalChallenges<BF, EF>>,
         proof_caps: BTreeMap<(CircuitType, usize), Vec<MerkleTreeCapVarLength>>,
         profile: ProofProfile,
     ) -> (ExecutionProverResult, ND) {
@@ -173,7 +173,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                         .insert(family_idx, BTreeMap::new());
                 }
             }
-            ExecutionKind::Unified | ExecutionKind::Unified22 => {
+            ExecutionKind::Unified | ExecutionKind::Unified23 | ExecutionKind::Unified22 => {
                 let family_idx = UnrolledCircuitType::Unified.get_family_idx();
                 acc.circuit_families_memory_caps
                     .insert(family_idx, BTreeMap::new());
@@ -294,7 +294,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         binary_key: usize,
         non_determinism_source: ND,
         pow_challenge: u64,
-        external_challenges: GKRExternalChallenges<BF, E4>,
+        external_challenges: GKRExternalChallenges<BF, EF>,
         proof_caps: BTreeMap<(CircuitType, usize), Vec<MerkleTreeCapVarLength>>,
         profile: ProofProfile,
     ) -> ProveResult {

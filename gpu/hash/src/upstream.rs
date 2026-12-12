@@ -24,8 +24,10 @@ pub(crate) use transcript::Seed;
 pub(crate) use prover::definitions::USE_REDUCED_BLAKE2_ROUNDS;
 
 #[cfg(test)]
-pub(crate) type Blake2sTranscript =
-    prover::transcript::Blake2sTranscript<{ USE_REDUCED_BLAKE2_ROUNDS }>;
+pub(crate) type Blake2sTranscript = prover::transcript::Blake2sTranscript<
+    { USE_REDUCED_BLAKE2_ROUNDS },
+    gpu_core::primitives::field::E4,
+>;
 
 #[cfg(test)]
 pub(crate) use field::proth120::Proth120;

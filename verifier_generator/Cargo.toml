@@ -18,6 +18,7 @@ quote = { version = "1" }
 proc-macro2 = "1"
 
 [features]
+verifier_stats = ["verifier_common/verifier_stats"]
 no_caches = ["verifier_common/no_caches"]
 # When set, the generated verifier reads WHIR intermediate-oracle leaves in
 # evaluation form (fold_coset). Default (feature off) is coefficient form, the
@@ -26,6 +27,7 @@ no_caches = ["verifier_common/no_caches"]
 eval_leaves = []
 
 [dev-dependencies]
+unified_reduced_machine.workspace = true
 verifier_common = { workspace = true, features = ["proof_utils"] }
 
 [lints]

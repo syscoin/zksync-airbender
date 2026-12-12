@@ -181,7 +181,7 @@ pub(crate) fn leaves_from_monomials(
     let log_m = log_n - log_v;
     assert!(log_c >= 1);
     assert!(log_m + log_c <= params.omega_log_order);
-    assert_eq!(coeffs.len(), 4usize << log_n);
+    assert_eq!(coeffs.len(), super::EXT4_DEGREE << log_n);
     assert_eq!(leaves.len(), tree_indexes.len() << log_v);
     let count = u32::try_from(tree_indexes.len()).expect("term count must fit u32");
     if count == 0 {

@@ -30,6 +30,9 @@ template <> struct width_to_value_type<2> {
 template <> struct width_to_value_type<4> {
   using VALUE_TYPE = field::ext4_field;
 };
+template <> struct width_to_value_type<6> {
+  using VALUE_TYPE = field::ext6_field;
+};
 
 template <memory::ld_modifier LD_MODIFIER, unsigned WIDTH>
 struct vectorized_matrix_getter : vectorized_matrix_accessor<memory::matrix_getter<field::base_field, LD_MODIFIER>, WIDTH> {
@@ -112,9 +115,9 @@ struct vectorized_matrix_getter_setter : vectorized_matrix_accessor<memory::matr
   }
 };
 
-template <memory::ld_modifier LD_MODIFIER> using vectorized_e4_matrix_getter = vectorized_matrix_getter<LD_MODIFIER, 4>;
-template <memory::st_modifier ST_MODIFIER> using vectorized_e4_matrix_setter = vectorized_matrix_setter<ST_MODIFIER, 4>;
+template <memory::ld_modifier LD_MODIFIER> using vectorized_e4_matrix_getter = vectorized_matrix_getter<LD_MODIFIER, field::BB_EXT_WORDS>;
+template <memory::st_modifier ST_MODIFIER> using vectorized_e4_matrix_setter = vectorized_matrix_setter<ST_MODIFIER, field::BB_EXT_WORDS>;
 template <memory::ld_modifier LD_MODIFIER, memory::st_modifier ST_MODIFIER>
-using vectorized_e4_matrix_getter_setter = vectorized_matrix_getter_setter<LD_MODIFIER, ST_MODIFIER, 4>;
+using vectorized_e4_matrix_getter_setter = vectorized_matrix_getter_setter<LD_MODIFIER, ST_MODIFIER, field::BB_EXT_WORDS>;
 
 } // namespace airbender::primitives::vectorized

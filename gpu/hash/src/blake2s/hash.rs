@@ -249,7 +249,10 @@ pub fn hash_leaves_from_ntt_multi_coset_to_staging(
     stream: &CudaStream,
 ) -> CudaResult<()> {
     assert!(cosets_in_tile >= 1);
-    assert!(src_cols_per_coset.is_power_of_two());
+    assert!(
+        src_cols_per_coset.is_power_of_two()
+            || src_cols_per_coset as usize == gpu_core::primitives::field::EXT_WORDS
+    );
     assert!(trace_len.is_power_of_two());
     assert!(per_coset_leaves_count.is_power_of_two());
     assert_eq!(

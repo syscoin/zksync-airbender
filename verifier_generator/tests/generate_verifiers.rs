@@ -1,6 +1,6 @@
 use std::io::Write;
 
-use prover::field::baby_bear::base::BabyBearField;
+use prover::field::{baby_bear::base::BabyBearField, FieldExtension};
 use prover::gkr::prover_config::SoundnessMode;
 use verifier_common::test_circuits::{verifier_dir_name, CircuitData, SecurityLevel, ALL_CIRCUITS};
 use verifier_generator::field_wrapper::FieldWrapper;
@@ -32,6 +32,10 @@ fn generate_common<MW: FieldWrapper>() {
         .max()
         .unwrap();
 
+    emit_common::<MW>(max_fold_steps, &CircuitData::common_generated_dir());
+}
+
+fn emit_common<MW: FieldWrapper>(max_fold_steps: usize, common_dir: &str) {
     let field_use_stmts = MW::field_use_statements();
     let field_struct = MW::field_struct();
     let quartic_struct = MW::quartic_struct();
@@ -62,8 +66,7 @@ fn generate_common<MW: FieldWrapper>() {
         #whir_fns
     };
 
-    let common_dir = CircuitData::common_generated_dir();
-    std::fs::create_dir_all(&common_dir).unwrap();
+    std::fs::create_dir_all(common_dir).unwrap();
     write_and_fmt(&format!("{}/mod.rs", common_dir), &common);
 }
 
@@ -72,7 +75,16 @@ fn generate_gkr_verifier<MW: FieldWrapper<BaseField = BabyBearField>>(
     prover_config: &prover::gkr::prover_config::ProverConfig,
     dir: &str,
 ) -> GKRGeneratedFiles {
-    let compiled_circuit = circuit.compiled_circuit();
+    let compiled_circuit =
+        if MW::ChallengeField::DEGREE == 6 && circuit.name == "unified_reduced_machine" {
+            match prover_config.trace_len_log2 {
+                24 => unified_reduced_machine::get_circuit_for::<24>(true),
+                23 => unified_reduced_machine::get_circuit_for::<23>(true),
+                _ => unreachable!(),
+            }
+        } else {
+            circuit.compiled_circuit()
+        };
 
     let files = gkr::generate_gkr_inlined::<MW>(&compiled_circuit, prover_config);
 
@@ -111,13 +123,14 @@ fn generate_whir_verifier<MW: FieldWrapper>(
         * 16;
     let fold_steps = whir_schedule.fold_steps();
     let num_whir_rounds = fold_steps.len();
+    let degree = <MW::ChallengeField as FieldExtension<MW::BaseField>>::DEGREE;
     let internal_hbs = if num_whir_rounds > 2 {
         let max_fold = *fold_steps[1..num_whir_rounds - 1].iter().max().unwrap();
-        ((1usize << max_fold) * 4).div_ceil(16) * 16
+        ((1usize << max_fold) * degree).div_ceil(16) * 16
     } else {
         0
     };
-    let final_hbs = ((1usize << fold_steps[num_whir_rounds - 1]) * 4).div_ceil(16) * 16;
+    let final_hbs = ((1usize << fold_steps[num_whir_rounds - 1]) * degree).div_ceil(16) * 16;
     let whir_hash_buf_size = initial_hbs.max(internal_hbs).max(final_hbs);
 
     let whir_verify = whir::generate_whir_verify::<MW>(whir_hash_buf_size);
@@ -196,7 +209,23 @@ fn generate_verifier_parts<MW: FieldWrapper<BaseField = BabyBearField>>(
     prover_config: &prover::gkr::prover_config::ProverConfig,
     dir_suffix: &str,
 ) -> (String, proc_macro2::TokenStream) {
-    ensure_common();
+    if MW::ChallengeField::DEGREE == 4 {
+        ensure_common();
+    } else {
+        static NATIVE_COMMON: std::sync::Once = std::sync::Once::new();
+        const MAX_FOLD: usize = 6;
+        assert!(prover_config
+            .whir_schedule
+            .fold_steps()
+            .iter()
+            .all(|f| *f <= MAX_FOLD));
+        NATIVE_COMMON.call_once(|| {
+            emit_common::<MW>(
+                MAX_FOLD,
+                &format!("{}_native140", CircuitData::common_generated_dir()),
+            )
+        });
+    }
     let dir = format!("{}/{}", circuit.generated_dir(), dir_suffix);
     std::fs::create_dir_all(&dir).unwrap();
     let gkr_files = generate_gkr_verifier::<MW>(circuit, prover_config, &dir);
@@ -212,13 +241,18 @@ fn write_mod_rs<MW: FieldWrapper<BaseField = BabyBearField>>(
     let quartic_struct = MW::quartic_struct();
     let field_use_stmts = MW::field_use_statements();
 
+    let common_path = if MW::ChallengeField::DEGREE == 4 {
+        "../../common/mod.rs"
+    } else {
+        "../../common_native140/mod.rs"
+    };
     let mod_rs = quote::quote! {
         pub mod constants;
         #gkr_mod
         pub mod whir;
         // the helpers are shared by every generated verifier
         #[allow(clippy::duplicate_mod)]
-        #[path = "../../common/mod.rs"]
+        #[path = #common_path]
         pub mod common;
 
         use ::verifier_common::GKRExternalChallenges;
@@ -324,3 +358,72 @@ macro_rules! generate_circuit_tests {
     };
 }
 verifier_common::gkr_circuits!(generate_circuit_tests);
+
+#[test]
+fn native140_catalogue() {
+    use prover::field::baby_bear::ext6::BabyBearExt6;
+    use prover::gkr::prover_config::{example_configs::BasePacking, native140};
+
+    type Generator = DefaultBabyBearField<BabyBearExt6, false>;
+    let jobs: Vec<_> = ALL_CIRCUITS
+        .iter()
+        .map(|c| (c, false))
+        .chain(
+            ALL_CIRCUITS
+                .iter()
+                .filter(|c| c.name == "unified_reduced_machine")
+                .map(|c| (c, true)),
+        )
+        .collect();
+    assert_eq!(jobs.len(), 16);
+    for chunk in jobs.chunks(3) {
+        std::thread::scope(|scope| {
+            for &(circuit, compression) in chunk {
+                scope.spawn(move || {
+                    let compiled = if circuit.name == "unified_reduced_machine" {
+                        if compression {
+                            unified_reduced_machine::get_circuit_for::<23>(true)
+                        } else {
+                            unified_reduced_machine::get_circuit_for::<24>(true)
+                        }
+                    } else {
+                        circuit.compiled_circuit()
+                    };
+                    let packing = if compression {
+                        assert_eq!(compiled.trace_len, 1 << 23);
+                        BasePacking::NONE
+                    } else {
+                        // Only inherit the canonical layout. All soundness parameters come from native140.
+                        let geometry = circuit.prover_config_for_mode(
+                            SecurityLevel::Sec100,
+                            SoundnessMode::EthproofsSoundnessCalc,
+                        );
+                        BasePacking {
+                            physical_packing_log2: geometry.pack_log2(),
+                            virtual_packing: geometry.is_virtual_packing(),
+                        }
+                    };
+                    let cfg = native140::config_for(&compiled, packing, compression);
+                    let label = if compression {
+                        "native140_compression"
+                    } else {
+                        "native140"
+                    };
+                    eprintln!(
+                        "start {} {} trace={} packing={:?}",
+                        circuit.name, label, cfg.trace_len_log2, packing
+                    );
+                    generate_verifier_for_circuit_with_config::<Generator>(circuit, &cfg, label);
+                    eprintln!(
+                        "generated {} {} trace={} base_queries={} cap={}",
+                        circuit.name,
+                        label,
+                        cfg.trace_len_log2,
+                        cfg.whir_schedule.base_round.num_queries,
+                        cfg.whir_schedule.cap_size
+                    );
+                });
+            }
+        });
+    }
+}

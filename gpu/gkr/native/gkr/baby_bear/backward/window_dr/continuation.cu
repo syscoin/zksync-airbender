@@ -3,7 +3,8 @@
 
 namespace airbender::gkr::backward {
 
-static_assert(sizeof(dr_window_cell_pair<e4>) == 32 && alignof(dr_window_cell_pair<e4>) == 32, "DR continuation pair must be one aligned 256-bit transaction");
+static_assert(sizeof(dr_window_cell_pair<e4>) == 2 * sizeof(e4) && alignof(dr_window_cell_pair<e4>) == BB_PAIR_ALIGN,
+              "DR continuation extension pair alignment");
 
 // Fold all three preceding coordinates before publishing the input pairs.
 DEVICE_FORCEINLINE dr_window_cell_pair<e4> dr_window_fold_depth3_pair(const gkr_dr_cont_window3_desc &desc, const e4 *source, const size_t output_pair,

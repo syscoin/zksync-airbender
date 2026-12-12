@@ -1,4 +1,5 @@
 use super::*;
+use gpu_core::primitives::field::EXT_WORDS;
 
 use era_cudart::memory::{memory_copy_async, DeviceAllocation};
 use field::{Field, Rand};
@@ -16,10 +17,10 @@ fn pack_ntt_leaves_reference(natural: &[BF], log_n: usize, log_c: usize, log_v: 
         let dest_coset = coset.reverse_bits() >> (usize::BITS as usize - log_c);
         for slot in 0..v {
             let source_slot = slot.reverse_bits() >> (usize::BITS as usize - log_v);
-            for limb in 0..4 {
+            for limb in 0..EXT_WORDS {
                 for row in 0..m {
-                    packed[(slot * 4 + limb) * m * c + dest_coset * m + row] =
-                        natural[(coset * 4 + limb) * n + source_slot * m + row];
+                    packed[(slot * EXT_WORDS + limb) * m * c + dest_coset * m + row] =
+                        natural[(coset * EXT_WORDS + limb) * n + source_slot * m + row];
                 }
             }
         }
@@ -31,7 +32,7 @@ fn pack_ntt_leaves_reference(natural: &[BF], log_n: usize, log_c: usize, log_v: 
 fn run_partially_evaluate_monomials_by_ref(log_count: usize) {
     let count = 1 << log_count;
     let stride = 2 * count;
-    let bf_elems = 4 * stride;
+    let bf_elems = EXT_WORDS * stride;
     let vectorized_src = (0..bf_elems)
         .map(|_| BF::random_element(&mut rng()))
         .collect_vec();
@@ -106,7 +107,6 @@ fn run_blake2s_leaves_from_ntt_matches_pack_then_blake(
         hash_leaves_from_ntt_multi_coset_to_staging, hash_leaves_multi_coset, Digest,
     };
 
-    const EXT4_DEGREE: usize = 4;
     let trace_len = 1usize << log_trace_len;
     let lde_factor = 1usize << log_lde_factor;
     let values_per_leaf = 1usize << log_values_per_leaf;
@@ -120,7 +120,7 @@ fn run_blake2s_leaves_from_ntt_matches_pack_then_blake(
 
     let stream = CudaStream::default();
     // Deterministic NTT-output input
-    let natural_bf: Vec<BF> = (0..(lde_factor * trace_len * EXT4_DEGREE))
+    let natural_bf: Vec<BF> = (0..(lde_factor * trace_len * EXT_WORDS))
         .map(|_| BF::random_element(&mut rng()))
         .collect_vec();
     let mut d_natural: DeviceAllocation<BF> = DeviceAllocation::alloc(natural_bf.len()).unwrap();
@@ -128,9 +128,9 @@ fn run_blake2s_leaves_from_ntt_matches_pack_then_blake(
 
     // Reference path: pack into packed layout, then run existing blake leaves.
     let mut d_packed: DeviceAllocation<BF> =
-        DeviceAllocation::alloc(lde_factor * trace_len * EXT4_DEGREE).unwrap();
-    // pack expects src as (rows=trace_len, cols=lde_factor*EXT4_DEGREE), dst as
-    // (rows=packed_leaf_count*lde_factor, cols=EXT4_DEGREE*values_per_leaf).
+        DeviceAllocation::alloc(lde_factor * trace_len * EXT_WORDS).unwrap();
+    // pack expects src as (rows=trace_len, cols=lde_factor*EXT_WORDS), dst as
+    // (rows=packed_leaf_count*lde_factor, cols=EXT_WORDS*values_per_leaf).
     let packed = pack_ntt_leaves_reference(
         &natural_bf,
         log_trace_len,
@@ -141,16 +141,16 @@ fn run_blake2s_leaves_from_ntt_matches_pack_then_blake(
     let mut d_ref_digests: DeviceAllocation<Digest> =
         DeviceAllocation::alloc(total_leaf_count).unwrap();
     // Existing kernel hashes one flat coset (cosets_in_tile = 1) covering all
-    // `total_leaf_count` leaves; cols_count = EXT4_DEGREE * values_per_leaf.
+    // `total_leaf_count` leaves; cols_count = EXT_WORDS * values_per_leaf.
     hash_leaves_multi_coset(
         &d_packed[..],
         &mut d_ref_digests[..],
         /*log_rows_per_hash=*/ 0,
         /*cosets_in_tile=*/ 1,
         /*per_coset_leaves_count=*/ total_leaf_count,
-        /*per_coset_values_stride_bf=*/ EXT4_DEGREE * values_per_leaf * total_leaf_count,
+        /*per_coset_values_stride_bf=*/ EXT_WORDS * values_per_leaf * total_leaf_count,
         /*per_coset_results_stride_digests=*/ total_leaf_count,
-        /*cols_count=*/ EXT4_DEGREE * values_per_leaf,
+        /*cols_count=*/ EXT_WORDS * values_per_leaf,
         &stream,
     )
     .unwrap();
@@ -164,7 +164,7 @@ fn run_blake2s_leaves_from_ntt_matches_pack_then_blake(
         &d_natural[..],
         &mut d_new_digests[..],
         log_values_per_leaf as u32,
-        EXT4_DEGREE as u32,
+        EXT_WORDS as u32,
         log_lde_factor as u32,
         coset_index_base,
         cosets_in_tile,
@@ -308,22 +308,18 @@ fn run_gather_leaves_for_queries_from_ntt_matches_packed(
         gather_leaves_for_queries, gather_leaves_for_queries_from_ntt, OracleGatherDesc,
     };
 
-    const EXT4_DEGREE: usize = 4;
-    assert_eq!(
-        1u32 << crate::baby_bear::LOG_SRC_COLS_PER_COSET,
-        EXT4_DEGREE as u32
-    );
+    assert_eq!(crate::baby_bear::LOG_SRC_COLS_PER_COSET, EXT_WORDS as u32);
     let trace_len = 1usize << log_trace_len;
     let lde_factor = 1usize << log_lde_factor;
     let values_per_leaf = 1usize << log_values_per_leaf;
     let packed_leaf_count = trace_len / values_per_leaf;
     let total_leaf_count = packed_leaf_count * lde_factor;
-    let dst_cols = EXT4_DEGREE * values_per_leaf;
+    let dst_cols = EXT_WORDS * values_per_leaf;
 
     let stream = CudaStream::default();
 
     // Deterministic NTT-output input.
-    let natural_bf: Vec<BF> = (0..(lde_factor * trace_len * EXT4_DEGREE))
+    let natural_bf: Vec<BF> = (0..(lde_factor * trace_len * EXT_WORDS))
         .map(|_| BF::random_element(&mut rng()))
         .collect_vec();
     let mut d_natural: DeviceAllocation<BF> = DeviceAllocation::alloc(natural_bf.len()).unwrap();
@@ -331,7 +327,7 @@ fn run_gather_leaves_for_queries_from_ntt_matches_packed(
 
     // Pack into packed layout for the reference path.
     let mut d_packed: DeviceAllocation<BF> =
-        DeviceAllocation::alloc(lde_factor * trace_len * EXT4_DEGREE).unwrap();
+        DeviceAllocation::alloc(lde_factor * trace_len * EXT_WORDS).unwrap();
     let packed = pack_ntt_leaves_reference(
         &natural_bf,
         log_trace_len,

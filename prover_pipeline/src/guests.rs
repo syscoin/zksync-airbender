@@ -3,7 +3,6 @@
 use super::{
     compression_stage, guest_exit, CompressionProfile, CompressionRole, ProofTarget, SetupMachine,
 };
-use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
 use full_statement_verifier::host_utils::{fsv_stream, load_fsv, FsvDigest, VerifiedFsvProgram};
 use full_statement_verifier::program_proof::ProgramProof;
 use prover::definitions::SoundnessMode;
@@ -190,12 +189,6 @@ impl FsvPrograms {
             .as_ref()
             .expect("pipeline guest was not loaded for this target")
     }
-}
-
-/// Census estimate of the selected guest's cycles on `proof`.
-pub(super) fn unrolled_verifier_cost(guest: &VerifiedFsvProgram, proof: &ProgramProof) -> u64 {
-    estimate_verifier_cycles_for(proof, guest.descriptor())
-        .unwrap_or_else(|error| panic!("cannot estimate selected verifier cycles: {error}"))
 }
 
 /// The ND words the selected guest reads for `proof`.

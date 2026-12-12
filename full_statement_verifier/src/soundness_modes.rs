@@ -1,17 +1,4 @@
-//! The full-statement verifier entry points, one module per soundness mode
-//! (`pessimistic_conjecture`, `ethproofs_soundcalc`): each wires the mode's
-//! generated circuit verifiers (`crate::imports::<mode>`), delegation setup
-//! parameters (`crate::delegation_circuits_setups::<mode>`) and verifier
-//! tables into the generic statements of `unrolled_proof_statement` /
-//! `unified_circuit_statement`.
-//!
-//! Base layers verify user programs and link the FULL delegation table; the
-//! recursion layers verify verifier guests, which only call the blake2s
-//! delegation, and link the REDUCED table
-//! (`delegation_params::<mode>::reduced_machine_delegation_circuit_verifiers`)
-//! so that the other delegation verifiers are dead code for LTO in the
-//! recursion guests.
-
+//! Dedicated native experiment statements, using the Ethproofs base packing and delegation caps.
 use crate::statement_common::read_setup_cap;
 use crate::verifier_imports::*;
 use verifier_common::prover::definitions::DEFAULT_CAP_SIZE;
@@ -185,17 +172,7 @@ macro_rules! soundness_mode_statements {
     };
 }
 
-/// The in-house capacity-conjecture accounting: the production verifiers.
-pub mod pessimistic_conjecture {
+pub mod native140 {
     use super::*;
-
-    soundness_mode_statements!(pessimistic_conjecture);
-}
-
-/// The `ethereum/soundcalc`-certified accounting (see
-/// `prover::gkr::prover_config::example_configs::ethproofs_soundcalc`).
-pub mod ethproofs_soundcalc {
-    use super::*;
-
     soundness_mode_statements!(ethproofs_soundcalc);
 }

@@ -15,12 +15,7 @@ use crate::{
 };
 
 pub(super) fn sample_ext(seed: u32) -> E4 {
-    E4::from_array_of_base([
-        BF::new(seed),
-        BF::new(seed + 1),
-        BF::new(seed + 2),
-        BF::new(seed + 3),
-    ])
+    E4::from_array_of_base(std::array::from_fn(|i| BF::new(seed + i as u32)))
 }
 
 pub(super) fn upload_ext_poly(values: &[E4], context: &ProverContext) -> GpuExtensionFieldPoly<E4> {

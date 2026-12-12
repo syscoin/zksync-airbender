@@ -9,11 +9,6 @@ namespace airbender::gkr::ops {
 
 using namespace ::airbender::hash;
 
-DEVICE_FORCEINLINE e4 e4_from_raw_u32x4(const u32 *words) {
-  return e4(e2(bf::from_raw_repr_with_reduction(words[0]), bf::from_raw_repr_with_reduction(words[1])),
-            e2(bf::from_raw_repr_with_reduction(words[2]), bf::from_raw_repr_with_reduction(words[3])));
-}
-
 // Port of prover::gkr::sumcheck::output_univariate_monomial_form_max_quadratic.
 DEVICE_FORCEINLINE void compute_univariate_coeffs_max_quadratic(const e4 prev_challenge, const e4 prev_claim, const e4 e, const e4 c,
                                                                 const e4 inv_prev_challenge, e4 out[4]) {
@@ -26,35 +21,27 @@ DEVICE_FORCEINLINE e4 eval_degree3_poly(const e4 coeffs[4], const e4 point) { re
 // eq(x, y) = x*y + (1-x)*(1-y).
 DEVICE_FORCEINLINE e4 eq_poly(const e4 x, const e4 y) { return shared::eq_poly(x, y); }
 
-// Blake2s transcript commit of flatten(coeffs) chained from the seed, and
-// folding-challenge extraction. Matches the host `commit_field_els +
-// draw_random_field_els` pair: the seed is the chaining value and the 4 E4
-// coeffs (16 words) are one final block, then the challenge is the first 4 u32
-// words of the updated state interpreted as a reduced E4. `seed_io` is
-// overwritten with the post-commit state.
-//
-// Layout: `coeffs` must be 4 contiguous E4 elements with the layout shared by
-// host `as_u32_raw_repr_reduced` flatten order — i.e. 4 u32 limbs per E4.
+// The new seed commits all four coefficients, including a possible partial block.
 DEVICE_FORCEINLINE e4 commit_quadratic_and_draw_challenge(u32 *seed_io, const e4 coeffs[4]) {
-  u32 state[STATE_SIZE];
-#pragma unroll
-  for (unsigned i = 0; i < STATE_SIZE; i++)
-    state[i] = seed_io[i];
   u32 t = 0;
-  u32 block[BLOCK_SIZE];
-  const u32 *coeff_words = reinterpret_cast<const u32 *>(&coeffs[0]);
+  // Fixed block boundaries let NVCC scalarize both the coefficient and
+  // message arrays, including the partial final block with six-word fields.
+  constexpr unsigned words = 4 * BB_EXT_WORDS;
 #pragma unroll
-  for (unsigned i = 0; i < BLOCK_SIZE; i++)
-    block[i] = coeff_words[i];
-  compress<true>(state, t, block, BLOCK_SIZE);
-
+  for (unsigned base = 0; base < words; base += BLOCK_SIZE) {
+    u32 block[BLOCK_SIZE] = {};
 #pragma unroll
-  for (unsigned i = 0; i < STATE_SIZE; i++)
-    seed_io[i] = state[i];
-
-  // draw_random_field_els<E4>(seed, 1) yields 8 padding words but consumes
-  // only 4 — the seed itself is not further hashed for a single draw.
-  return e4_from_raw_u32x4(state);
+    for (unsigned i = 0; i < BLOCK_SIZE; ++i) {
+      const unsigned k = base + i;
+      if (k < words)
+        block[i] = bf::into_raw_u32(coeffs[k / BB_EXT_WORDS].base_coefficient_from_flat_idx(k % BB_EXT_WORDS));
+    }
+    if (base + BLOCK_SIZE < words)
+      compress<false>(seed_io, t, block, BLOCK_SIZE);
+    else
+      compress<true>(seed_io, t, block, words - base);
+  }
+  return challenge_from_words(seed_io);
 }
 struct quadratic_round_commit {
   DEVICE_FORCEINLINE e4 operator()(u32 *seed, const e4 *coeffs) const { return commit_quadratic_and_draw_challenge(seed, coeffs); }
@@ -146,34 +133,20 @@ DEVICE_FORCEINLINE void whir_fold_round_commit_inline(const e4 *reduction_output
   for (unsigned i = 0; i < 3; i++)
     coeffs_out[i] = result[i];
 
-  // Blake2s commit of flatten(3 × E4 = 12 words) chained from the seed: one
-  // final 12-word block.
-#pragma unroll
-  for (unsigned i = 0; i < STATE_SIZE; i++)
-    state[i] = seed_io[i];
   u32 t = 0;
-  u32 block[BLOCK_SIZE];
-  const u32 *coeff_words = reinterpret_cast<const u32 *>(&result[0]);
+  absorb_e4_stream(seed_io, t, 3, [&](unsigned i) { return result[i]; });
 #pragma unroll
-  for (unsigned i = 0; i < 12; i++)
-    block[i] = coeff_words[i];
-#pragma unroll
-  for (unsigned i = 12; i < BLOCK_SIZE; i++)
-    block[i] = 0;
-  compress<true>(state, t, block, 12);
-
-#pragma unroll
-  for (unsigned i = 0; i < STATE_SIZE; i++)
-    seed_io[i] = state[i];
+  for (unsigned i = 0; i < STATE_SIZE; ++i)
+    state[i] = seed_io[i];
 }
 
 // Body of `ab_whir_fold_round_update_kernel`: the commit above plus the plain
-// fold challenge drawn from the first 4 words of the new seed. Also called from
+// fold challenge drawn from the first BB_EXT_WORDS words of the new seed. Also called from
 // `gpu_whir`'s fused symbolic step kernel.
 DEVICE_FORCEINLINE void whir_fold_round_update_inline(const e4 *reduction_output, u32 *seed_io, e4 *coeffs_out, e4 *challenge_out) {
   u32 state[STATE_SIZE];
   whir_fold_round_commit_inline(reduction_output, seed_io, coeffs_out, state);
-  *challenge_out = e4_from_raw_u32x4(state);
+  *challenge_out = challenge_from_words(state);
 }
 
 } // namespace airbender::gkr::ops

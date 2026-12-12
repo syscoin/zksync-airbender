@@ -7,7 +7,8 @@ use crate::proth120::presets as l1_wrap;
 
 /// Arena bytes kept free for the next request's inputs while a proof runs:
 /// the largest full-capacity input bundle of any supported circuit, rounded up.
-pub const INPUTS_RESERVE_BYTES: usize = 1537 << 20;
+// The 2^24 unified input needs 2,004 main blocks, plus a separate small pool.
+pub const INPUTS_RESERVE_BYTES: usize = 2004 << 20;
 
 pub(crate) const PRESET_ARENA_BYTES: &[usize] = &[22548578304, 32212254720];
 
@@ -21,11 +22,10 @@ pub fn select_arena_bytes(available: usize) -> usize {
 }
 
 /// `ProofProfile::CompressionFinal` and `UnrolledCircuitType::Unified22` imply each
-/// other; `ProofProfile::Compression` requires `UnrolledCircuitType::Unified`,
-/// which also proves `ProofProfile::Standard`.
+/// other. Only the distinct 2^23 geometry may use step compression.
 pub(crate) fn is_compression(circuit: CircuitType, profile: ProofProfile) -> bool {
     const UNIFIED22: CircuitType = CircuitType::Unrolled(UnrolledCircuitType::Unified22);
-    const UNIFIED: CircuitType = CircuitType::Unrolled(UnrolledCircuitType::Unified);
+    const UNIFIED23: CircuitType = CircuitType::Unrolled(UnrolledCircuitType::Unified23);
     assert!(
         profile != ProofProfile::CompressionFinal || circuit == UNIFIED22,
         "ProofProfile::CompressionFinal requires CircuitType::Unrolled(UnrolledCircuitType::Unified22), got {circuit:?}"
@@ -35,8 +35,8 @@ pub(crate) fn is_compression(circuit: CircuitType, profile: ProofProfile) -> boo
         "CircuitType::Unrolled(UnrolledCircuitType::Unified22) requires ProofProfile::CompressionFinal, got {profile:?}"
     );
     assert!(
-        profile != ProofProfile::Compression || circuit == UNIFIED,
-        "ProofProfile::Compression requires CircuitType::Unrolled(UnrolledCircuitType::Unified), got {circuit:?}"
+        (profile == ProofProfile::Compression) == (circuit == UNIFIED23),
+        "compression requires Unified23, got {circuit:?} and {profile:?}"
     );
     profile.is_compression()
 }
@@ -54,8 +54,57 @@ pub fn policy(
             l1_wrap::L1_WRAP_REUSE_PREFIX_POLICY
         }
         CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => l1_wrap::L1_WRAP_POLICY,
-        _ => generated::policy(circuit, select_arena_bytes(arena_bytes)),
+        _ => native_standard_policy(circuit, arena_bytes),
     }
+}
+
+// The generated budgets were measured with 16-byte extension values. At
+// 24 bytes the following plans exceed the 30 GiB arena with a follower.
+fn native_standard_policy(circuit: CircuitType, arena_bytes: usize) -> ProofMemoryPolicy {
+    use gpu_trace::witness::circuit_type::{
+        CircuitType::{Delegation, Unrolled},
+        DelegationCircuitType::*,
+        UnrolledCircuitType::{Memory, NonMemory},
+        UnrolledMemoryCircuitType::LoadStoreSubwordOnly,
+        UnrolledNonMemoryCircuitType::{AddSubLuiAuipcMop, JumpBranchSlt, ShiftBinary},
+    };
+    let mut policy = generated::policy(circuit, select_arena_bytes(arena_bytes));
+    match circuit {
+        // BigInt also needs to release witness cosets during GKR.
+        Delegation(BigIntWithControl) => return generated::policy(circuit, PRESET_ARENA_BYTES[0]),
+        // The 2^24 proof cannot retain witness cosets during GKR with a full follower.
+        Unrolled(UnrolledCircuitType::Unified) => {
+            policy.gkr = super::GkrMemoryPolicy::Recompute {
+                value_layers: 2,
+                cache_layers: 1,
+            };
+            policy.setup = super::OpeningStrategy::PerCoset;
+            policy.memory = super::OpeningStrategy::PerCoset;
+            policy.witness.commitment = super::WitnessCommitmentStrategy::PerCoset;
+            policy.witness.post_commitment = super::WitnessPostCommitStorage::RawEvaluations;
+            policy.witness.opening =
+                super::WitnessOpeningStrategy::Recompute(super::OpeningStrategy::PerCoset);
+        }
+        Delegation(Blake2WithCompression) => {
+            return ProofMemoryPolicy {
+                gkr: super::GkrMemoryPolicy::Recompute {
+                    value_layers: 1,
+                    cache_layers: 2,
+                },
+                ..compression::POLICY
+            };
+        }
+        Delegation(KeccakSpecial5 | KeccakThetaRho)
+        | Unrolled(Memory(LoadStoreSubwordOnly))
+        | Unrolled(NonMemory(AddSubLuiAuipcMop | JumpBranchSlt | ShiftBinary)) => {
+            policy.gkr = super::GkrMemoryPolicy::Recompute {
+                value_layers: 1,
+                cache_layers: 2,
+            };
+        }
+        _ => {}
+    }
+    policy
 }
 
 pub fn partial_trees(circuit: CircuitType, profile: ProofProfile) -> PartialTreePolicy {

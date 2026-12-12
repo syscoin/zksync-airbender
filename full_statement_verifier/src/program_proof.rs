@@ -15,7 +15,7 @@ use common_constants::{INITIAL_TIMESTAMP, TIMESTAMP_STEP};
 use verifier_common::cs::definitions::TimestampScalar;
 use verifier_common::cs::gkr_compiler::GKRCircuitArtifact;
 use verifier_common::cs::utils::split_timestamp;
-use verifier_common::field::baby_bear::{base::BabyBearField, ext4::BabyBearExt4};
+use verifier_common::field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
 use verifier_common::prover::definitions::FinalRegisterValue;
 use verifier_common::prover::{gkr::prover::GKRProof, merkle_trees::DefaultTreeConstructor};
 
@@ -24,13 +24,13 @@ use verifier_common::prover::{gkr::prover::GKRProof, merkle_trees::DefaultTreeCo
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ProgramProof {
     pub riscv_proofs:
-        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt4, DefaultTreeConstructor>>>,
+        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>>,
     pub compiled_riscv_circuits: BTreeMap<u32, GKRCircuitArtifact<BabyBearField>>,
     pub inits_and_teardown_proofs:
-        Vec<GKRProof<BabyBearField, BabyBearExt4, DefaultTreeConstructor>>,
+        Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>,
     pub inits_and_teardowns_circuit: Option<GKRCircuitArtifact<BabyBearField>>,
     pub delegation_proofs:
-        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt4, DefaultTreeConstructor>>>,
+        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>>,
     pub compiled_delegation_circuits: BTreeMap<u32, GKRCircuitArtifact<BabyBearField>>,
     pub register_final_values: Vec<FinalRegisterValue>,
     pub final_pc: u32,
@@ -76,9 +76,10 @@ impl ProgramProof {
             self.recursion_chain_hash(),
             "recursion chain hash differs from registers 18-25 of the proof"
         );
+        let observed = self.recursion_chain_state();
+        let (observed, _) = crate::native_count::Count::decode(observed);
         assert_eq!(
-            state,
-            self.recursion_chain_state(),
+            state, observed,
             "recursion chain state differs from registers 26-29 of the proof"
         );
         self.recursion_chain_preimage = Some(*chain.end_params());

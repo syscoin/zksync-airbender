@@ -27,6 +27,7 @@ macro_rules! unified_statement_body {
         $read_acc:ident,
         $write_acc:ident,
         $total_perm:ident,
+        $meter:ident,
         $delegations:block $(, $max_instances:expr)?
     ) => {{
         let mut $transcript = Blake2sBufferingTranscript::<REDUCED_ROUNDS>::new();
@@ -61,12 +62,13 @@ macro_rules! unified_statement_body {
 
         $transcript.absorb(&final_pc_buffer);
 
-        let mut $read_acc = BabyBearExt4::ONE;
-        let mut $write_acc = BabyBearExt4::ONE;
+        const { assert!(!REDUCED_ROUNDS); }
+        let mut $read_acc = BabyBearExt6::ONE;
+        let mut $write_acc = BabyBearExt6::ONE;
 
         // read external challenges
         let $challenges =
-            ::verifier_common::read_external_challenges::<BabyBearField, BabyBearExt4, I>($nd);
+            ::verifier_common::read_external_challenges::<BabyBearField, BabyBearExt6, I>($nd);
 
         // One or more reduced-machine instances with folded inits/teardowns. Multiple instances
         // are sound: the GKR-verified i/t address window is bound to each instance's runtime,
@@ -74,6 +76,8 @@ macro_rules! unified_statement_body {
         // verifier), and the `MAX_TOP_BIT` ceiling + strictly-increasing `top_bits` check below
         // force the trailing i/t-carrying instances onto disjoint memory super-blocks.
         let num_unified_circuits = $nd.read_word();
+        let mut $meter = crate::native_count::Count::default();
+        $meter.add(num_unified_circuits);
         $(assert!(
             (1..=$max_instances).contains(&num_unified_circuits),
             "Ethproofs Compression instance count must be in 1..={}",
@@ -173,7 +177,7 @@ macro_rules! unified_statement_body {
         $delegations
 
         // TODO: assert that number of permutation elements is less than we computed for security levels
-        assert!($total_perm < 1u64 << 40);
+        assert!($total_perm < 1u64 << verifier_common::MAX_PERMUTATION_ELEMENTS_LOG2);
 
         // finish with the $transcript, compare memory values from $transcript with ones used in proofs
         let memory_seed = $transcript.finalize_reset();
@@ -261,6 +265,7 @@ macro_rules! unified_statement_body {
                 chain_state[i - 16] = value;
             }
             // continue recursion chain tracker: prover can ALWAYS present a preimage
+            let chain_state = $meter.inherit(chain_state);
             let mut recursion_chain =
                 RecursionChain::<REDUCED_ROUNDS>::from_non_determinism_source_and_register_state(
                     $nd,
@@ -287,6 +292,7 @@ macro_rules! unified_statement_body {
             counters
         };
 
+        let output_counters = $meter.finish(output_counters);
         Ok((output, output_counters))
     }};
 }
@@ -332,11 +338,11 @@ pub unsafe fn verify_full_statement_for_unified_circuit<
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error>
 where
     UniVerifyFn: Fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<UnifiedCircuitOutput, E::Error>,
     DelVerifyFn: Fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<DelegationCircuitOutput, E::Error>,
 {
@@ -355,6 +361,7 @@ where
         read_set_product_accumulator,
         write_set_product_accumulator,
         total_permutation_elements,
+        meter,
         // now parse delegations (same as unrolled circuits)
         {
             for (delegation_circuit_params, verifier_fn) in delegation_circuits_params
@@ -362,6 +369,7 @@ where
                 .zip(delegation_circuits_verifiers)
             {
                 let num_circuits = nd_source.read_word();
+                meter.add(num_circuits);
 
                 if num_circuits > 0 {
                     let mut buffer = [0u32; BLAKE2S_BLOCK_SIZE_U32_WORDS];
@@ -401,12 +409,10 @@ macro_rules! dispatch_on_mode {
     ($f:ident, $nd:expr, $level:expr, $mode:expr) => {{
         use prover::definitions::{SecurityLevel, SoundnessMode};
         match ($level, $mode) {
-            (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
-                crate::pessimistic_conjecture::$f::<I, E, REDUCED_ROUNDS>($nd)
+            (SecurityLevel::Sec152, SoundnessMode::EthproofsSoundnessCalc) => {
+                crate::native140::$f::<I, E, REDUCED_ROUNDS>($nd)
             }
-            (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
-                crate::ethproofs_soundcalc::$f::<I, E, REDUCED_ROUNDS>($nd)
-            }
+            _ => panic!("native140 requires the Ext6 candidate configuration"),
         }
     }};
 }
@@ -481,20 +487,8 @@ macro_rules! compression_statement {
 }
 
 compression_statement!(
-    verify_unified_circuit_recursion_layer_sec_100_compression_pessimistic_conjecture,
-    unified_reduced_machine_sec_100_compression_pessimistic_conjecture,
-    verify_full_statement_for_unified_circuit_without_delegations,
-    UnifiedWithoutDelegation
-);
-compression_statement!(
-    verify_unified_circuit_recursion_layer_sec_100_compression_final_pessimistic_conjecture,
-    unified_reduced_machine_sec_100_compression_final_pessimistic_conjecture,
-    verify_full_statement_for_unified_circuit_without_delegations,
-    UnifiedWithoutDelegationFinalStep
-);
-compression_statement!(
-    verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc,
-    unified_reduced_machine_sec_100_compression_ethproofs_soundcalc,
+    verify_unified_circuit_recursion_layer_sec_152_compression_native140,
+    native140_compression,
     verify_ethproofs_compression_statement,
     UnifiedWithoutDelegation
 );
@@ -516,14 +510,12 @@ pub fn verify_unrolled_or_unified_circuit_recursion_layer<
     )
 }
 
-/// `ADDRESS_HIGH_BITS_SHIFT` of the standard (2^23) unified entries
-/// ([`verify_full_statement_for_unified_circuit`]): with
-/// `MAX_TOP_BIT = 1 << (32 - 16 - shift)` it caps the inits-and-teardowns
-/// windows at 2 GiB of RAM.
-pub const STANDARD_ADDRESS_HIGH_BITS_SHIFT: u32 = 10;
-/// Per-instance cycle bound the standard (2^23) unified entries charge against
-/// [`MAX_CYCLES`] (a conservative over-count of the 2^23 trace).
-pub const STANDARD_CYCLES_PER_INSTANCE: u64 = 1 << 24;
+// Derive both accounting values from the generated standard verifier. Compression
+// uses its own trace length and a separate cap.
+const STANDARD_TRACE_LEN_LOG2: u32 =
+    crate::imports::ethproofs_soundcalc::unified_reduced_machine::TRACE_LEN_LOG2;
+pub const STANDARD_ADDRESS_HIGH_BITS_SHIFT: u32 = address_high_bits_shift(STANDARD_TRACE_LEN_LOG2);
+pub const STANDARD_CYCLES_PER_INSTANCE: u64 = 1 << STANDARD_TRACE_LEN_LOG2;
 
 /// The shift that keeps the standard entries' 2 GiB inits-and-teardowns
 /// ceiling for a unified circuit of `trace_len_log2` (one window is
@@ -532,7 +524,7 @@ pub const fn address_high_bits_shift(trace_len_log2: u32) -> u32 {
     trace_len_log2 - 13
 }
 
-const _: () = assert!(address_high_bits_shift(23) == STANDARD_ADDRESS_HIGH_BITS_SHIFT);
+const _: () = assert!(STANDARD_TRACE_LEN_LOG2 == 24 && STANDARD_ADDRESS_HIGH_BITS_SHIFT == 11);
 const _: () = assert!(crate::definitions::DELEGATION_TYPES.len() == NUM_DELEGATION_CIRCUIT_TYPES);
 
 pub const ETHPROOFS_COMPRESSION_MAX_INSTANCES: u32 = 3;
@@ -558,7 +550,7 @@ macro_rules! compression_statement_verifier {
         ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error>
         where
             UniVerifyFn: Fn(
-                &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+                &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
                 &mut I,
             ) -> Result<UnifiedCircuitOutputWithCap<UCAP>, E::Error>,
         {
@@ -584,6 +576,7 @@ macro_rules! compression_statement_verifier {
                 read_set_product_accumulator,
                 write_set_product_accumulator,
                 total_permutation_elements,
+        meter,
                 {
                     // the delegation section: one count word per type, every count 0
                     for _delegation_type in crate::definitions::DELEGATION_TYPES.iter() {

@@ -5,7 +5,7 @@ use std::alloc::Global;
 
 use era_cudart::memory::memory_copy_async;
 use fft::Twiddles;
-use prover::allocation_pool::DefaultBabyBearAllocationPool;
+use prover::allocation_pool::GenericAllocationPool;
 use prover::gkr::prover::backend::{Backend, NaiveBackend};
 use prover::gkr::whir::commit_single_ext_poly_for_test;
 use prover::merkle_trees::{DefaultTreeConstructor, PathQueryable};
@@ -25,7 +25,11 @@ fn fixed_monomial_coeffs(trace_len: usize) -> Vec<E4> {
         BF::from_nonreduced_u32(x)
     };
     (0..trace_len)
-        .map(|i| E4::from_array_of_base([bf(4 * i), bf(4 * i + 1), bf(4 * i + 2), bf(4 * i + 3)]))
+        .map(|i| {
+            E4::from_array_of_base(std::array::from_fn(|j| {
+                bf(gpu_core::primitives::field::EXT_WORDS * i + j)
+            }))
+        })
         .collect()
 }
 
@@ -110,7 +114,7 @@ fn assert_recursive_commitment_leaves_match_live_cpu(
         &monomial_coeffs,
         &twiddles,
         lde_factor,
-        &DefaultBabyBearAllocationPool::new(),
+        &GenericAllocationPool::new(),
         &worker,
     );
     let cpu = commit_single_ext_poly_for_test::<BF, E4, DefaultTreeConstructor>(

@@ -145,8 +145,8 @@ pub(crate) fn whir_fold_adjacent_vectorized(
     half_len: usize,
     stream: &CudaStream,
 ) -> CudaResult<()> {
-    assert_eq!(src.cols(), 4);
-    assert_eq!(dst.cols(), 4);
+    assert_eq!(src.cols(), <E4 as FieldExtension<BF>>::DEGREE);
+    assert_eq!(dst.cols(), <E4 as FieldExtension<BF>>::DEGREE);
     assert!(2 * half_len <= src.stride());
     assert!(half_len <= dst.stride());
     let (grid_dim, block_dim) = get_grid_block_dims_for_warp_groups(4, half_len as u32);

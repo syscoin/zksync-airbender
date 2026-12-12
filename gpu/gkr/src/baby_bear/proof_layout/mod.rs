@@ -292,8 +292,11 @@ impl ProofLayout {
         // the final forward outputs to write directly into this slab prefix.
         let mut output_evaluations = BTreeMap::new();
         for (&output_type, &[read_len, write_len]) in inputs.output_evaluations.iter() {
+            let start = cur;
             let read_set = alloc(&mut cur, read_len, size_of::<E4>());
             let write_set = alloc(&mut cur, write_len, size_of::<E4>());
+            assert_eq!(read_set.start, start, "gap before output read set");
+            assert_eq!(write_set.start, read_set.end, "gap before output write set");
             output_evaluations.insert(
                 output_type,
                 OutputEvaluationsLayout {
@@ -344,7 +347,8 @@ impl ProofLayout {
         let lookup_pow_nonce = alloc(&mut cur, 1, size_of::<u64>());
         let batched_proximity_pow_nonce = alloc(&mut cur, 1, size_of::<u64>());
 
-        let total_bytes = align_up(cur, FIELD_ALIGN);
+        // Keep digest DMA alignment and an integral number of extension elements.
+        let total_bytes = align_up(cur, FIELD_ALIGN).next_multiple_of(96);
         ProofLayout {
             output_evaluations,
             backward,
@@ -357,8 +361,8 @@ impl ProofLayout {
 
     /// Returns the byte range covering the full `output_evaluations` block —
     /// concatenation of every `{read_set, write_set}` in BTreeMap iteration
-    /// order. The block is contiguous (every entry's element size equals
-    /// `FIELD_ALIGN`) and is the direct-write target for the final forward
+    /// order. The constructor checks contiguity because this block is
+    /// the direct-write target for the final forward
     /// dim-reduction outputs in the proof path.
     pub(crate) fn output_evaluations_block(&self) -> Option<Range<usize>> {
         let first = self.output_evaluations.values().next()?;

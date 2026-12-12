@@ -659,7 +659,7 @@ struct __align__(8) e6 {
 
   DEVICE_FORCEINLINE const e2 &operator[](const unsigned idx) const { return coefficients[idx]; }
 
-  DEVICE_FORCEINLINE const bf &base_coefficient_from_flat_idx(const unsigned idx) const { return coefficients[idx / 3][idx % 3]; }
+  DEVICE_FORCEINLINE const bf &base_coefficient_from_flat_idx(const unsigned idx) const { return coefficients[idx / 2][idx % 2]; }
 
   static consteval HOST_DEVICE_FORCEINLINE e6 ZERO() { return e6(e2::ZERO(), e2::ZERO(), e2::ZERO()); }
 
@@ -837,6 +837,13 @@ static_assert(sizeof(bf) == 4 && alignof(bf) == 4, "bf ABI");
 static_assert(sizeof(e2) == 8 && alignof(e2) == 8, "e2 ABI");
 static_assert(sizeof(e4) == 16 && alignof(e4) == 16, "e4 ABI");
 static_assert(sizeof(e6) == 24 && alignof(e6) == 8, "e6 ABI");
+
+// The shared kernels retain their symbol names. Rust selects the same
+// extension layout for every native archive in this build.
+#undef e4
+#define e4 ext6_field
+constexpr unsigned BB_EXT_WORDS = sizeof(e4) / sizeof(bf);
+constexpr unsigned BB_PAIR_ALIGN = 16;
 
 using namespace memory;
 

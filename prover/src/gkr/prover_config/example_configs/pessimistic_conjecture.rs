@@ -22,6 +22,7 @@ pub(super) fn whir_schedule(
     packing: BasePacking,
 ) -> WhirSchedule {
     let mut schedule = match level {
+        SecurityLevel::Sec152 => panic!("Ext6 uses a separate SoundCalc schedule"),
         SecurityLevel::Sec100 => {
             ladder_for_100_bits(message_size_log2, packing.physical_packing_log2)
         }

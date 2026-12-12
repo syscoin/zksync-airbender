@@ -46,7 +46,7 @@ EXTERN __launch_bounds__(128, 8) __global__
     if (recipe.kind == BWD_COEFF_PLAN_SCALED)
       acc = e4::mul(acc, recipe.scalar);
     else if (recipe.kind == BWD_COEFF_PLAN_LINEAR_BASIS) {
-      bf basis[4] = {bf::ZERO(), bf::ZERO(), bf::ZERO(), bf::ZERO()};
+      bf basis[BB_EXT_WORDS] = {};
       basis[recipe.limb] = bf::ONE();
       acc = e4::mul(acc, e4(basis));
     }

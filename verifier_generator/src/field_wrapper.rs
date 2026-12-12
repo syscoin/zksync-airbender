@@ -76,12 +76,18 @@ pub trait FieldWrapper {
     }
 }
 
-pub struct DefaultBabyBearField;
+pub struct DefaultBabyBearField<
+    E = prover::field::baby_bear::ext4::BabyBearExt4,
+    const REDUCED_ROUNDS: bool = true,
+>(core::marker::PhantomData<E>);
 
-impl FieldWrapper for DefaultBabyBearField {
+impl<E, const REDUCED_ROUNDS: bool> FieldWrapper for DefaultBabyBearField<E, REDUCED_ROUNDS>
+where
+    E: FieldExtension<prover::field::baby_bear::base::BabyBearField> + prover::field::Field,
+{
     type BaseField = prover::field::baby_bear::base::BabyBearField;
-    type ChallengeField = prover::field::baby_bear::ext4::BabyBearExt4;
-    type Transcript = Blake2sTranscript;
+    type ChallengeField = E;
+    type Transcript = Blake2sTranscript<REDUCED_ROUNDS, E>;
 
     fn field_struct() -> TokenStream {
         quote! { BabyBearField }
@@ -92,7 +98,8 @@ impl FieldWrapper for DefaultBabyBearField {
     }
 
     fn quartic_struct() -> TokenStream {
-        quote! { BabyBearExt4 }
+        let ext = quote::format_ident!("BabyBearExt{}", E::DEGREE);
+        quote! { #ext }
     }
 
     fn field_one() -> TokenStream {
@@ -104,15 +111,18 @@ impl FieldWrapper for DefaultBabyBearField {
     }
 
     fn quartic_zero() -> TokenStream {
-        quote! { BabyBearExt4::ZERO }
+        let ext = Self::quartic_struct();
+        quote! { #ext::ZERO }
     }
 
     fn quartic_one() -> TokenStream {
-        quote! { BabyBearExt4::ONE }
+        let ext = Self::quartic_struct();
+        quote! { #ext::ONE }
     }
 
     fn quartic_from_base(value: TokenStream) -> TokenStream {
-        quote! { BabyBearExt4::from_base(#value) }
+        let ext = Self::quartic_struct();
+        quote! { #ext::from_base(#value) }
     }
 
     fn add_assign(a: TokenStream, b: TokenStream) -> TokenStream {
@@ -196,8 +206,10 @@ impl FieldWrapper for DefaultBabyBearField {
     }
 
     fn quartic_use_statement() -> TokenStream {
+        let module = quote::format_ident!("ext{}", E::DEGREE);
+        let ext = Self::quartic_struct();
         quote! {
-            use ::verifier_common::field::baby_bear::ext4::BabyBearExt4;
+            use ::verifier_common::field::baby_bear::#module::#ext;
         }
     }
 }

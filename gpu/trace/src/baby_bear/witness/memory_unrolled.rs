@@ -140,9 +140,9 @@ pub(crate) fn generate_memory_values_unrolled_non_memory(
 
 pub(crate) fn unified_trace_len(circuit_type: UnrolledCircuitType) -> usize {
     match circuit_type {
-        UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22 => {
-            circuit_type.get_domain_size()
-        }
+        UnrolledCircuitType::Unified
+        | UnrolledCircuitType::Unified23
+        | UnrolledCircuitType::Unified22 => circuit_type.get_domain_size(),
         _ => panic!(
             "the unified witness launchers require Unified or Unified22, got {circuit_type:?}"
         ),

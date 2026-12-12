@@ -62,11 +62,11 @@ static_assert(__builtin_offsetof(gkr_dr_tail_megakernel_desc, source_ptrs) + 0 *
               "DR-tail source pointer offsets drift");
 static_assert(sizeof(gkr_dr_tail_megakernel_desc) + sizeof(e4 *) <= 32764, "DR-tail kernel parameters exceed CUDA limit");
 
-struct __align__(32) gkr_dr_tail_e4_pair {
+struct __align__(BB_PAIR_ALIGN) gkr_dr_tail_e4_pair {
   e4 cells[2];
 };
 
-static_assert(sizeof(gkr_dr_tail_e4_pair) == 32 && alignof(gkr_dr_tail_e4_pair) == 32, "DR-tail packed E4 pair ABI drift");
+static_assert(sizeof(gkr_dr_tail_e4_pair) == 2 * sizeof(e4) && alignof(gkr_dr_tail_e4_pair) == BB_PAIR_ALIGN, "DR-tail packed E4 pair ABI drift");
 static_assert(sizeof(gkr_dr_tail_e4_pair) == GKR_DIM_REDUCING_PAIR_STRIDE * sizeof(e4), "DR-tail pair indexing assumes the pair stride");
 
 // Tail working columns use the scalar relation helpers and source-local indexing.
@@ -82,7 +82,7 @@ struct dr_tail_policy {
   static DEVICE_FORCEINLINE Field shuffle_value(Field value, unsigned offset) {
     e4 other;
 #pragma unroll
-    for (unsigned limb = 0; limb < 4; ++limb)
+    for (unsigned limb = 0; limb < BB_EXT_WORDS; ++limb)
       reinterpret_cast<u32 *>(&other)[limb] = __shfl_xor_sync(0xffffffffu, reinterpret_cast<const u32 *>(&value)[limb], offset, 8);
     return other;
   }

@@ -31,16 +31,18 @@ pub(crate) struct FwdVmDesc {
     pub temporary_dst_mask: u32,
 }
 
+const ARG_DELTA: usize = ARG_DERIVED_E4_CAP * (size_of::<E4>() - 16);
+
 /// ABI size guards, paired with the CUDA `static_assert`s in `fwd_vm.cuh`.
 const _: () = {
     assert!(core::mem::size_of::<FwdVmLayer>() == 4);
     assert!(core::mem::size_of::<FwdVmReductionPair<E4>>() == 136);
     assert!(core::mem::align_of::<FwdVmReductionPair<E4>>() == 8);
-    assert!(core::mem::size_of::<FwdVmDesc>() == 27_664);
-    assert!(core::mem::offset_of!(FwdVmDesc, temporary_source_mask) == 27_656);
-    assert!(core::mem::offset_of!(FwdVmDesc, temporary_dst_mask) == 27_660);
+    assert!(core::mem::size_of::<FwdVmDesc>() == 27_664 + ARG_DELTA);
+    assert!(core::mem::offset_of!(FwdVmDesc, temporary_source_mask) == 27_656 + ARG_DELTA);
+    assert!(core::mem::offset_of!(FwdVmDesc, temporary_dst_mask) == 27_660 + ARG_DELTA);
     assert!(core::mem::size_of::<FwdVmDesc>() <= 32_764);
-    assert!(core::mem::align_of::<FwdVmDesc>() == 16);
+    assert!(core::mem::align_of::<FwdVmDesc>() == align_of::<E4>());
 };
 
 #[cfg(test)]
@@ -64,24 +66,27 @@ mod tests {
         assert_eq!(offset_of!(FwdVmReductionPair<E4>, reserved), 132);
 
         assert_eq!(offset_of!(FwdVmDesc, arg_derived_e4), 0);
-        assert_eq!(offset_of!(FwdVmDesc, source_base), 192);
-        assert_eq!(offset_of!(FwdVmDesc, dst_base), 320);
-        assert_eq!(offset_of!(FwdVmDesc, mapping_arena), 448);
-        assert_eq!(offset_of!(FwdVmDesc, table), 472);
-        assert_eq!(offset_of!(FwdVmDesc, mask), 480);
-        assert_eq!(offset_of!(FwdVmDesc, source_stride_bytes), 488);
-        assert_eq!(offset_of!(FwdVmDesc, dst_stride_bytes), 552);
-        assert_eq!(offset_of!(FwdVmDesc, consts), 616);
-        assert_eq!(offset_of!(FwdVmDesc, table_len), 872);
-        assert_eq!(offset_of!(FwdVmDesc, descs), 876);
-        assert_eq!(offset_of!(FwdVmDesc, count), 2_356);
-        assert_eq!(offset_of!(FwdVmDesc, layer_count), 2_360);
-        assert_eq!(offset_of!(FwdVmDesc, layers), 2_364);
-        assert_eq!(offset_of!(FwdVmDesc, reduction_pair_count), 2_396);
-        assert_eq!(offset_of!(FwdVmDesc, reduction_pairs), 2_400);
-        assert_eq!(offset_of!(FwdVmDesc, program), 3_080);
-        assert_eq!(size_of::<FwdVmDesc>(), 27_664);
-        assert_eq!(align_of::<FwdVmDesc>(), 16);
+        assert_eq!(offset_of!(FwdVmDesc, source_base), 192 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, dst_base), 320 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, mapping_arena), 448 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, table), 472 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, mask), 480 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, source_stride_bytes), 488 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, dst_stride_bytes), 552 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, consts), 616 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, table_len), 872 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, descs), 876 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, count), 2_356 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, layer_count), 2_360 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, layers), 2_364 + ARG_DELTA);
+        assert_eq!(
+            offset_of!(FwdVmDesc, reduction_pair_count),
+            2_396 + ARG_DELTA
+        );
+        assert_eq!(offset_of!(FwdVmDesc, reduction_pairs), 2_400 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, program), 3_080 + ARG_DELTA);
+        assert_eq!(size_of::<FwdVmDesc>(), 27_664 + ARG_DELTA);
+        assert_eq!(align_of::<FwdVmDesc>(), align_of::<E4>());
     }
 
     #[test]

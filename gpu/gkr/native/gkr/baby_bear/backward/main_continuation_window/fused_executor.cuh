@@ -16,7 +16,7 @@ DEVICE_FORCEINLINE void bwd_main_cont_fused_prologue(const bwd_main_cont_window_
     const u32 row = blockIdx.x * BWD_MAIN_CONT_WINDOW_ROWS_PER_TILE + subrow * BWD_MAIN_CONT_WINDOW_PUBLICATION_ROWS_PER_BLOCK +
                     lane / BWD_MAIN_CONT_WINDOW_PUBLICATION_LANES_PER_ROW;
     const bool active = row < logical_rows;
-    bwd_main_cont_fold_prologue_pair<true>(desc, warp, active ? row : 0, active, lane % BWD_MAIN_CONT_WINDOW_PUBLICATION_LANES_PER_ROW);
+    bwd_main_cont_fold_prologue_pair(desc, warp, active ? row : 0, active, lane % BWD_MAIN_CONT_WINDOW_PUBLICATION_LANES_PER_ROW);
   }
   // Includes inactive rows. Publishes global stores before any selector warp
   // reads another warp's folded values; different blocks own disjoint tiles.

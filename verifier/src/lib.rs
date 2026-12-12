@@ -15,6 +15,7 @@ mod __generated {
                 pub mod $name {
                     pub mod pessimistic_conjecture;
                     pub mod ethproofs_soundcalc;
+                    pub mod native140;
                 }
             )*
         };
@@ -29,6 +30,8 @@ pub use __generated::*;
 pub mod compression {
     #[path = "ethproofs_soundcalc_compression/mod.rs"]
     pub mod ethproofs_soundcalc;
+    #[path = "native140_compression/mod.rs"]
+    pub mod native140;
     #[path = "pessimistic_conjecture_compression/mod.rs"]
     pub mod pessimistic_conjecture;
 }

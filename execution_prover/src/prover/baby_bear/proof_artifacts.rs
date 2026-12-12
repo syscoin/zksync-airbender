@@ -6,7 +6,7 @@ use crate::upstream::USE_REDUCED_BLAKE2_ROUNDS;
 /// completed memory commitment and consumed by `prove_inner`.
 type ProofArtifacts = (
     u64,
-    GKRExternalChallenges<BF, E4>,
+    GKRExternalChallenges<BF, EF>,
     BTreeMap<(CircuitType, usize), Vec<MerkleTreeCapVarLength>>,
 );
 
@@ -16,7 +16,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
     pub fn external_challenges(
         &self,
         commitment: &CommitMemoryResult,
-    ) -> GKRExternalChallenges<BF, E4> {
+    ) -> GKRExternalChallenges<BF, EF> {
         assert!(
             self.host_pool_allocation.is_none() && self.pending_setup_initializations.is_empty(),
             "setup must be finalized before proving or reading artifacts"
@@ -62,7 +62,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                     .map(|(i, v)| (*i, v.clone()))
                     .collect_vec(),
             ),
-            ExecutionKind::Unified | ExecutionKind::Unified22 => {
+            ExecutionKind::Unified | ExecutionKind::Unified23 | ExecutionKind::Unified22 => {
                 // Inits and teardowns are inline in the unified circuit, so the
                 // dedicated i&t slot must be empty (mirrors the CPU reference in
                 // program_prover::unified).
@@ -120,7 +120,7 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             )
             .1
         };
-        let external_challenges = GKRExternalChallenges::<BF, E4>::draw_from_blake_transcript_seed(
+        let external_challenges = GKRExternalChallenges::<BF, EF>::draw_from_blake_transcript_seed(
             all_challenges_seed,
             MEMORY_DELEGATION_POW_BITS,
             pow_challenge,

@@ -21,12 +21,9 @@ use worker::Worker;
 const LARGE_LOG_COUNT: usize = 22;
 
 fn sample_ext(seed: u32) -> E4 {
-    E4::from_array_of_base([
-        BF::from_u32_unchecked(seed + 1),
-        BF::from_u32_unchecked(seed + 2),
-        BF::from_u32_unchecked(seed + 3),
-        BF::from_u32_unchecked(seed + 4),
-    ])
+    E4::from_array_of_base(std::array::from_fn(|i| {
+        BF::from_u32_unchecked(seed + 1 + i as u32)
+    }))
 }
 
 fn alloc_and_copy<T>(values: &[T], context: &ProverContext) -> DeviceAllocation<T> {

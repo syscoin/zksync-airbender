@@ -34,6 +34,8 @@ pub const DEFAULT_PLAIN_TEXT_POLY_SIZE_LOG2: usize = 4;
 #[repr(usize)]
 pub enum SecurityLevel {
     Sec100 = 0,
+    /// Internal per-term budget. Excluded from the registered receipt levels.
+    Sec152 = 1,
 }
 
 impl SecurityLevel {
@@ -42,12 +44,14 @@ impl SecurityLevel {
     pub fn dir_suffix(self) -> &'static str {
         match self {
             SecurityLevel::Sec100 => "sec_100",
+            SecurityLevel::Sec152 => "experiment_ext6_152",
         }
     }
 
     pub const fn security_bits(self) -> usize {
         match self {
             SecurityLevel::Sec100 => 100,
+            SecurityLevel::Sec152 => 152,
         }
     }
 }
@@ -167,7 +171,7 @@ impl BlakeMode {
     #[must_use]
     pub const fn merkle_compressions_are_expensive(self) -> bool {
         match self {
-            Self::Compression => false,
+            Self::Compression => true,
             Self::BlakeSpecialOpcodes | Self::Software => true,
         }
     }

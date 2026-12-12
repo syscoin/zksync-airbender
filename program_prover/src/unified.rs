@@ -14,7 +14,7 @@ use prover::definitions::produce_initial_permutation_product_contribution;
 use prover::definitions::FinalRegisterValue;
 use prover::definitions::*;
 use prover::field::baby_bear::base::BabyBearField;
-use prover::field::baby_bear::ext4::BabyBearExt4;
+use prover::field::baby_bear::ext6::BabyBearExt6;
 use prover::field::*;
 use prover::gkr::prover::GKRExternalChallenges;
 use prover::gkr::prover::{
@@ -122,8 +122,8 @@ pub(crate) fn replay_unified_circuit<C: Counters>(
     reason = "Keep the replay, profile and proving inputs explicit at the orchestration boundary."
 )]
 pub fn prove_unified_execution_with_replayer_in_profile<
-    B: Backend<BabyBearField, BabyBearExt4>,
-    GB: GKRBackend<BabyBearField, BabyBearExt4>,
+    B: Backend<BabyBearField, BabyBearExt6>,
+    GB: GKRBackend<BabyBearField, BabyBearExt6>,
 >(
     cycles_bound: usize,
     binary_image: &[u32],
@@ -166,8 +166,8 @@ pub fn prove_unified_execution_with_replayer_in_profile<
 }
 
 fn prove_unified_execution_with_replayer_impl<
-    B: Backend<BabyBearField, BabyBearExt4>,
-    GB: GKRBackend<BabyBearField, BabyBearExt4>,
+    B: Backend<BabyBearField, BabyBearExt6>,
+    GB: GKRBackend<BabyBearField, BabyBearExt6>,
 >(
     cycles_bound: usize,
     binary_image: &[u32],
@@ -342,7 +342,7 @@ fn prove_unified_execution_with_replayer_impl<
     );
 
     // Setups: a single unified circuit plus the delegation circuits.
-    let unified_setup = setups::unified_reduced_machine_circuit_setup::<Global>(
+    let unified_setup = setups::unified_reduced_machine_circuit_setup::<Global, 24>(
         binary_image,
         text_section,
         use_caches,
@@ -457,7 +457,7 @@ fn prove_unified_execution_with_replayer_impl<
             };
             let cap = commit_memory_tree_for_unified_circuits::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -491,7 +491,7 @@ fn prove_unified_execution_with_replayer_impl<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     Global,
                     Global,
@@ -528,7 +528,7 @@ fn prove_unified_execution_with_replayer_impl<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     Global,
                     Global,
@@ -566,7 +566,7 @@ fn prove_unified_execution_with_replayer_impl<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     Global,
                     Global,
@@ -604,7 +604,7 @@ fn prove_unified_execution_with_replayer_impl<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     Global,
                     Global,
@@ -646,7 +646,7 @@ fn prove_unified_execution_with_replayer_impl<
         );
 
     let pow_challenge = if permutation_argument_pow_bits > 0 {
-        Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS>::search_pow(
+        Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>::search_pow(
             &all_challenges_seed,
             permutation_argument_pow_bits,
             worker,
@@ -658,7 +658,7 @@ fn prove_unified_execution_with_replayer_impl<
     program_proof.pow_challenge = pow_challenge;
 
     let external_challenges =
-        GKRExternalChallenges::<BabyBearField, BabyBearExt4>::draw_from_blake_transcript_seed(
+        GKRExternalChallenges::<BabyBearField, BabyBearExt6>::draw_from_blake_transcript_seed(
             all_challenges_seed,
             permutation_argument_pow_bits as usize,
             pow_challenge,
@@ -668,7 +668,7 @@ fn prove_unified_execution_with_replayer_impl<
         register_final_state.map(|el| (el.value, split_timestamp(el.last_access_timestamp)));
 
     let mut permutation_argument_accumulator =
-        produce_initial_permutation_product_contribution::<BabyBearField, BabyBearExt4>(
+        produce_initial_permutation_product_contribution::<BabyBearField, BabyBearExt6>(
             &register_final_state_raw,
             INITIAL_PC,
             split_timestamp(INITIAL_TIMESTAMP),
@@ -755,9 +755,9 @@ fn prove_unified_execution_with_replayer_impl<
             let storage = WhirOracleStorage::fully_in_memory();
             let proof = prove_configured_with_gkr_with_storage_and_backend::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
-                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>,
                 _,
                 _,
             >(
@@ -949,7 +949,7 @@ fn prove_unified_execution_with_replayer_impl<
         );
     assert_eq!(aux_all_challenges_seed, all_challenges_seed);
 
-    assert_eq!(permutation_argument_accumulator, BabyBearExt4::ONE);
+    assert_eq!(permutation_argument_accumulator, BabyBearExt6::ONE);
 
     (program_proof, risc_v_setup_params)
 }

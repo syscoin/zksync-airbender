@@ -102,7 +102,7 @@ EXTERN __global__ void ab_whir_in_domain_fold_terms_kernel(e4 *leaves, const uns
 }
 
 // Leaf-only refresh from a recomputed oracle's bit-reversed monomial copy
-// (four BF limb columns of N, each bit-reversed over log N: coefficient u of
+// (BB_EXT_WORDS BF limb columns of N, each bit-reversed over log N: coefficient u of
 // slot polynomial P_s sits at offset bitrev_M(u) of block bitrev_V(s)). Tree
 // index q decodes as in the residue query kernels; the leaf point satisfies
 // x^V = omega_{M C}^coset * omega_M^row and slot s = P_s(x^V). One block per
@@ -146,9 +146,9 @@ EXTERN __launch_bounds__(WHIR_IN_DOMAIN_LEAF_THREADS) __global__
     unsigned u = r + (((m - 1u - r) >> log_r) << log_r);
     while (true) {
       const unsigned offset = bitreverse_low_bits(u, log_m);
-      bf limbs[4];
+      bf limbs[BB_EXT_WORDS];
 #pragma unroll
-      for (unsigned l = 0; l < 4; l++)
+      for (unsigned l = 0; l < BB_EXT_WORDS; l++)
         limbs[l] = load_ca(base + l * n + offset);
       acc = e4::fma(acc, step, e4(limbs));
       if (u == r)

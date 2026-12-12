@@ -38,13 +38,14 @@ static_assert(sizeof(fwd_vm_reduction_pair) == 136, "fwd_vm_reduction_pair ABI s
 static_assert(alignof(fwd_vm_reduction_pair) == 8, "fwd_vm_reduction_pair ABI alignment drift");
 static_assert(__builtin_offsetof(fwd_vm_reduction_pair, round_outputs) == 16, "fwd_vm_reduction_pair output offset drift");
 static_assert(__builtin_offsetof(fwd_vm_reduction_pair, kind) == 128, "fwd_vm_reduction_pair kind offset drift");
-static_assert(__builtin_offsetof(fwd_vm_desc, temporary_source_mask) == 27656, "temporary source mask offset drift");
-static_assert(__builtin_offsetof(fwd_vm_desc, temporary_dst_mask) == 27660, "temporary destination mask offset drift");
-static_assert(sizeof(fwd_vm_desc) == 27664, "fwd_vm_desc ABI size drift");
+constexpr u32 FWD_VM_ARG_EXTRA = (sizeof(e4) - 16) * FWD_VM_ARG_DERIVED_E4_CAP;
+static_assert(__builtin_offsetof(fwd_vm_desc, temporary_source_mask) == 27656 + FWD_VM_ARG_EXTRA, "temporary source mask offset drift");
+static_assert(__builtin_offsetof(fwd_vm_desc, temporary_dst_mask) == 27660 + FWD_VM_ARG_EXTRA, "temporary destination mask offset drift");
+static_assert(sizeof(fwd_vm_desc) == 27664 + FWD_VM_ARG_EXTRA, "fwd_vm_desc ABI size drift");
 static_assert(sizeof(fwd_vm_desc) <= 32764, "fwd_vm_desc exceeds the __grid_constant__ parameter limit");
-static_assert(alignof(fwd_vm_desc) == 16, "fwd_vm_desc alignment drift");
-static_assert(__builtin_offsetof(fwd_vm_desc, reduction_pair_count) == 2396, "fwd_vm_desc reduction count offset drift");
-static_assert(__builtin_offsetof(fwd_vm_desc, reduction_pairs) == 2400, "fwd_vm_desc reduction pairs offset drift");
-static_assert(__builtin_offsetof(fwd_vm_desc, program) == 3080, "fwd_vm_desc program offset drift");
+static_assert(alignof(fwd_vm_desc) == alignof(e4), "fwd_vm_desc alignment drift");
+static_assert(__builtin_offsetof(fwd_vm_desc, reduction_pair_count) == 2396 + FWD_VM_ARG_EXTRA, "fwd_vm_desc reduction count offset drift");
+static_assert(__builtin_offsetof(fwd_vm_desc, reduction_pairs) == 2400 + FWD_VM_ARG_EXTRA, "fwd_vm_desc reduction pairs offset drift");
+static_assert(__builtin_offsetof(fwd_vm_desc, program) == 3080 + FWD_VM_ARG_EXTRA, "fwd_vm_desc program offset drift");
 
 } // namespace airbender::gkr

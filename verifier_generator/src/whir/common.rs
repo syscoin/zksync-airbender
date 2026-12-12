@@ -50,8 +50,6 @@ pub fn generate_whir_common<MW: FieldWrapper>(max_fold_steps: usize) -> TokenStr
     let fma_eq_s = MW::add_assign_product(quote! { eq }, quote! { alpha_coeff }, quote! { s });
     let mul_entry_prefactor_eq = MW::mul_assign(quote! { entry.prefactor }, quote! { eq });
     let square_current_scalar = MW::square(quote! { entry.current_scalar });
-    let fma_eq_base_s =
-        MW::add_assign_product_with_base(quote! { eq }, quote! { alpha_coeff }, quote! { s });
 
     quote! {
         #[inline(always)]
@@ -272,22 +270,7 @@ pub fn generate_whir_common<MW: FieldWrapper>(max_fold_steps: usize) -> TokenStr
                 }
                 i += 1;
             }
-
-            let n = acc.base_pow_entries.len();
-            let mut i = 0;
-            while i < n {
-                unsafe {
-                    let entry = acc.base_pow_entries.get_unchecked_mut(i);
-                    let s = entry.current_scalar;
-                    let mut eq = one_minus_alpha;
-                    #fma_eq_base_s;
-                    #mul_entry_prefactor_eq;
-                    #square_current_scalar;
-                }
-                i += 1;
-            }
         }
-
         #[inline(always)]
         pub fn push_whir_pow_entry<const MAX_POW: usize, const MAX_OOD: usize>(
             acc: &mut ::verifier_common::whir::WhirAccumulator<#field_struct, #quartic_struct, MAX_POW, MAX_OOD>,

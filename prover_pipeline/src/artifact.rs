@@ -106,7 +106,7 @@ mod tests {
     fn artifact(mode: SoundnessMode) -> ProofArtifact {
         ProofArtifact {
             schema_version: ARTIFACT_SCHEMA_VERSION,
-            security_level: SecurityLevel::Sec100,
+            security_level: crate::COMPILED_SECURITY_LEVEL,
             soundness_mode: mode,
             inner_blake2s_rounds: INNER_BLAKE2S_ROUNDS,
             target: ProofTarget::Base,

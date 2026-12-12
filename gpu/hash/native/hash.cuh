@@ -116,27 +116,34 @@ template <typename Read> DEVICE_FORCEINLINE void absorb_stream(u32 state[STATE_S
   }
 }
 
-// `values_count` counts E4 values, not base-field words.
+// Transcript limbs are raw Montgomery words, not canonical integers.
+DEVICE_FORCEINLINE e4 challenge_from_words(const u32 *words) {
+  bf limbs[BB_EXT_WORDS];
+#pragma unroll
+  for (unsigned i = 0; i < BB_EXT_WORDS; ++i)
+    limbs[i] = bf::from_raw_repr_with_reduction(words[i]);
+  return e4(limbs);
+}
+
+// Values span block boundaries when the extension has six limbs.
 template <typename ReadE4> DEVICE_FORCEINLINE void absorb_e4_stream(u32 state[STATE_SIZE], u32 &t, const unsigned values_count, ReadE4 read_e4) {
-  constexpr unsigned E4S_PER_BLOCK = BLOCK_SIZE / 4;
   u32 block[BLOCK_SIZE];
-  unsigned value_offset = 0;
-  while (value_offset < values_count) {
-    const unsigned remaining = values_count - value_offset;
-    const bool is_final_block = remaining <= E4S_PER_BLOCK;
+  unsigned used = 0;
+  for (unsigned i = 0; i < values_count; ++i) {
+    const e4 x = read_e4(i);
 #pragma unroll
-    for (unsigned i = 0; i < E4S_PER_BLOCK; i++) {
-      const e4 value = i < remaining ? read_e4(value_offset + i) : e4::ZERO();
-#pragma unroll
-      for (unsigned coeff = 0; coeff < 4; coeff++)
-        block[4 * i + coeff] = bf::into_raw_u32(value.base_coefficient_from_flat_idx(coeff));
+    for (unsigned j = 0; j < BB_EXT_WORDS; ++j) {
+      if (used == BLOCK_SIZE) {
+        compress<false>(state, t, block, BLOCK_SIZE);
+        used = 0;
+      }
+      block[used++] = bf::into_raw_u32(x.base_coefficient_from_flat_idx(j));
     }
-    const unsigned consumed_values = remaining < E4S_PER_BLOCK ? remaining : E4S_PER_BLOCK;
-    value_offset += E4S_PER_BLOCK;
-    if (is_final_block)
-      compress<true>(state, t, block, consumed_values * 4);
-    else
-      compress<false>(state, t, block, BLOCK_SIZE);
+  }
+  if (used) {
+    for (unsigned i = used; i < BLOCK_SIZE; ++i)
+      block[i] = 0;
+    compress<true>(state, t, block, used);
   }
 }
 

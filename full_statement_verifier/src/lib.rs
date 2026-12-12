@@ -8,7 +8,7 @@ pub mod delegation_circuits_setups;
 #[cfg(any(feature = "verifiers", feature = "unified_verifier_only"))]
 pub mod soundness_modes;
 #[cfg(any(feature = "verifiers", feature = "unified_verifier_only"))]
-pub use soundness_modes::{ethproofs_soundcalc, pessimistic_conjecture};
+pub use soundness_modes::native140;
 
 #[cfg(any(feature = "verifiers", feature = "unified_verifier_only"))]
 pub mod delegation_params;
@@ -29,6 +29,7 @@ pub mod program_proof;
 
 #[cfg(feature = "host_utils")]
 pub mod host_utils;
+pub mod native_count;
 pub mod recursion_chain;
 
 #[cfg(any(feature = "verifiers", feature = "unified_verifier_only"))]
@@ -42,7 +43,7 @@ mod verifier_imports {
     };
     pub(super) use verifier_common::errors::ErrorCreator;
     pub(super) use verifier_common::field::baby_bear::base::BabyBearField;
-    pub(super) use verifier_common::field::baby_bear::ext4::BabyBearExt4;
+    pub(super) use verifier_common::field::baby_bear::ext6::BabyBearExt6;
     pub(super) use verifier_common::field::Field;
     pub(super) use verifier_common::non_determinism_source::NonDeterminismSource;
     pub(super) use verifier_common::prover::definitions::{GKRExternalChallenges, MerkleTreeCap};

@@ -11,7 +11,7 @@ use crate::upstream::{
     prove_configured_with_gkr_with_storage_and_backend, Blake2sTranscript, ColumnMajorWitnessProxy,
     DefaultTreeConstructor, DelegationAbiDescription, DelegationOracle, DelegationWitness,
     GKRFullWitnessTrace, MemoryCircuitOracle, NonMemoryCircuitOracle, OperationMode,
-    UnifiedRiscvCircuitOracle, UnrolledCircuitWitnessEvalFn, BF, E4,
+    UnifiedRiscvCircuitOracle, UnrolledCircuitWitnessEvalFn, BF, EF,
 };
 use execution_prover::backend::CircuitPrecomputation;
 use execution_prover::messages::{ProofRequest, ProofResult};
@@ -58,7 +58,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
     );
     let proof = prove_configured_with_gkr_with_storage_and_backend::<
         BF,
-        E4,
+        EF,
         DefaultTreeConstructor,
         Blake2sTranscript,
         _,
@@ -173,7 +173,11 @@ pub(super) fn build_witness<A: HostTraceAllocator>(
             );
             (witness, Vec::new())
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22) => {
+        CircuitType::Unrolled(
+            UnrolledCircuitType::Unified
+            | UnrolledCircuitType::Unified23
+            | UnrolledCircuitType::Unified22,
+        ) => {
             let Some(TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(trace))) =
                 tracing_data
             else {

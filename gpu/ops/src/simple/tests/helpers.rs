@@ -209,12 +209,12 @@ pub(super) const E2_VALUES: [E2; 6] = [
 ];
 
 pub(super) const E4_VALUES: [E4; 6] = [
-    E4::new(E2_VALUES[0], E2_VALUES[0]),
-    E4::new(E2_VALUES[1], E2_VALUES[1]),
-    E4::new(E2_VALUES[2], E2_VALUES[2]),
-    E4::new(E2_VALUES[3], E2_VALUES[3]),
-    E4::new(E2_VALUES[4], E2_VALUES[4]),
-    E4::new(E2_VALUES[5], E2_VALUES[5]),
+    E4::new(E2_VALUES[0], E2_VALUES[0], E2_VALUES[0]),
+    E4::new(E2_VALUES[1], E2_VALUES[1], E2_VALUES[1]),
+    E4::new(E2_VALUES[2], E2_VALUES[2], E2_VALUES[2]),
+    E4::new(E2_VALUES[3], E2_VALUES[3], E2_VALUES[3]),
+    E4::new(E2_VALUES[4], E2_VALUES[4], E2_VALUES[4]),
+    E4::new(E2_VALUES[5], E2_VALUES[5], E2_VALUES[5]),
 ];
 
 pub(super) const PR_VALUES: [PR; 20] = [

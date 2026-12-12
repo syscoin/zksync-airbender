@@ -10,7 +10,7 @@ use era_cudart_sys::CudaDeviceAttr;
 
 use super::{checked_u32, STATE_SIZE};
 use crate::pow::pow_chunk_steps;
-use gpu_core::primitives::field::E4;
+use gpu_core::primitives::field::{E4, EXT_WORDS};
 use gpu_core::primitives::utils::{get_grid_block_dims_for_threads_count, WARP_SIZE};
 
 // `seed` is `*const u64` to match the kernel's four 64-bit loads (the wrapper
@@ -207,9 +207,9 @@ pub fn transcript_squeeze_e4(
     assert_eq!(seed.len(), STATE_SIZE);
     let count = output.len();
     assert!(count > 0);
-    // The kernel computes `count * 4` raw words (rounded up to STATE_SIZE) in
+    // The kernel computes `count * EXT_WORDS` raw words (rounded up to STATE_SIZE) in
     // u32 — cap `count` so that expression cannot wrap.
-    assert!(count as u64 * 4 + (STATE_SIZE as u64 - 1) <= u32::MAX as u64);
+    assert!(count as u64 * EXT_WORDS as u64 + (STATE_SIZE as u64 - 1) <= u32::MAX as u64);
     let seed_ptr = seed.as_mut_ptr();
     let output_ptr = output.as_mut_ptr();
     let config = CudaLaunchConfig::basic(1u32, 1u32, stream);
@@ -227,7 +227,7 @@ pub fn transcript_squeeze_fresh_e4(
     assert_eq!(seed.len(), STATE_SIZE);
     let count = output.len();
     assert!(count > 0);
-    assert!(count as u64 * 4 + (STATE_SIZE as u64 - 1) <= u32::MAX as u64);
+    assert!(count as u64 * EXT_WORDS as u64 + (STATE_SIZE as u64 - 1) <= u32::MAX as u64);
     let seed_ptr = seed.as_mut_ptr();
     let output_ptr = output.as_mut_ptr();
     let config = CudaLaunchConfig::basic(1u32, 1u32, stream);
@@ -237,7 +237,7 @@ pub fn transcript_squeeze_fresh_e4(
 
 /// Device-side reduction of a flat run of raw squeeze u32 words into `count` E4
 /// challenges — the `from_raw_repr_with_reduction` half of `draw_random_field_els*`,
-/// WITHOUT touching a seed. `raw` must hold at least `count * 4` words; PoW-gated
+/// WITHOUT touching a seed. `raw` must hold at least `count * EXT_WORDS` words; PoW-gated
 /// draws pass a slice starting at word 1 to honor the skip-first-word convention of
 /// the host `draw_random_field_els_with_pow`. Pair it with a preceding `transcript_squeeze`
 /// (which advances the seed over the padded raw words) to implement the pow-aware
@@ -251,8 +251,8 @@ pub fn reduce_raw_words_to_e4(
     assert!(count > 0);
     assert!(count <= u32::MAX as usize);
     assert!(
-        raw.len() >= count * 4,
-        "reduce_raw_words_to_e4 needs >= count*4 words (count={count}, raw={})",
+        raw.len() >= count * EXT_WORDS,
+        "reduce_raw_words_to_e4 needs >= count*EXT_WORDS words (count={count}, raw={})",
         raw.len(),
     );
     let raw_ptr = raw.as_ptr();

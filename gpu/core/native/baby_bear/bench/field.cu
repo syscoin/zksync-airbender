@@ -36,9 +36,13 @@ EXTERN __launch_bounds__(1024, 1) __global__ void ab_add_e2_bench_kernel(bf *val
 
 EXTERN __launch_bounds__(1024, 1) __global__ void ab_mul_e2_bench_kernel(bf *values, const unsigned count) { bench<e2, 1024, 16, 16>(values, count, e2::mul); }
 
-EXTERN __launch_bounds__(1024, 1) __global__ void ab_add_e4_bench_kernel(bf *values, const unsigned count) { bench<e4, 1024, 8, 8>(values, count, e4::add); }
+EXTERN __launch_bounds__(1024, 1) __global__ void ab_add_e4_bench_kernel(bf *values, const unsigned count) {
+  bench<ext4_field, 1024, 8, 8>(values, count, ext4_field::add);
+}
 
-EXTERN __launch_bounds__(1024, 1) __global__ void ab_mul_e4_bench_kernel(bf *values, const unsigned count) { bench<e4, 1024, 8, 8>(values, count, e4::mul); }
+EXTERN __launch_bounds__(1024, 1) __global__ void ab_mul_e4_bench_kernel(bf *values, const unsigned count) {
+  bench<ext4_field, 1024, 8, 8>(values, count, ext4_field::mul);
+}
 
 EXTERN __launch_bounds__(1024, 1) __global__ void ab_add_e6_bench_kernel(bf *values, const unsigned count) { bench<e6, 1024, 5, 5>(values, count, e6::add); }
 

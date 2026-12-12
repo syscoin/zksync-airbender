@@ -169,11 +169,11 @@ macro_rules! fsv_registry {
     ($(entry($mode:expr, $program:expr, $profile:expr, $blake:expr, $exit:expr, $path:literal $(,)?)),* $(,)?) => {
         /// Every built guest, grouped by soundness mode.
         pub const FSV_REGISTRY: &[FsvRegistryEntry] = {
-            use BlakeMode::{BlakeSpecialOpcodes, Compression};
-            use FsvExit::{Plain, ZkMasking};
-            use FsvProfile::{L1Wrap, Standard};
+            use BlakeMode::Compression;
+            use FsvExit::Plain;
+            use FsvProfile::Standard;
             use FsvProgram::*;
-            use SoundnessMode::{EthproofsSoundnessCalc, PessimisticConjecture};
+            use SoundnessMode::EthproofsSoundnessCalc;
             &[$(entry($mode, $program, $profile, $blake, $exit, $path)),*]
         };
 
@@ -189,60 +189,12 @@ macro_rules! fsv_registry {
 
 fsv_registry! {
     entry(
-        PessimisticConjecture,
-        UnrolledBaseLayer,
-        Standard,
-        Compression,
-        Plain,
-        "pessimistic_conjecture/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
-    ),
-    entry(
-        PessimisticConjecture,
-        UnrolledRecursionLayer,
-        Standard,
-        Compression,
-        Plain,
-        "pessimistic_conjecture/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
-    ),
-    entry(
-        PessimisticConjecture,
-        UnifiedRecursionLayer,
-        Standard,
-        Compression,
-        Plain,
-        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
-    ),
-    entry(
-        PessimisticConjecture,
-        UnifiedRecursionLayer,
-        Standard,
-        BlakeSpecialOpcodes,
-        Plain,
-        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
-    ),
-    entry(
-        PessimisticConjecture,
-        UnifiedRecursionLayer,
-        FsvProfile::Compression,
-        BlakeSpecialOpcodes,
-        Plain,
-        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
-    ),
-    entry(
-        PessimisticConjecture,
-        UnifiedRecursionLayer,
-        L1Wrap,
-        BlakeSpecialOpcodes,
-        Plain,
-        "pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_final_wrap_special_opcodes_extension.elf",
-    ),
-    entry(
         EthproofsSoundnessCalc,
         UnrolledBaseLayer,
         Standard,
         Compression,
         Plain,
-        "ethproofs_soundcalc/fsv_unrolled_base_layer_sec_100_blake2_with_compression.elf",
+        "ethproofs_soundcalc/fsv_unrolled_base_layer_sec_152_blake2_with_compression.elf",
     ),
     entry(
         EthproofsSoundnessCalc,
@@ -250,7 +202,7 @@ fsv_registry! {
         Standard,
         Compression,
         Plain,
-        "ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_100_blake2_with_compression.elf",
+        "ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_152_blake2_with_compression.elf",
     ),
     entry(
         EthproofsSoundnessCalc,
@@ -258,40 +210,9 @@ fsv_registry! {
         Standard,
         Compression,
         Plain,
-        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_blake2_with_compression.elf",
+        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_152_blake2_with_compression.elf",
     ),
-    entry(
-        EthproofsSoundnessCalc,
-        UnifiedRecursionLayer,
-        Standard,
-        BlakeSpecialOpcodes,
-        Plain,
-        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_special_opcodes_extension.elf",
-    ),
-    entry(
-        EthproofsSoundnessCalc,
-        UnifiedRecursionLayer,
-        FsvProfile::Compression,
-        BlakeSpecialOpcodes,
-        Plain,
-        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_special_opcodes_extension.elf",
-    ),
-    entry(
-        EthproofsSoundnessCalc,
-        UnifiedRecursionLayer,
-        FsvProfile::Compression,
-        BlakeSpecialOpcodes,
-        ZkMasking,
-        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_zk_exit_special_opcodes_extension.elf",
-    ),
-    entry(
-        EthproofsSoundnessCalc,
-        UnifiedRecursionLayer,
-        L1Wrap,
-        BlakeSpecialOpcodes,
-        Plain,
-        "ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_wrap_special_opcodes_extension.elf",
-    ),
+
 }
 
 #[cfg(test)]

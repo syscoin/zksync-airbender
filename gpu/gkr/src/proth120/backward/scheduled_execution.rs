@@ -6,7 +6,6 @@ use era_cudart::stream::CudaStream;
 use gpu_core::primitives::callbacks::Callbacks;
 use gpu_core::primitives::context::{DeviceAllocation, UnsafeMutAccessor};
 use gpu_core::primitives::device_tracing::Range;
-use gpu_core::primitives::field::E4;
 use gpu_prover_context::ProverContext;
 
 use super::dr_tail::DrTailProofPlanPr;
@@ -48,7 +47,6 @@ pub(crate) fn gather_pr(
     destination: &mut DeviceSlice<PR>,
     stream: &CudaStream,
 ) -> CudaResult<()> {
-    const _: () = assert!(size_of::<PR>() == size_of::<E4>());
     let pointers: Vec<u64> = sources.map(|pointer| pointer as u64).collect();
     assert!(
         pointers
@@ -56,11 +54,7 @@ pub(crate) fn gather_pr(
             .all(|&pointer| pointer != 0 && pointer.is_multiple_of(16)),
         "Proth120 gather source pointers must be non-null and 16-byte aligned"
     );
-    gpu_hash::blake2s::gather_e_addresses(
-        &pointers,
-        unsafe { destination.transmute_mut::<E4>() },
-        stream,
-    )
+    gpu_hash::blake2s::gather_e_addresses(&pointers, destination, stream)
 }
 
 pub(crate) fn schedule_stage_snapshot_pr(

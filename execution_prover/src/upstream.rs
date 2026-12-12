@@ -14,7 +14,7 @@ pub(crate) use cs::gkr_compiler::GKRCircuitArtifact;
 
 // `field` — base/extension field aliases used across the execution protocol.
 pub(crate) use field::baby_bear::base::BabyBearField as BF;
-pub(crate) use field::baby_bear::ext4::BabyBearExt4 as E4;
+pub(crate) use field::baby_bear::ext6::BabyBearExt6 as EF;
 
 // `prover` — shared proof, setup and transcript types.
 pub(crate) use prover::definitions::USE_REDUCED_BLAKE2_ROUNDS;
@@ -23,7 +23,7 @@ pub(crate) use prover::gkr::prover::GKRProof;
 pub use prover::gkr::prover::{CommitmentMode, OperationMode};
 pub(crate) use prover::merkle_trees::{DefaultTreeConstructor, MerkleTreeCapVarLength};
 pub(crate) use prover::transcript::Seed;
-pub type Blake2sTranscript = prover::transcript::Blake2sTranscript<{ USE_REDUCED_BLAKE2_ROUNDS }>;
+pub type Blake2sTranscript = prover::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, EF>;
 
 // `trace_and_split` — Fiat-Shamir transforms, split per execution kind.
 pub(crate) use trace_and_split::fs_transform_unified_for_permutation_argument;

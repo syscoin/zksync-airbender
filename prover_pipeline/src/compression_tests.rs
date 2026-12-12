@@ -142,17 +142,13 @@ pub(super) fn compression_artifact(target: ProofTarget, n: usize) -> ProofArtifa
 #[test]
 fn ethproofs_compression_gkr_security_margins() {
     use full_statement_verifier::unified_circuit_statement::ETHPROOFS_COMPRESSION_MAX_INSTANCES;
-    use prover::field::baby_bear::{base::BabyBearField, ext4::BabyBearExt4};
+    use prover::field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
     use prover::gkr::prover_config::{pow_bits, BaseSoundness, ProximityRegime};
     use prover::transcript::{Blake2sTranscript, Transcript};
 
     let mode = SoundnessMode::EthproofsSoundnessCalc;
-    let artifact: ProofArtifact = proof_fixtures::read_file(proof_fixtures::chain_artifact(
-        mode.file_suffix(),
-        "compression",
-    ));
-    let family = CompressionProfile::Step.circuit().get_family_idx() as u32;
-    let circuit = &artifact.proof.compiled_riscv_circuits[&family];
+    let circuit = &setups::unrolled_circuits::unified_reduced_machine::get_circuit(true);
+    type T = Blake2sTranscript<false, BabyBearExt6>;
     let config = CompressionProfile::Step.config(mode);
     let BaseSoundness::Ethproofs(ProximityRegime::JohnsonBound { m }) = config.base_soundness
     else {
@@ -160,29 +156,16 @@ fn ethproofs_compression_gkr_security_margins() {
     };
     let loss =
         ((f64::from(m) + 0.5) * 2.0_f64.powf(config.base_lde_factor_log2() as f64 / 2.0)).log2();
-    let sampler =
-        <Blake2sTranscript as Transcript<BabyBearField, BabyBearExt4>>::CHALLENGE_POINT_MASS;
+    let sampler = <T as Transcript<BabyBearField, BabyBearExt6>>::CHALLENGE_POINT_MASS;
     let challenge_bits = f64::from(sampler.random_bits) - f64::from(sampler.max_preimages).log2();
     assert_eq!(m, 3);
 
     assert_eq!(circuit.trace_len, 1 << config.trace_len_log2);
-    let pow = config.lookup_challenges_pow_bits::<_, _, Blake2sTranscript>(circuit);
-    assert_eq!(pow, 14);
+    let pow = pow_bits::native_ext6::lookup_pow_bits(&config, circuit);
     let lookup_bits = challenge_bits + f64::from(pow)
         - (pow_bits::lookup_identity_degree(circuit) as f64).log2()
         - loss;
-    assert!(lookup_bits >= 100.0, "lookup: {lookup_bits:.9} bits");
-    let pessimistic = CompressionProfile::Step.config(SoundnessMode::PessimisticConjecture);
-    let pessimistic_pow =
-        pessimistic.lookup_challenges_pow_bits::<_, _, Blake2sTranscript>(circuit);
-    assert_eq!(pessimistic_pow, 11);
-    let pessimistic_lookup_bits = challenge_bits + f64::from(pessimistic_pow)
-        - (pow_bits::lookup_identity_degree(circuit) as f64).log2();
-    assert!(
-        pessimistic_lookup_bits >= 100.0,
-        "lookup: {pessimistic_lookup_bits:.9} bits"
-    );
-
+    assert!(lookup_bits >= 152.0, "lookup: {lookup_bits:.9} bits");
     let memory_pow_bits = verifier_common::MEMORY_DELEGATION_POW_BITS;
     assert_eq!(memory_pow_bits, 19);
     let keys_per_row =
@@ -193,7 +176,7 @@ fn ethproofs_compression_gkr_security_margins() {
         let bits = challenge_bits - (degree as f64).log2() - 2.0 + memory_pow_bits as f64
             - k as f64 * loss;
         assert_eq!(degree, expected_degree);
-        assert!(bits >= 100.0, "memory k={k}, j={k}: {bits:.9} bits");
+        assert!(bits >= 152.0, "memory k={k}, j={k}: {bits:.9} bits");
     }
     assert_eq!(ETHPROOFS_COMPRESSION_MAX_INSTANCES, 3);
     assert_eq!(

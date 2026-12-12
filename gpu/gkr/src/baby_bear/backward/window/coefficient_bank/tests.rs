@@ -78,7 +78,7 @@ fn evaluate(bank: &CoefficientBankBlob, challenges: &[E4]) -> Vec<E4> {
                     sum.mul_assign_by_base(&recipe.scalar);
                 }
                 BWD_COEFF_PLAN_LINEAR_BASIS => {
-                    let mut limbs = [BF::ZERO; 4];
+                    let mut limbs = [BF::ZERO; gpu_core::primitives::field::EXT_WORDS];
                     limbs[recipe.limb as usize] = BF::ONE;
                     sum.mul_assign(&E4::from_array_of_base(limbs));
                 }

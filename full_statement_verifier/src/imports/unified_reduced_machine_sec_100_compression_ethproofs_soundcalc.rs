@@ -1,4 +1,4 @@
-#[path = "../../../verifier/src/generated/unified_reduced_machine/ethproofs_soundcalc_compression/mod.rs"]
+#[path = "../../../verifier/src/generated/unified_reduced_machine/native140_compression/mod.rs"]
 mod generated_gkr;
 
 pub use generated_gkr::constants::{

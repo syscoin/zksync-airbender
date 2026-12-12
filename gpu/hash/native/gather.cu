@@ -193,20 +193,13 @@ struct gpu_gather_e_addresses_desc {
 static_assert(sizeof(gpu_gather_e_addresses_desc) == 8 + 8 * GKR_GATHER_MAX_ADDRESSES, "must mirror GpuGatherEAddressesDesc in gpu/hash/src/blake2s/gather.rs");
 static_assert(sizeof(gpu_gather_e_addresses_desc) <= 32u * 1024u, "gpu_gather_e_addresses_desc must fit under the 32 KB inline kernel-arg ceiling");
 
-// Gather E4 evaluations from N source buffers (one per address) into one
-// contiguous destination, in the order given by desc.src_ptrs. Each block
-// handles one address; threads stripe the per-address copy. desc.src_ptrs[i]
-// is a u64 carrying the device pointer to address i's `elements_per_addr`
-// E4 values. dst[i*elements_per_addr .. (i+1)*elements_per_addr] receives
-// that address's data. Internally copies `elements_per_addr * 4` u32 words
-// per address (each E4 is 16 bytes / 4 u32 words). One launch replaces a
-// per-address copy loop.
+// Rust passes word counts because Proth120 and BabyBear have different widths.
 EXTERN __global__ void ab_gather_e_addresses_kernel(__grid_constant__ const gpu_gather_e_addresses_desc desc, u32 *dst) {
   const unsigned addr_idx = blockIdx.x;
   if (addr_idx >= desc.num_addresses)
     return;
   const u32 *src = reinterpret_cast<const u32 *>(desc.src_ptrs[addr_idx]);
-  const unsigned words_per_addr = desc.elements_per_addr * 4u;
+  const unsigned words_per_addr = desc.elements_per_addr;
   u32 *addr_dst = dst + addr_idx * words_per_addr;
   for (unsigned i = threadIdx.x; i < words_per_addr; i += blockDim.x) {
     addr_dst[i] = src[i];
@@ -346,8 +339,9 @@ EXTERN __global__ void ab_gather_leaves_for_queries_single_coset_physical_kernel
 // can read the natural-NTT cosets backing directly.
 //
 // `ntt_output` logical shape: rows = `1 << log_packed_leaf_count <<
-// log_values_per_leaf` (= `trace_len`), cols = `(1 << log_lde_factor) << log_src_cols_per_coset`,
-// coset-major outer. Address: `ntt_output[src_row + src_col * trace_len]`.
+// log_values_per_leaf` (= `trace_len`), cols = `(1 << log_lde_factor) * width`,
+// where width is passed directly for Ext6, otherwise as log2(width).
+// Coset-major outer. Address: `ntt_output[src_row + src_col * trace_len]`.
 //
 // `slab_dst` layout: query-major, `slab_dst[idx * dst_cols + col_in_leaf]`.
 //
@@ -361,18 +355,19 @@ EXTERN __global__ void ab_gather_leaves_for_queries_from_ntt_kernel(const bf *nt
   if (idx >= indexes_count)
     return;
   const unsigned col_in_leaf = blockIdx.y;
-  const unsigned dst_cols = (1u << log_src_cols_per_coset) << log_values_per_leaf;
+  const unsigned width = log_src_cols_per_coset;
+  const unsigned dst_cols = width << log_values_per_leaf;
 
   const unsigned q = query_indexes[idx];
   const unsigned input_row = q & ((1u << log_packed_leaf_count) - 1u);
   const unsigned bitrev_coset_idx = q >> log_packed_leaf_count;
   const unsigned natural_coset = bitreverse_low_bits(bitrev_coset_idx, log_lde_factor);
 
-  const unsigned value_slot = col_in_leaf >> log_src_cols_per_coset;
-  const unsigned coeff_col = col_in_leaf & ((1u << log_src_cols_per_coset) - 1u);
+  const unsigned value_slot = col_in_leaf / width;
+  const unsigned coeff_col = col_in_leaf % width;
 
   const unsigned src_row = input_row + bitreverse_low_bits(value_slot, log_values_per_leaf) * (1u << log_packed_leaf_count);
-  const unsigned src_col = (natural_coset << log_src_cols_per_coset) + coeff_col;
+  const unsigned src_col = (natural_coset * width) + coeff_col;
 
   slab_dst[idx * dst_cols + col_in_leaf] = load_cs(ntt_output + src_row + static_cast<size_t>(src_col) * trace_len);
 }
@@ -655,20 +650,19 @@ EXTERN __global__ void ab_gather_merkle_paths_partial_for_queries_from_ntt_kerne
   const unsigned bitrev_coset_idx = index_lane >> log_packed_leaf_count;
   const unsigned natural_coset = bitreverse_low_bits(bitrev_coset_idx, natural_log_lde_factor);
 
-  const unsigned src_cols_per_coset = 1u << log_src_cols_per_coset;
+  const unsigned src_cols_per_coset = log_src_cols_per_coset;
   const unsigned cols_count = src_cols_per_coset << log_values_per_leaf;
-  const unsigned col_mask = src_cols_per_coset - 1u;
   const unsigned values_per_leaf = 1u << log_values_per_leaf;
 
   u32 *merkle_paths = slab_dst + idx * layers_count * STATE_SIZE;
 
   auto read = [=](const unsigned offset) -> u32 {
-    const unsigned coeff_col = offset & col_mask;
-    const unsigned value_slot = offset >> log_src_cols_per_coset;
+    const unsigned coeff_col = offset % src_cols_per_coset;
+    const unsigned value_slot = offset / src_cols_per_coset;
     if (value_slot >= values_per_leaf)
       return 0;
     const unsigned src_row = input_row + bitreverse_low_bits(value_slot, log_values_per_leaf) * packed_leaf_count;
-    const unsigned src_col = (natural_coset << log_src_cols_per_coset) + coeff_col;
+    const unsigned src_col = (natural_coset * src_cols_per_coset) + coeff_col;
     return bf::into_raw_u32(load_cs(ntt_output + src_row + static_cast<size_t>(src_col) * trace_len));
   };
 

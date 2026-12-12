@@ -18,6 +18,8 @@ fn sample_e4(seed: u32) -> E4 {
         BF::from_u32_with_reduction(seed.wrapping_mul(0x85EBCA77)),
         BF::from_u32_with_reduction(seed.wrapping_mul(0xC2B2AE3D)),
         BF::from_u32_with_reduction(seed.wrapping_mul(0x27D4EB2F)),
+        BF::from_u32_with_reduction(seed.wrapping_mul(0x165667B1)),
+        BF::from_u32_with_reduction(seed.wrapping_mul(0xD3A2646C)),
     ])
 }
 
@@ -101,14 +103,28 @@ fn host_whir_fold_round_commit(
     f_half.mul_assign_by_base(&quart);
 
     let coeffs = special_lagrange_interpolate_host(f_at_0, f_at_1, f_half, E4::from_base(two_inv));
-    commit_field_els::<BF, E4, prover::transcript::Blake2sTranscript>(&mut seed, &coeffs);
+    commit_field_els::<
+        BF,
+        E4,
+        prover::transcript::Blake2sTranscript<
+            { prover::definitions::USE_REDUCED_BLAKE2_ROUNDS },
+            E4,
+        >,
+    >(&mut seed, &coeffs);
     (seed, coeffs)
 }
 
 fn host_draw_challenge(seed: &mut Seed) -> E4 {
     use prover::gkr::prover::transcript_utils::draw_random_field_els;
 
-    draw_random_field_els::<BF, E4, prover::transcript::Blake2sTranscript>(seed, 1)[0]
+    draw_random_field_els::<
+        BF,
+        E4,
+        prover::transcript::Blake2sTranscript<
+            { prover::definitions::USE_REDUCED_BLAKE2_ROUNDS },
+            E4,
+        >,
+    >(seed, 1)[0]
 }
 
 /// Runs the exact host-side per-round callback logic and returns the

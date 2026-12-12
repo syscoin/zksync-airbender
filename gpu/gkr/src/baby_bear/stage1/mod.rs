@@ -162,7 +162,9 @@ const fn production_witness_strategy(circuit_type: CircuitType) -> WitnessGenera
                 UnrolledNonMemoryCircuitType::MulDivUnsigned => WitnessGenerationStrategy::Fused,
                 UnrolledNonMemoryCircuitType::ShiftBinary => WitnessGenerationStrategy::Fused,
             },
-            UnrolledCircuitType::Unified => WitnessGenerationStrategy::Fused,
+            UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23 => {
+                WitnessGenerationStrategy::Fused
+            }
             UnrolledCircuitType::Unified22 => WitnessGenerationStrategy::Fused,
         },
     }
@@ -288,7 +290,9 @@ impl GpuGKRStage1Output {
                 circuit_type,
                 CircuitType::Unrolled(UnrolledCircuitType::Memory(_))
                     | CircuitType::Unrolled(UnrolledCircuitType::NonMemory(_))
-                    | CircuitType::Unrolled(UnrolledCircuitType::Unified)
+                    | CircuitType::Unrolled(
+                        UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23
+                    )
                     | CircuitType::Unrolled(UnrolledCircuitType::Unified22)
             );
         let use_fused_delegation = strategy == WitnessGenerationStrategy::Fused
@@ -652,7 +656,7 @@ impl GpuGKRStage1Output {
                 }
                 (
                     CircuitType::Unrolled(
-                        unified @ (UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22),
+                        unified @ (UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23 | UnrolledCircuitType::Unified22),
                     ),
                     Some(TracingDataDevice::Unrolled(UnrolledTracingDataDevice::Unified(trace))),
                 ) => {

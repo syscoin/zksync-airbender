@@ -114,7 +114,7 @@ struct SoundnessArgs {
     #[arg(
         long,
         value_parser = soundness_mode_parser(),
-        default_value = SoundnessMode::DEFAULT.cli_name()
+        default_value = SoundnessMode::EthproofsSoundnessCalc.cli_name()
     )]
     soundness_mode: SoundnessMode,
 }
@@ -264,7 +264,7 @@ enum Commands {
         /// for the proofs made with `--zk-compression-exit`.
         #[arg(long)]
         zk_compression_exit: bool,
-        /// Print the zero-unrolled plain-exit identity selected by Syscoin settlement.
+        /// Print the counted native identity for one unrolled pass and a plain exit.
         #[arg(long)]
         nevm_recursion_hash: bool,
         #[arg(short, long)]
@@ -619,14 +619,6 @@ fn run_cli() {
             nevm_recursion_hash,
             output,
         } => {
-            if nevm_recursion_hash
-                && (target < ProofTarget::Compression
-                    || soundness_mode != SoundnessMode::PessimisticConjecture
-                    || zk_compression_exit)
-            {
-                Cli::command().error(ErrorKind::ArgumentConflict,
-                    "--nevm-recursion-hash requires a plain-exit compression or L1 target in pessimistic-conjecture mode").exit();
-            }
             let source = program_source(bin, text, elf);
             let params = prover_pipeline::compute_trusted_params(
                 &source,
@@ -637,11 +629,12 @@ fn run_cli() {
             )
             .unwrap_or_else(|error| panic!("Trusted parameter construction failed: {error}"));
             if nevm_recursion_hash {
-                let hash = params
-                    .nevm_zero_unrolled_recursion_hash()
-                    .expect("release recursion identity");
+                let (hash, counters) = params
+                    .native_identity(target)
+                    .expect("native recursion identity");
+                println!("Native counters: {counters:?}");
                 println!(
-                    "NEVM recursion identity (zero extra unrolled layers): {}",
+                    "NEVM recursion identity: {}",
                     hex::encode(prover_pipeline::chain_hash_bytes32(&hash))
                 );
             }

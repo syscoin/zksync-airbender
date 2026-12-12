@@ -35,7 +35,11 @@ DEVICE_FORCEINLINE void bit_reverse_naive(const matrix_getter<T, ld_modifier::cs
 
 BIT_REVERSE_NAIVE(bf);
 BIT_REVERSE_NAIVE(dg);
+// Digest tiles always use 16-byte chunks, independent of the challenge field.
+#undef e4
+#define e4 ext4_field
 BIT_REVERSE_NAIVE(e4);
+BIT_REVERSE_NAIVE(e6);
 
 DEVICE_FORCEINLINE uint2 triangular_index_flat_to_two_dim(const unsigned index, const unsigned m) {
   const unsigned ii = m * (m + 1) / 2 - 1 - index;

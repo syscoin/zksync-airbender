@@ -4,4 +4,4 @@
 use crate::upstream::SecurityLevel;
 
 /// Security levels the GPU prover supports.
-pub const GPU_SUPPORTED_SECURITY_LEVELS: [SecurityLevel; 1] = [SecurityLevel::Sec100];
+pub const GPU_SUPPORTED_SECURITY_LEVELS: [SecurityLevel; 1] = [SecurityLevel::Sec152];

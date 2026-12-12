@@ -23,7 +23,7 @@ use prover::definitions::FinalRegisterValue;
 use prover::definitions::*;
 use prover::fft::*;
 use prover::field::baby_bear::base::BabyBearField;
-use prover::field::baby_bear::ext4::BabyBearExt4;
+use prover::field::baby_bear::ext6::BabyBearExt6;
 use prover::field::*;
 use prover::gkr::prover::GKRExternalChallenges;
 use prover::gkr::prover::GKRProof;
@@ -332,8 +332,8 @@ pub fn replay_delegation_circuit<
 pub fn prove_unrolled_execution_with_replayer_in_mode<
     C: MachineConfig,
     A: GoodAllocator,
-    B: Backend<BabyBearField, BabyBearExt4>,
-    GB: GKRBackend<BabyBearField, BabyBearExt4>,
+    B: Backend<BabyBearField, BabyBearExt6>,
+    GB: GKRBackend<BabyBearField, BabyBearExt6>,
 >(
     cycles_bound: usize,
     binary_image: &[u32],
@@ -741,7 +741,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         for chunk in witness_chunks.iter() {
             let cap = commit_memory_tree_for_unrolled_nonmem_circuits::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -780,7 +780,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         for chunk in witness_chunks.iter() {
             let cap = commit_memory_tree_for_unrolled_mem_circuits::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -809,7 +809,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         for (upper_bits, values_and_timestamps) in inits_and_teardowns.iter() {
             let cap = commit_memory_tree_for_inits_and_teardowns::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -844,7 +844,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     A,
                     A,
@@ -883,7 +883,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     A,
                     A,
@@ -922,7 +922,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             for el in delegation_circuits.iter() {
                 let caps = commit_memory_tree_for_delegation_circuit::<
                     BabyBearField,
-                    BabyBearExt4,
+                    BabyBearExt6,
                     DefaultTreeConstructor,
                     A,
                     A,
@@ -962,7 +962,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
                 for el in delegation_circuits.iter() {
                     let caps = commit_memory_tree_for_delegation_circuit::<
                         BabyBearField,
-                        BabyBearExt4,
+                        BabyBearExt6,
                         DefaultTreeConstructor,
                         A,
                         A,
@@ -1047,12 +1047,13 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         );
         #[cfg(feature = "timing_logs")]
         let now = std::time::Instant::now();
-        let pow_challenge = Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS>::search_pow(
-            &all_challenges_seed,
-            permutation_argument_pow_bits,
-            worker,
-        )
-        .1;
+        let pow_challenge =
+            Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>::search_pow(
+                &all_challenges_seed,
+                permutation_argument_pow_bits,
+                worker,
+            )
+            .1;
         #[cfg(feature = "timing_logs")]
         println!(
             "PoW for {} took {:?}",
@@ -1066,7 +1067,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
     program_proof.pow_challenge = pow_challenge;
 
     let external_challenges =
-        GKRExternalChallenges::<BabyBearField, BabyBearExt4>::draw_from_blake_transcript_seed(
+        GKRExternalChallenges::<BabyBearField, BabyBearExt6>::draw_from_blake_transcript_seed(
             all_challenges_seed,
             permutation_argument_pow_bits as usize,
             pow_challenge,
@@ -1074,20 +1075,20 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
 
     // let external_challenges = {
     //     use prover::cs::definitions::NUM_PERMUTATION_ARGUMENT_KEY_PARTS;
-    //     let memory_argument_alpha = BabyBearExt4::from_array_of_base([
+    //     let memory_argument_alpha = BabyBearExt6::from_array_of_base([
     //         BabyBearField::new(2),
     //         BabyBearField::new(5),
     //         BabyBearField::new(42),
     //         BabyBearField::new(123),
     //     ]);
-    //     let permutation_argument_additive_part = BabyBearExt4::from_array_of_base([
+    //     let permutation_argument_additive_part = BabyBearExt6::from_array_of_base([
     //         BabyBearField::new(7),
     //         BabyBearField::new(11),
     //         BabyBearField::new(1024),
     //         BabyBearField::new(8000),
     //     ]);
 
-    //     let permutation_argument_linearization_challenges: [BabyBearExt4;
+    //     let permutation_argument_linearization_challenges: [BabyBearExt6;
     //         NUM_PERMUTATION_ARGUMENT_KEY_PARTS - 1] =
     //         materialize_powers_serial_starting_with_elem::<_, Global>(
     //             memory_argument_alpha,
@@ -1096,7 +1097,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
     //         .try_into()
     //         .unwrap();
 
-    //     let external_challenges = GKRExternalChallenges::<BabyBearField, BabyBearExt4> {
+    //     let external_challenges = GKRExternalChallenges::<BabyBearField, BabyBearExt6> {
     //         permutation_argument_linearization_challenges,
     //         permutation_argument_additive_part,
     //         _marker: std::marker::PhantomData,
@@ -1112,7 +1113,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         register_final_state.map(|el| (el.value, split_timestamp(el.last_access_timestamp)));
 
     let mut permutation_argument_accumulator =
-        produce_initial_permutation_product_contribution::<BabyBearField, BabyBearExt4>(
+        produce_initial_permutation_product_contribution::<BabyBearField, BabyBearExt6>(
             &register_final_state_raw,
             INITIAL_PC,
             split_timestamp(INITIAL_TIMESTAMP),
@@ -1240,9 +1241,9 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             let now = std::time::Instant::now();
             let proof = prove_configured_with_gkr_with_backends::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
-                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>,
                 _,
                 _,
             >(
@@ -1389,9 +1390,9 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             let now = std::time::Instant::now();
             let proof = prove_configured_with_gkr_with_backends::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
-                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>,
                 _,
                 _,
             >(
@@ -1471,9 +1472,9 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             let now = std::time::Instant::now();
             let proof = prove_configured_with_gkr_with_backends::<
                 BabyBearField,
-                BabyBearExt4,
+                BabyBearExt6,
                 DefaultTreeConstructor,
-                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
+                Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>,
                 _,
                 _,
             >(
@@ -1701,7 +1702,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
 
     assert_eq!(aux_all_challenges_seed, all_challenges_seed);
 
-    assert_eq!(permutation_argument_accumulator, BabyBearExt4::ONE);
+    assert_eq!(permutation_argument_accumulator, BabyBearExt6::ONE);
 
     (program_proof, risc_v_setup_params)
 }
@@ -1717,8 +1718,8 @@ pub(crate) fn prove_delegation_circuit<
     const INDIRECT_READS: usize,
     const INDIRECT_WRITES: usize,
     const VARIABLE_OFFSETS: usize,
-    B: Backend<BabyBearField, BabyBearExt4>,
-    GB: GKRBackend<BabyBearField, BabyBearExt4>,
+    B: Backend<BabyBearField, BabyBearExt6>,
+    GB: GKRBackend<BabyBearField, BabyBearExt6>,
 >(
     witnesses: &[Vec<
         riscv_transpiler::witness::DelegationWitness<
@@ -1729,7 +1730,7 @@ pub(crate) fn prove_delegation_circuit<
         >,
         A,
     >],
-    external_challenges: &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+    external_challenges: &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
     setup: &DelegationCircuitSetup,
     witness_eval_fn: fn(
         &'_ mut ColumnMajorWitnessProxy<
@@ -1746,7 +1747,7 @@ pub(crate) fn prove_delegation_circuit<
         >,
     ),
     delegation_type: u16,
-    permutation_argument_grand_product: &mut BabyBearExt4,
+    permutation_argument_grand_product: &mut BabyBearExt6,
     delegation_proofs_count: &mut usize,
     twiddles_for_size: &B::TwiddleSet,
     prover_config: &ProverConfig,
@@ -1754,7 +1755,7 @@ pub(crate) fn prove_delegation_circuit<
     gkr_backend: &GB,
     worker: &worker::Worker,
 ) -> (
-    Vec<GKRProof<BabyBearField, BabyBearExt4, DefaultTreeConstructor>>,
+    Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>,
     Vec<prover::merkle_trees::MerkleTreeCapVarLength>,
 ) {
     if witnesses.is_empty() {
@@ -1820,9 +1821,9 @@ pub(crate) fn prove_delegation_circuit<
         assert!(delegation_type < 1 << 12);
         let proof = prove_configured_with_gkr_with_backends::<
             BabyBearField,
-            BabyBearExt4,
+            BabyBearExt6,
             DefaultTreeConstructor,
-            Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>,
+            Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>,
             _,
             _,
         >(

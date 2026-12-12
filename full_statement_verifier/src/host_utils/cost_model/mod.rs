@@ -107,14 +107,14 @@ mod order_tests {
     use crate::imports;
     use verifier_common::errors::{DebugErrorCreator, ErrorCreator};
     use verifier_common::field::baby_bear::base::BabyBearField;
-    use verifier_common::field::baby_bear::ext4::BabyBearExt4;
+    use verifier_common::field::baby_bear::ext6::BabyBearExt6;
     use verifier_common::prover::definitions::GKRExternalChallenges;
 
     type I = std::vec::IntoIter<u32>;
     type E = DebugErrorCreator;
 
     type DelegVerifier = fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     )
         -> Result<imports::DelegationCircuitOutput, <E as ErrorCreator>::Error>;
@@ -137,7 +137,6 @@ mod order_tests {
                 );
             }};
         }
-        check_mode!(pessimistic_conjecture);
         check_mode!(ethproofs_soundcalc);
     }
 
@@ -159,7 +158,6 @@ mod order_tests {
                 );
             }};
         }
-        check_mode!(pessimistic_conjecture);
         check_mode!(ethproofs_soundcalc);
     }
 
@@ -202,7 +200,6 @@ mod order_tests {
                 }
             }};
         }
-        check_mode!(pessimistic_conjecture);
         check_mode!(ethproofs_soundcalc);
     }
 

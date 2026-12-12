@@ -95,34 +95,35 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                         #[cfg(target_arch = "x86_64")]
                         assume_canonical_mop_inputs,
                     ),
-                    ExecutionKind::Unified | ExecutionKind::Unified22 | ExecutionKind::L1Wrap => {
-                        run_simulator::<_, UnifiedTracingType, _, _, _>(
-                            batch_id,
-                            machine_type,
-                            unified_circuit,
-                            binary_image,
-                            #[cfg(not(target_arch = "x86_64"))]
-                            instruction_tape,
-                            #[cfg(target_arch = "x86_64")]
-                            text_section,
-                            cycles_bound,
-                            #[cfg(target_arch = "x86_64")]
-                            jit_cache,
-                            &mut memory_holder,
-                            non_determinism_source,
-                            non_determinism_sender,
-                            free_trace_chunks_sender,
-                            free_trace_chunks_receiver,
-                            unified_snapshot_sender,
-                            work_results_sender,
-                            free_allocators_receiver,
-                            abort,
-                            &worker,
-                            ram_config,
-                            #[cfg(target_arch = "x86_64")]
-                            assume_canonical_mop_inputs,
-                        )
-                    }
+                    ExecutionKind::Unified
+                    | ExecutionKind::Unified23
+                    | ExecutionKind::Unified22
+                    | ExecutionKind::L1Wrap => run_simulator::<_, UnifiedTracingType, _, _, _>(
+                        batch_id,
+                        machine_type,
+                        unified_circuit,
+                        binary_image,
+                        #[cfg(not(target_arch = "x86_64"))]
+                        instruction_tape,
+                        #[cfg(target_arch = "x86_64")]
+                        text_section,
+                        cycles_bound,
+                        #[cfg(target_arch = "x86_64")]
+                        jit_cache,
+                        &mut memory_holder,
+                        non_determinism_source,
+                        non_determinism_sender,
+                        free_trace_chunks_sender,
+                        free_trace_chunks_receiver,
+                        unified_snapshot_sender,
+                        work_results_sender,
+                        free_allocators_receiver,
+                        abort,
+                        &worker,
+                        ram_config,
+                        #[cfg(target_arch = "x86_64")]
+                        assume_canonical_mop_inputs,
+                    ),
                 };
                 memory_holders_sender
                     .send(memory_holder)
@@ -155,18 +156,19 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                     work_results_sender,
                     abort,
                 ),
-                ExecutionKind::Unified | ExecutionKind::Unified22 | ExecutionKind::L1Wrap => {
-                    run_replayer::<UnifiedTracingType, _, _>(
-                        batch_id,
-                        worker_id,
-                        rom,
-                        instruction_tape,
-                        unified_snapshot_receiver,
-                        free_trace_chunks_sender,
-                        work_results_sender,
-                        abort,
-                    )
-                }
+                ExecutionKind::Unified
+                | ExecutionKind::Unified23
+                | ExecutionKind::Unified22
+                | ExecutionKind::L1Wrap => run_replayer::<UnifiedTracingType, _, _>(
+                    batch_id,
+                    worker_id,
+                    rom,
+                    instruction_tape,
+                    unified_snapshot_receiver,
+                    free_trace_chunks_sender,
+                    work_results_sender,
+                    abort,
+                ),
             });
         }
         drop(free_trace_chunks_sender);

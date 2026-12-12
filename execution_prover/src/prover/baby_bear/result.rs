@@ -6,7 +6,7 @@ use crate::prover::BinaryHandle;
 use crate::upstream::{
     DefaultTreeConstructor, FinalRegisterValue, GKRProof, MerkleTreeCapVarLength,
 };
-use crate::upstream::{BF, E4};
+use crate::upstream::{BF, EF};
 use crate::ProofProfile;
 
 pub struct CommitMemoryResult {
@@ -37,9 +37,9 @@ pub struct ProveResult {
     pub register_final_values: [FinalRegisterValue; 32],
     pub final_pc: u32,
     pub final_timestamp: TimestampScalar,
-    pub circuit_families_proofs: BTreeMap<u8, Vec<GKRProof<BF, E4, DefaultTreeConstructor>>>,
-    pub inits_and_teardowns_proofs: Vec<GKRProof<BF, E4, DefaultTreeConstructor>>,
-    pub delegation_proofs: BTreeMap<u32, Vec<GKRProof<BF, E4, DefaultTreeConstructor>>>,
+    pub circuit_families_proofs: BTreeMap<u8, Vec<GKRProof<BF, EF, DefaultTreeConstructor>>>,
+    pub inits_and_teardowns_proofs: Vec<GKRProof<BF, EF, DefaultTreeConstructor>>,
+    pub delegation_proofs: BTreeMap<u32, Vec<GKRProof<BF, EF, DefaultTreeConstructor>>>,
     pub pow_challenge: u64,
     /// `Some` for `ExecutionKind::Unified` only: the number of trailing
     /// unified circuits that carry real inits-and-teardowns data (the leading

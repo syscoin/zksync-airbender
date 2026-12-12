@@ -17,12 +17,14 @@ const POW_NONCE_SIZE_U32_WORDS: usize = 2;
 const POW_PREIMAGE_SIZE_U32_WORDS: usize = BLAKE2S_DIGEST_SIZE_U32_WORDS + POW_NONCE_SIZE_U32_WORDS;
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Blake2sTranscript<const REDUCED_ROUNDS: bool = true>;
+pub struct Blake2sTranscript<const REDUCED_ROUNDS: bool = true, E = BabyBearExt4>(
+    core::marker::PhantomData<E>,
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Seed(pub [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS]);
 
-impl<const REDUCED_ROUNDS: bool> Blake2sTranscript<REDUCED_ROUNDS> {
+impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
     pub fn commit_initial(input: &[u32]) -> Seed {
         let mut hasher = blake2s_u32::DelegatedBlake2sState::new();
         let mut offset = 0;
@@ -763,16 +765,16 @@ pub fn draw_random_field_elements_impl<
     *seed = state.into_seed();
 }
 
-impl<const REDUCED_ROUNDS: bool> Transcript<BabyBearField, BabyBearExt4>
-    for Blake2sTranscript<REDUCED_ROUNDS>
+impl<const REDUCED_ROUNDS: bool, E: FieldExtension<BabyBearField> + field::Field>
+    Transcript<BabyBearField, E> for Blake2sTranscript<REDUCED_ROUNDS, E>
 {
     type Seed = Seed;
     type Hasher = DelegatedBlake2sState;
 
     const CHALLENGE_POINT_MASS: ChallengePointMass = ChallengePointMass {
-        random_bits: u32::BITS * <BabyBearExt4 as FieldExtension<BabyBearField>>::DEGREE as u32,
+        random_bits: u32::BITS * <E as FieldExtension<BabyBearField>>::DEGREE as u32,
         max_preimages: (u32::MAX / BabyBearField::ORDER + 1)
-            .pow(<BabyBearExt4 as FieldExtension<BabyBearField>>::DEGREE as u32),
+            .pow(<E as FieldExtension<BabyBearField>>::DEGREE as u32),
         max_pow_bits: u32::BITS,
     };
 
@@ -847,37 +849,29 @@ impl<const REDUCED_ROUNDS: bool> Transcript<BabyBearField, BabyBearExt4>
     }
 
     #[inline(always)]
-    fn commit_extension_field_elements(seed: &mut Self::Seed, els: &[BabyBearExt4]) {
-        commit_extension_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, BabyBearExt4>(
-            seed, els,
-        );
+    fn commit_extension_field_elements(seed: &mut Self::Seed, els: &[E]) {
+        commit_extension_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, E>(seed, els);
     }
 
     #[inline(always)]
-    fn draw_random_field_elements(seed: &mut Self::Seed, buffer: &mut [BabyBearExt4]) {
-        draw_random_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, BabyBearExt4>(
-            seed, buffer,
-        );
+    fn draw_random_field_elements(seed: &mut Self::Seed, buffer: &mut [E]) {
+        draw_random_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, E>(seed, buffer);
     }
 
     #[inline(always)]
-    fn draw_fresh_random_field_elements(seed: &mut Self::Seed, buffer: &mut [BabyBearExt4]) {
+    fn draw_fresh_random_field_elements(seed: &mut Self::Seed, buffer: &mut [E]) {
         let mut hasher = DelegatedBlake2sState::new();
         Self::advance_seed_using_hasher(&mut hasher, seed);
-        draw_random_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, BabyBearExt4>(
-            seed, buffer,
-        );
+        draw_random_field_elements_impl::<REDUCED_ROUNDS, BabyBearField, E>(seed, buffer);
     }
 
     #[cfg(feature = "pow")]
     fn draw_random_field_elements_with_pow(
         seed: &Self::Seed,
         pow_bits: u32,
-        buffer: &mut [BabyBearExt4],
+        buffer: &mut [E],
         worker: &worker::Worker,
     ) -> (Self::Seed, u64) {
-        use field::Field;
-
         let (new_seed, pow_challenge) = Self::search_pow(seed, pow_bits, worker);
 
         let mut state = TranscriptState::<REDUCED_ROUNDS>::new(new_seed);
@@ -887,16 +881,13 @@ impl<const REDUCED_ROUNDS: bool> Transcript<BabyBearField, BabyBearExt4>
             for slot in buffer.iter_mut() {
                 // a zero element gives us a correctly-sized `Coeffs` to overwrite,
                 // avoiding `[F; E::DEGREE]` (which would need `generic_const_exprs`).
-                let mut coeffs: [BabyBearField; 4] =
-                    <BabyBearExt4 as FieldExtension<BabyBearField>>::into_coeffs(
-                        BabyBearExt4::ZERO,
-                    );
+                let mut coeffs = E::ZERO.into_coeffs();
                 for c in coeffs.as_mut().iter_mut() {
                     *c = BabyBearField::from_raw_repr_with_reduction(
                         it.next().expect("transcript word"),
                     );
                 }
-                *slot = <BabyBearExt4 as FieldExtension<BabyBearField>>::from_coeffs(coeffs);
+                *slot = <E as FieldExtension<BabyBearField>>::from_coeffs(coeffs);
             }
         }
 

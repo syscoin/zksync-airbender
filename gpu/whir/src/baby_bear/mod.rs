@@ -27,8 +27,8 @@ use gpu_core::primitives::{
 use gpu_hash::blake2s::Digest;
 
 const EXT4_DEGREE: usize = <E4 as FieldExtension<BF>>::DEGREE;
-const LOG_SRC_COLS_PER_COSET: u32 = EXT4_DEGREE.trailing_zeros();
-const _: () = assert!(EXT4_DEGREE.is_power_of_two());
+// Six limbs require the literal column count in the gather ABI.
+const LOG_SRC_COLS_PER_COSET: u32 = EXT4_DEGREE as u32;
 
 /// Where the WHIR oracle's unified Merkle cap should land after its per-coset
 /// trees are committed.
@@ -98,7 +98,11 @@ impl GpuWhirExtensionOracle {
         context: &ProverContext,
     ) -> CudaResult<Self> {
         assert!(!monomial_coeffs.slice().is_empty());
-        assert!(monomial_coeffs.slice().len().is_power_of_two());
+        assert!(trace_len.is_power_of_two());
+        assert_eq!(
+            monomial_coeffs.slice().len(),
+            monomial_coeffs.stride() * EXT4_DEGREE
+        );
         assert!(lde_factor.is_power_of_two());
         assert!(values_per_leaf.is_power_of_two());
         assert!(tree_cap_size.is_power_of_two());
@@ -421,11 +425,11 @@ impl GpuWhirExtensionOracle {
 #[cfg(test)]
 pub(crate) fn e4_coeffs_to_vectorized(coeffs: &[E4]) -> Vec<BF> {
     let trace_len = coeffs.len();
-    let mut vectorized_coeffs = vec![BF::default(); 4 * trace_len];
+    let mut vectorized_coeffs = vec![BF::default(); EXT4_DEGREE * trace_len];
     for i in 0..trace_len {
         let coeff = coeffs[i];
-        let bf_coeffs = [coeff.c0.c0, coeff.c0.c1, coeff.c1.c0, coeff.c1.c1];
-        for j in 0..4 {
+        let bf_coeffs = <E4 as FieldExtension<BF>>::into_coeffs(coeff);
+        for j in 0..EXT4_DEGREE {
             vectorized_coeffs[i + j * trace_len] = bf_coeffs[j];
         }
     }

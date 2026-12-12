@@ -17,9 +17,8 @@ use execution_prover_model::MachineType;
 /// Specifies the execution mode for the prover.
 ///
 /// - `Unrolled`: per-family circuits (split memory / non-memory / I&T).
-/// - `Unified`: the 2^23 reduced-machine unified circuit (single circuit
-///   family, `MachineType::Reduced` only, `ProofProfile::Standard` and/or
-///   `ProofProfile::Compression`).
+/// - `Unified`: 2^24 standard recursion.
+/// - `Unified23`: 2^23 compression steps.
 /// - `Unified22`: the 2^22 unified circuit of the compression layers
 ///   (`MachineType::Reduced`, exactly `ProofProfile::CompressionFinal`).
 /// - `L1Wrap`: the mode-specific Proth120 L1 wrap (`MachineType::Reduced`, exactly
@@ -28,6 +27,7 @@ use execution_prover_model::MachineType;
 pub enum ExecutionKind {
     Unrolled,
     Unified,
+    Unified23,
     Unified22,
     L1Wrap,
 }
@@ -39,6 +39,7 @@ impl ExecutionKind {
         match self {
             Self::Unrolled => None,
             Self::Unified => Some(CircuitType::Unrolled(UnrolledCircuitType::Unified)),
+            Self::Unified23 => Some(CircuitType::Unrolled(UnrolledCircuitType::Unified23)),
             Self::Unified22 => Some(CircuitType::Unrolled(UnrolledCircuitType::Unified22)),
             Self::L1Wrap => Some(match soundness_mode {
                 SoundnessMode::PessimisticConjecture if prover::V33_WRAP22_BENCH => {
@@ -51,7 +52,7 @@ impl ExecutionKind {
     }
 
     pub fn is_unified(self) -> bool {
-        matches!(self, Self::Unified | Self::Unified22)
+        matches!(self, Self::Unified | Self::Unified23 | Self::Unified22)
     }
 
     pub fn is_l1_wrap(self) -> bool {

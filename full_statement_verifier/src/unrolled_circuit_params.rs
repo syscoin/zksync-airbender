@@ -7,21 +7,21 @@ use crate::prover::definitions::GKRExternalChallenges;
 use crate::NonDeterminismSource;
 use verifier_common::errors::ErrorCreator;
 use verifier_common::field::baby_bear::base::BabyBearField;
-use verifier_common::field::baby_bear::ext4::BabyBearExt4;
+use verifier_common::field::baby_bear::ext6::BabyBearExt6;
 
 /// (circuit family, log2 cycles per circuit, verifier)
 pub type UnrolledCircuitVerifier<I, E> = (
     u32,
     u32,
     fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<crate::imports::UnrolledCircuitOutput, <E as ErrorCreator>::Error>,
 );
 
 pub type InitsAndTeardownsVerifier<I, E> =
     fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<crate::imports::InitsAndTeardownsCircuitOutput, <E as ErrorCreator>::Error>;
 
@@ -107,23 +107,18 @@ macro_rules! unrolled_circuit_tables {
     };
 }
 
-unrolled_circuit_tables!(pessimistic_conjecture);
 unrolled_circuit_tables!(ethproofs_soundcalc);
 
 // The inits/teardowns geometry does not depend on the soundness mode.
 const NUM_INIT_WORDS_PER_INIT_TEARDOWN_CIRCUIT: u32 = (1
-    << crate::imports::pessimistic_conjecture::inits_and_teardowns::TRACE_LEN_LOG2)
-    * (crate::imports::pessimistic_conjecture::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);
+    << crate::imports::ethproofs_soundcalc::inits_and_teardowns::TRACE_LEN_LOG2)
+    * (crate::imports::ethproofs_soundcalc::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);
 const MAX_NUM_INIT_WORDS: u32 = 1 << 30; // initialize 1<<30 of 4-byte words
 
 const _: () = const {
     assert!(MAX_NUM_INIT_WORDS.is_multiple_of(NUM_INIT_WORDS_PER_INIT_TEARDOWN_CIRCUIT));
-    assert!(
-        crate::imports::ethproofs_soundcalc::inits_and_teardowns::TRACE_LEN_LOG2
-            == crate::imports::pessimistic_conjecture::inits_and_teardowns::TRACE_LEN_LOG2
-    );
 };
 pub const MAX_INITS_AND_TEARDOWN_CIRCUITS: u32 =
     MAX_NUM_INIT_WORDS / NUM_INIT_WORDS_PER_INIT_TEARDOWN_CIRCUIT;
 pub const TOP_BITS_UPPER_BOUND: u32 = MAX_INITS_AND_TEARDOWN_CIRCUITS
-    * (crate::imports::pessimistic_conjecture::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);
+    * (crate::imports::ethproofs_soundcalc::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);

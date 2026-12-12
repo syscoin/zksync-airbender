@@ -1,5 +1,5 @@
 //! The generated per-circuit verifiers of the `ethproofs_soundcalc` soundness mode
-//! (`verifier/src/generated/<circuit>/ethproofs_soundcalc/`), included by path.
+//! (`verifier/src/generated/<circuit>/native140/`), included by path.
 
 pub mod add_sub_lui_auipc_mop;
 pub mod bigint_with_extended_control;

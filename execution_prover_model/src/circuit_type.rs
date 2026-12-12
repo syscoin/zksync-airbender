@@ -37,7 +37,7 @@ const BLAKE_G_FUNCTION_DOMAIN_SIZE_LOG2: u32 = 22;
 const KECCAK_DOMAIN_SIZE_LOG2: u32 = 22;
 
 const ADD_SUB_DOMAIN_SIZE_LOG2: u32 = 24;
-const UNIFIED_REDUCED_MACHINE_DOMAIN_SIZE_LOG2: u32 = 23;
+const UNIFIED_REDUCED_MACHINE_DOMAIN_SIZE_LOG2: u32 = 24;
 const JUMP_BRANCH_DOMAIN_SIZE_LOG2: u32 = 24;
 const SHIFT_BINARY_DOMAIN_SIZE_LOG2: u32 = 24;
 const LOAD_STORE_WORD_DOMAIN_SIZE_LOG2: u32 = 24;
@@ -74,7 +74,7 @@ impl CircuitType {
                 .prover_config(self.get_domain_size_log2() as usize, soundness_mode);
         }
         self.geometry()
-            .prover_config(compiled, SecurityLevel::Sec100, soundness_mode)
+            .prover_config(compiled, SecurityLevel::Sec152, soundness_mode)
     }
 
     /// The config pinned by the wrap identity, or the default-mode config at `level`.
@@ -283,8 +283,10 @@ pub enum UnrolledCircuitType {
     InitsAndTeardowns,
     Memory(UnrolledMemoryCircuitType),
     NonMemory(UnrolledNonMemoryCircuitType),
-    /// The 2^23 unified reduced-machine circuit of regular recursion.
+    /// The 2^24 unified reduced-machine circuit of regular recursion.
     Unified,
+    /// The 2^23 unified circuit for compression steps.
+    Unified23,
     /// The 2^22 unified reduced-machine circuit of the compression layers:
     /// same family and definition as [`Self::Unified`], distinct geometry
     /// (and so distinct setups, precomputations and proof shape).
@@ -302,6 +304,10 @@ impl UnrolledCircuitType {
             Self::Unified => {
                 <UnifiedReducedMachineCircuit as RiscVCycleCircuit<BabyBearField, true>>::geometry()
             }
+            Self::Unified23 => <UnifiedReducedMachineCircuit<23> as RiscVCycleCircuit<
+                BabyBearField,
+                true,
+            >>::geometry(),
             Self::Unified22 => <UnifiedReducedMachineCircuit2_22 as RiscVCycleCircuit<
                 BabyBearField,
                 true,
@@ -321,6 +327,7 @@ impl UnrolledCircuitType {
             Self::Memory(circuit_type) => circuit_type.get_domain_size_log2(),
             Self::NonMemory(circuit_type) => circuit_type.get_domain_size_log2(),
             Self::Unified => UNIFIED_REDUCED_MACHINE_DOMAIN_SIZE_LOG2,
+            Self::Unified23 => 23,
             Self::Unified22 => UNIFIED_REDUCED_MACHINE_2_22_DOMAIN_SIZE_LOG2,
         }
     }
@@ -331,7 +338,7 @@ impl UnrolledCircuitType {
             Self::InitsAndTeardowns => INITS_AND_TEARDOWNS_FORMAL_CIRCUIT_FAMILY_IDX,
             Self::Memory(circuit_type) => circuit_type.get_family_idx(),
             Self::NonMemory(circuit_type) => circuit_type.get_family_idx(),
-            Self::Unified | Self::Unified22 => REDUCED_MACHINE_CIRCUIT_FAMILY_IDX,
+            Self::Unified | Self::Unified23 | Self::Unified22 => REDUCED_MACHINE_CIRCUIT_FAMILY_IDX,
         }
     }
 
@@ -342,7 +349,7 @@ impl UnrolledCircuitType {
         match self {
             Self::InitsAndTeardowns => INITS_AND_TEARDOWNS_NUM_SETS,
             Self::Memory(_) | Self::NonMemory(_) => 0,
-            Self::Unified => UNIFIED_REDUCED_MACHINE_NUM_INIT_AND_TEARDOWN_SETS,
+            Self::Unified | Self::Unified23 => UNIFIED_REDUCED_MACHINE_NUM_INIT_AND_TEARDOWN_SETS,
             Self::Unified22 => UNIFIED_REDUCED_MACHINE_2_22_NUM_INIT_AND_TEARDOWN_SETS,
         }
     }
@@ -514,6 +521,7 @@ mod prover_config_tests {
             [
                 UnrolledCircuitType::InitsAndTeardowns,
                 UnrolledCircuitType::Unified,
+                UnrolledCircuitType::Unified23,
                 UnrolledCircuitType::Unified22,
                 UnrolledCircuitType::Memory(UnrolledMemoryCircuitType::LoadStoreSubwordOnly),
                 UnrolledCircuitType::Memory(UnrolledMemoryCircuitType::LoadStoreWordOnly),

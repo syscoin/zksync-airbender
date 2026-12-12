@@ -4621,6 +4621,7 @@ dependencies = [
 name = "verifier_generator"
 version = "0.1.0"
 dependencies = [
+ "unified_reduced_machine",
  "cs",
  "proc-macro2",
  "prover",

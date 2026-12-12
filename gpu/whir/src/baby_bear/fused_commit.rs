@@ -10,7 +10,7 @@
 //! writing only the boundary roots; queries rebuild the queried 32-leaf
 //! subtree from the same coefficients and walk the cached upper tree.
 //!
-//! `coeffs` is the existing bit-reversed monomial copy: four BF limb columns
+//! `coeffs` is the existing bit-reversed monomial copy: one BF column per extension limb
 //! of `N`, each bit-reversed over `log_n`. Boundary roots use the existing flat
 //! tree order (tree leaf `bitrev_C(c) * M + row`, root `k` over leaves
 //! `32k .. 32k + 31`). Leaf bytes and Merkle paths use the layouts of the
@@ -227,8 +227,8 @@ fn shape(
     );
     assert_eq!(
         coeffs.len(),
-        4usize << log_n,
-        "coeffs must hold four bit-reversed limb columns of N"
+        super::EXT4_DEGREE << log_n,
+        "coeffs must hold all bit-reversed limb columns of N"
     );
     let log_total_leaves = log_m + log_c;
     assert!(
@@ -243,7 +243,7 @@ fn shape(
 }
 
 fn subwarp_smem_bytes(log_n: u32) -> usize {
-    (4usize << log_n) * core::mem::size_of::<BF>()
+    (super::EXT4_DEGREE << log_n) * core::mem::size_of::<BF>()
 }
 
 fn subwarp_commit_smem_bytes(log_n: u32) -> usize {
@@ -344,7 +344,7 @@ pub(crate) fn query(
     let queries_count = indexes.len();
     assert!(queries_count > 0);
     assert!(queries_count <= u32::MAX as usize);
-    assert_eq!(leaves.len(), queries_count << (log_v + 2));
+    assert_eq!(leaves.len(), (queries_count << log_v) * super::EXT4_DEGREE);
     assert_eq!(
         paths.len(),
         queries_count * layers_count as usize * STATE_SIZE

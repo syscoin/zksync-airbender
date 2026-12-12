@@ -19,7 +19,7 @@ use crate::messages::{
     ProofResult, TracingData,
 };
 use crate::upstream::{
-    Blake2sTranscript, FinalRegisterValue, GKRExternalChallenges, MerkleTreeCapVarLength, BF, E4,
+    Blake2sTranscript, FinalRegisterValue, GKRExternalChallenges, MerkleTreeCapVarLength, BF, EF,
 };
 use crate::CommitmentMode;
 use common_constants::TimestampScalar;

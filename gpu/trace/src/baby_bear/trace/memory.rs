@@ -269,7 +269,9 @@ fn commit_memory_inner<'a, A: GoodAllocator>(
             }
             (
                 CircuitType::Unrolled(
-                    unified @ (UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22),
+                    unified @ (UnrolledCircuitType::Unified
+                    | UnrolledCircuitType::Unified23
+                    | UnrolledCircuitType::Unified22),
                 ),
                 Some(TracingDataDevice::Unrolled(UnrolledTracingDataDevice::Unified(trace))),
             ) => {

@@ -14,7 +14,7 @@ pub(super) fn seed_from_cache<B: ExecutionBackend>(
     proving: bool,
     cache: &mut Option<TraceCache<B::Allocator>>,
     batch_id: u64,
-    external_challenges: Option<&GKRExternalChallenges<BF, E4>>,
+    external_challenges: Option<&GKRExternalChallenges<BF, EF>>,
     proof_caps: &BTreeMap<(CircuitType, usize), Vec<MerkleTreeCapVarLength>>,
     work_requests_sender: &Sender<WorkRequest<B::Allocator, B::Precomputations>>,
     profile: ProofProfile,

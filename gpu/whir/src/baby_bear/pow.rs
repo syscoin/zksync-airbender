@@ -3,7 +3,7 @@ use era_cudart::result::CudaResult;
 use era_cudart::slice::{DeviceSlice, DeviceVariable};
 use gpu_core::allocator::tracker::AllocationPlacement;
 use gpu_core::primitives::context::DeviceAllocation;
-use gpu_core::primitives::field::E4;
+use gpu_core::primitives::field::{E4, EXT_WORDS};
 use gpu_gkr::gkr_ops::assemble_query_indexes;
 use gpu_hash::blake2s::{
     blake2s_pow, reduce_raw_words_to_e4, transcript_pow_update, transcript_squeeze, STATE_SIZE,
@@ -172,7 +172,7 @@ pub fn schedule_draw_e4_challenges_with_pow(
     let nonce_as_u32: &DeviceSlice<u32> = unsafe { nonce_slab_dst.transmute::<u32>() };
     transcript_pow_update(device_seed, &nonce_as_u32[..2], stream)?;
 
-    let e4_words = count * 4;
+    let e4_words = count * EXT_WORDS;
     let padded_words = (e4_words + 1).next_multiple_of(STATE_SIZE);
     let mut d_raw: DeviceAllocation<u32> =
         context.alloc(padded_words, AllocationPlacement::BestFit)?;

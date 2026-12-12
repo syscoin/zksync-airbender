@@ -384,6 +384,10 @@ pub fn generate_whir_initial_round<MW: FieldWrapper>(
                 fold_whir_accumulator(accumulator, alpha, z_initial);
                 round_idx += 1;
             }
+            ::verifier_common::whir::fold_base_openings(
+                accumulator.base_pow_entries.as_mut_slice(),
+                folding_challenges.as_slice(),
+            );
         }
     };
     // The claim point only enters this round through its fold, so a base round that does not
@@ -406,7 +410,7 @@ pub fn generate_whir_initial_round<MW: FieldWrapper>(
     } else {
         (
             quote! {
-                let extended_generator_inv = #field_struct::TWO_ADICITY_GENERATORS_INVERSED[INITIAL_RS_DOMAIN_LOG2];
+                let extended_generator_inv = ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS_INVERSED[INITIAL_RS_DOMAIN_LOG2]);
             },
             quote! {
                 let base_root_inv = extended_generator_inv.pow(query_index as u32);
@@ -764,7 +768,7 @@ pub fn generate_whir_initial_round<MW: FieldWrapper>(
                 let (mut claim_correction, mut current_delinearization_challenge) =
                     accumulate_ood_samples(accumulator, &ood_points, &ood_values, delinearization_challenge);
 
-                let extended_generator = #field_struct::TWO_ADICITY_GENERATORS[INITIAL_RS_DOMAIN_LOG2];
+                let extended_generator = ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS[INITIAL_RS_DOMAIN_LOG2]);
                 #extended_generator_inv_decl
 
                 #query_loop
@@ -871,7 +875,7 @@ pub fn generate_whir_internal_rounds<MW: FieldWrapper>(
     let internal_fold_setup = if cfg!(feature = "eval_leaves") {
         quote! {
             let extended_generator_inv =
-                #field_struct::TWO_ADICITY_GENERATORS_INVERSED[INTERNAL_RS_DOMAIN_LOG2[ir]];
+                ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS_INVERSED[INTERNAL_RS_DOMAIN_LOG2[ir]]);
             let mut high_powers_offsets = LazyVec::<#field_struct, MAX_HIGH_POWERS>::new();
             compute_high_powers_offsets(fold_steps, &mut high_powers_offsets);
             const INTERNAL_FOLD_BUF_HALF: usize = MAX_INTERNAL_VALUES_PER_LEAF / 2;
@@ -991,6 +995,10 @@ pub fn generate_whir_internal_rounds<MW: FieldWrapper>(
                     fold_whir_accumulator(accumulator, alpha, z_initial);
                     round += 1;
                 }
+                ::verifier_common::whir::fold_base_openings(
+                    accumulator.base_pow_entries.as_mut_slice(),
+                    folding_challenges.as_slice(),
+                );
 
                 const CAP_COMMIT_BUF: usize =
                     WHIR_CAP_WORDS.next_multiple_of(BLAKE2S_BLOCK_SIZE_U32_WORDS);
@@ -1016,7 +1024,7 @@ pub fn generate_whir_internal_rounds<MW: FieldWrapper>(
                     accumulate_ood_samples(accumulator, &ood_points, &ood_values, delinearization_challenge);
 
                 let rs_domain_log2 = INTERNAL_RS_DOMAIN_LOG2[ir];
-                let extended_generator = #field_struct::TWO_ADICITY_GENERATORS[rs_domain_log2];
+                let extended_generator = ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS[rs_domain_log2]);
                 let num_cosets = INTERNAL_NUM_COSETS[ir];
                 let num_cosets_log2 = INTERNAL_NUM_COSETS_LOG2[ir];
                 let coset_tree_size = INTERNAL_COSET_TREE_SIZE[ir];
@@ -1167,7 +1175,7 @@ pub fn generate_whir_final_round<MW: FieldWrapper>(
     let final_fold_setup = if cfg!(feature = "eval_leaves") {
         quote! {
             let extended_generator_inv =
-                #field_struct::TWO_ADICITY_GENERATORS_INVERSED[FINAL_RS_DOMAIN_LOG2];
+                ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS_INVERSED[FINAL_RS_DOMAIN_LOG2]);
             let mut high_powers_offsets = LazyVec::<#field_struct, MAX_HIGH_POWERS>::new();
             compute_high_powers_offsets(FINAL_FOLD_STEPS, &mut high_powers_offsets);
             const FINAL_FOLD_BUF_HALF: usize = FINAL_VALUES_PER_LEAF / 2;
@@ -1234,6 +1242,10 @@ pub fn generate_whir_final_round<MW: FieldWrapper>(
                     fold_whir_accumulator(accumulator, alpha, z_initial);
                     round += 1;
                 }
+                ::verifier_common::whir::fold_base_openings(
+                    accumulator.base_pow_entries.as_mut_slice(),
+                    folding_challenges.as_slice(),
+                );
 
                 debug_assert_eq!(
                     accumulator.z_initial_idx + FINAL_MONOMIALS_LEN.trailing_zeros() as usize,
@@ -1264,7 +1276,7 @@ pub fn generate_whir_final_round<MW: FieldWrapper>(
                         ts, FINAL_NUM_QUERIES, FINAL_QUERY_INDEX_BITS, FINAL_DRAW_WORDS,
                     );
 
-                let extended_generator = #field_struct::TWO_ADICITY_GENERATORS[FINAL_RS_DOMAIN_LOG2];
+                let extended_generator = ::verifier_common::whir::QueryPowers::new(#field_struct::TWO_ADICITY_GENERATORS[FINAL_RS_DOMAIN_LOG2]);
                 let oracle_depth = WHIR_ORACLE_DEPTHS[FINAL_ORACLE_DEPTH_IDX];
 
                 #final_fold_setup

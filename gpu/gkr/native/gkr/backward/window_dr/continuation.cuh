@@ -7,7 +7,7 @@ namespace airbender::gkr::backward {
 
 constexpr u32 DR_WINDOW_CONT_PAIRS_PER_TILE = BWD_WINDOW_ROWS_PER_TILE * 8u;
 
-template <typename F> struct alignas(32) dr_window_cell_pair {
+template <typename F> struct alignas(2 * alignof(F)) dr_window_cell_pair {
   F value[2];
 };
 

@@ -4,7 +4,7 @@ use worker::Worker;
 const BLAKE2S_NO_RESULT: u64 = u64::MAX;
 const BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;
 
-impl<const REDUCED_ROUNDS: bool> Blake2sTranscript<REDUCED_ROUNDS> {
+impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
     pub fn search_pow(seed: &Seed, pow_bits: u32, worker: &Worker) -> (Seed, u64) {
         assert!(pow_bits <= 32);
 

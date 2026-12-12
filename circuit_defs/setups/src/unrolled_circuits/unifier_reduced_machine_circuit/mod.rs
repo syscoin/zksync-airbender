@@ -10,16 +10,16 @@ use prover::gkr::prover::setup::GKRSetup;
 /// the compiled artifact is bytecode-independent, the table driver carries the
 /// bytecode-dependent special-table content (from `binary_image`), and the
 /// decoder table is derived from `text_section`.
-pub fn unified_reduced_machine_circuit_setup<A: GoodAllocator + 'static>(
+pub fn unified_reduced_machine_circuit_setup<A: GoodAllocator + 'static, const LOG: u32>(
     binary_image: &[u32],
     text_section: &[u32],
     use_caches: bool,
     worker: &Worker,
 ) -> CircuitSetup<A> {
-    let compiled_circuit = ::unified_reduced_machine::get_circuit(use_caches);
+    let compiled_circuit = ::unified_reduced_machine::get_circuit_for::<LOG>(use_caches);
     let table_driver = ::unified_reduced_machine::get_table_driver(binary_image);
     let trace_len = 1
-        << <::unified_reduced_machine::UnifiedReducedMachineCircuit as RiscVCycleCircuit<
+        << <::unified_reduced_machine::UnifiedReducedMachineCircuit<LOG> as RiscVCycleCircuit<
             BabyBearField,
             true,
         >>::trace_len_log2();
@@ -29,7 +29,7 @@ pub fn unified_reduced_machine_circuit_setup<A: GoodAllocator + 'static>(
         trace_len,
         text_section,
         ::unified_reduced_machine::witness_eval_fn,
-        <::unified_reduced_machine::UnifiedReducedMachineCircuit as RiscVCycleCircuit<
+        <::unified_reduced_machine::UnifiedReducedMachineCircuit<LOG> as RiscVCycleCircuit<
             BabyBearField,
             true,
         >>::geometry(),
@@ -133,22 +133,25 @@ pub(super) fn unified_circuit_setup_from_decoder_parts<A: GoodAllocator + 'stati
 }
 
 /// Construct the selected unified setup from shared decoder rows.
-pub fn unified_reduced_machine_circuit_setup_from_decoder<A: GoodAllocator + 'static>(
+pub fn unified_reduced_machine_circuit_setup_from_decoder<
+    A: GoodAllocator + 'static,
+    const LOG: u32,
+>(
     binary_image: &[u32],
     decoder_table: Vec<Option<cs::gkr_circuits::ExecutorFamilyDecoderData>, A>,
     use_caches: bool,
     worker: &Worker,
 ) -> CircuitSetup<A> {
     unified_circuit_setup_from_decoder_parts(
-        ::unified_reduced_machine::get_circuit(use_caches),
+        ::unified_reduced_machine::get_circuit_for::<LOG>(use_caches),
         ::unified_reduced_machine::get_table_driver(binary_image),
-        1 << <::unified_reduced_machine::UnifiedReducedMachineCircuit as RiscVCycleCircuit<
+        1 << <::unified_reduced_machine::UnifiedReducedMachineCircuit<LOG> as RiscVCycleCircuit<
             BabyBearField,
             true,
         >>::trace_len_log2(),
         decoder_table,
         ::unified_reduced_machine::witness_eval_fn,
-        <::unified_reduced_machine::UnifiedReducedMachineCircuit as RiscVCycleCircuit<
+        <::unified_reduced_machine::UnifiedReducedMachineCircuit<LOG> as RiscVCycleCircuit<
             BabyBearField,
             true,
         >>::geometry(),

@@ -1,7 +1,6 @@
 #pragma once
 #include "gkr/baby_bear/backward/window/window_geometry.cuh"
 #include "gkr/backward/window/r0.cuh"
-#include <type_traits>
 
 namespace airbender::gkr::backward {
 
@@ -59,91 +58,23 @@ DEVICE_FORCEINLINE bwd_window_triplet<bf> bwd_window_bf_term(const bwd_window_de
                                              bwd_window_pair_values(bwd_window_direct_bf(desc, source_b), row, selector));
 }
 
-// Each (cell, limb) accumulates at most four products per record. The program
-// capacity bounds the carry count to fit in a u16, as asserted below. Packing
-// two counts into one register cannot carry into the neighboring half.
-// Reduction precedes the E4 sections and scalar seed.
-static_assert(BWD_WINDOW_PROGRAM_WORD_CAP % BWD_WINDOW_INSTRUCTION_WORDS == 0);
-static_assert(4 * (BWD_WINDOW_PROGRAM_WORD_CAP / BWD_WINDOW_INSTRUCTION_WORDS) < (1u << 16),
-              "packed outer carry halves must hold every BF and wide-linear-E4 contribution");
 struct bwd_window_outer_packed {
-  u64 low[12];
-  u32 hi[6];
-  template <u32 Cell, u32 Pair> DEVICE_FORCEINLINE void add_pair(const u32 a0, const u32 a1, const u32 b) {
-    static_assert(Cell < 3 && Pair < 2, "outer component out of range");
-    // Inputs are copied to local registers before outputs are written, allowing
-    // input/output aliasing without early-clobber constraints.
-    asm volatile("{\n\t"
-                 ".reg .u32 lo0, mid0, lo1, mid1, h, c1;\n\t"
-                 ".reg .pred carry;\n\t"
-                 "mov.b64 {lo0, mid0}, %0;\n\t"
-                 "mov.b64 {lo1, mid1}, %1;\n\t"
-                 "mov.u32 h, %2;\n\t"
-                 "mad.lo.cc.u32 lo0, %3, %5, lo0;\n\t"
-                 "madc.hi.cc.u32 mid0, %3, %5, mid0;\n\t"
-                 "addc.u32 h, h, 0;\n\t"
-                 "mad.lo.cc.u32 lo1, %4, %5, lo1;\n\t"
-                 "madc.hi.cc.u32 mid1, %4, %5, mid1;\n\t"
-                 "addc.u32 c1, 0, 0;\n\t"
-                 "setp.ne.u32 carry, c1, 0;\n\t"
-                 "@carry add.u32 h, h, 65536;\n\t"
-                 "mov.b64 %0, {lo0, mid0};\n\t"
-                 "mov.b64 %1, {lo1, mid1};\n\t"
-                 "mov.u32 %2, h;\n\t"
-                 "}"
-                 : "+l"(low[Cell * 4 + Pair * 2]), "+l"(low[Cell * 4 + Pair * 2 + 1]), "+r"(hi[Cell * 2 + Pair])
-                 : "r"(a0), "r"(a1), "r"(b));
-  }
-  template <u32 Cell, u32 Limb> DEVICE_FORCEINLINE bf reduce() const {
-    static_assert(Cell < 3 && Limb < 4, "outer component out of range");
-    const u32 packed = hi[Cell * 2 + Limb / 2];
-    const u32 half = (Limb & 1) ? (packed >> 16) : (packed & 0xffffu);
-    return bf::add(bf::red_wide(low[Cell * 4 + Limb]), bwd_window_high_word_contribution(half));
-  }
+  e4 sums[3] = {e4::ZERO(), e4::ZERO(), e4::ZERO()};
 };
-static_assert(sizeof(bwd_window_outer_packed) == 12 * 8 + 6 * 4, "packed outer layout drift");
-
-template <u32 Cell> DEVICE_FORCEINLINE void bwd_window_outer_add_cell(bwd_window_outer_packed &outer, const e4 core, const bf value) {
-  outer.template add_pair<Cell, 0>(core[0][0].limb, core[0][1].limb, value.limb);
-  outer.template add_pair<Cell, 1>(core[1][0].limb, core[1][1].limb, value.limb);
-}
-
 DEVICE_FORCEINLINE void bwd_window_outer_add(bwd_window_outer_packed &outer, const e4 core, const bwd_window_triplet<bf> value) {
-  bwd_window_outer_add_cell<0>(outer, core, value.values[0]);
-  bwd_window_outer_add_cell<1>(outer, core, value.values[1]);
-  bwd_window_outer_add_cell<2>(outer, core, value.values[2]);
+#pragma unroll
+  for (unsigned i = 0; i < 3; ++i)
+    outer.sums[i] = e4::fma(core, value.values[i], outer.sums[i]);
 }
-
-// Linear terms contribute only to the two Boolean cells.
 DEVICE_FORCEINLINE void bwd_window_outer_add_linear(bwd_window_outer_packed &outer, const e4 core, const bwd_window_pair<bf> value) {
-  bwd_window_outer_add_cell<0>(outer, core, value.values[0]);
-  bwd_window_outer_add_cell<1>(outer, core, value.values[1]);
+#pragma unroll
+  for (unsigned i = 0; i < 2; ++i)
+    outer.sums[i] = e4::fma(core, value.values[i], outer.sums[i]);
 }
-
-template <u32 Cell> DEVICE_FORCEINLINE e4 bwd_window_reduce_outer_cell(const bwd_window_outer_packed &outer) {
-  return e4(e2(outer.template reduce<Cell, 0>(), outer.template reduce<Cell, 1>()), e2(outer.template reduce<Cell, 2>(), outer.template reduce<Cell, 3>()));
-}
-
 DEVICE_FORCEINLINE void bwd_window_reduce_outer(const bwd_window_outer_packed &outer, e4 (&values)[3]) {
-  values[0] = bwd_window_reduce_outer_cell<0>(outer);
-  values[1] = bwd_window_reduce_outer_cell<1>(outer);
-  values[2] = bwd_window_reduce_outer_cell<2>(outer);
-}
-
-DEVICE_FORCEINLINE void bwd_window_outer_add(bwd_window_u96_accumulator (&outer)[3][4], const e4 core, const bwd_window_triplet<bf> value) {
 #pragma unroll
-  for (u32 cell = 0; cell < 3; ++cell) {
-    outer[cell][0].add_product(core[0][0].limb, value.values[cell].limb);
-    outer[cell][1].add_product(core[0][1].limb, value.values[cell].limb);
-    outer[cell][2].add_product(core[1][0].limb, value.values[cell].limb);
-    outer[cell][3].add_product(core[1][1].limb, value.values[cell].limb);
-  }
-}
-
-DEVICE_FORCEINLINE void bwd_window_reduce_outer(const bwd_window_u96_accumulator (&outer)[3][4], e4 (&values)[3]) {
-#pragma unroll
-  for (u32 cell = 0; cell < 3; ++cell)
-    values[cell] = e4(e2(outer[cell][0].reduce(), outer[cell][1].reduce()), e2(outer[cell][2].reduce(), outer[cell][3].reduce()));
+  for (unsigned i = 0; i < 3; ++i)
+    values[i] = outer.sums[i];
 }
 
 template <bool MayHaveBanked, bool MayNegate>
@@ -208,16 +139,15 @@ DEVICE_FORCEINLINE void bwd_window_accumulate_linear_tail(const bwd_window_desc 
 // A group header names a shared E4 coefficient followed by product_prefix
 // products and arity - product_prefix linear terms. The lowering rejects
 // groups with exactly one product.
-template <bool MayHaveBanked, bool MayReduce, bool LinearTails, bool MayNegate, bool PcEnd, bool NonEmptyProducts, typename Outer>
+template <bool MayHaveBanked, bool MayReduce, bool LinearTails, bool MayNegate, bool PcEnd, bool NonEmptyProducts>
 DEVICE_FORCEINLINE u32 bwd_window_execute_bf_atom(const bwd_window_desc &desc, const u16 *program, const bwd_window_instruction head, u32 pc, const u32 row,
-                                                  const bwd_window_selector_pair selector, Outer &outer) {
+                                                  const bwd_window_selector_pair selector, bwd_window_outer_packed &outer) {
   if (head.opcode != BWD_WINDOW_OPCODE_GROUP_BF) {
     const bool linear = head.opcode == BWD_WINDOW_OPCODE_LINEAR_BF || head.opcode == BWD_WINDOW_OPCODE_LINEAR_BF_PROCEDURAL;
     // Linear terms vanish on infinity selectors, including their coefficient loads.
     if (linear && selector.has_infinity())
       return pc;
     if constexpr (NonEmptyProducts) {
-      static_assert(!std::is_same_v<Outer, bwd_window_u96_accumulator[3][4]>, "the two-cell linear path is defined for the packed accumulator");
       if (linear) {
         bwd_window_outer_add_linear(outer, bwd_window_signed_coefficient<MayNegate>(head.factor),
                                     bwd_window_bf_linear_pair(desc, head.opcode, head.source_a, row, selector));
@@ -298,47 +228,19 @@ DEVICE_FORCEINLINE u32 bwd_window_execute_bf_atom(const bwd_window_desc &desc, c
   return pc;
 }
 
-// Four BF limbs use consecutive basis-scaled coefficient slots, allowing E4
-// linear terms to share the BF deferred accumulators.
-DEVICE_FORCEINLINE void bwd_window_accumulate_linear_wide(const bwd_window_desc &desc, const bwd_window_instruction instruction, const u32 row,
-                                                          const bwd_window_selector_pair selector, bwd_window_u96_accumulator (&outer)[3][4]) {
-  if (selector.has_infinity())
-    return;
-  const auto source = bwd_window_pair_values(bwd_window_direct_e4(desc, instruction.source_a), row, selector);
-  const bf source_zero[4]{source.values[0][0][0], source.values[0][0][1], source.values[0][1][0], source.values[0][1][1]};
-  const bf source_one[4]{source.values[1][0][0], source.values[1][0][1], source.values[1][1][0], source.values[1][1][1]};
-#pragma unroll
-  for (u32 limb = 0; limb < 4; ++limb) {
-    const e4 basis = bwd_window_coefficient(static_cast<u16>(instruction.factor + limb));
-    outer[0][0].add_product(basis[0][0].limb, source_zero[limb].limb);
-    outer[0][1].add_product(basis[0][1].limb, source_zero[limb].limb);
-    outer[0][2].add_product(basis[1][0].limb, source_zero[limb].limb);
-    outer[0][3].add_product(basis[1][1].limb, source_zero[limb].limb);
-    outer[1][0].add_product(basis[0][0].limb, source_one[limb].limb);
-    outer[1][1].add_product(basis[0][1].limb, source_one[limb].limb);
-    outer[1][2].add_product(basis[1][0].limb, source_one[limb].limb);
-    outer[1][3].add_product(basis[1][1].limb, source_one[limb].limb);
-  }
-}
-
+// The first basis element is one. Multiplying by the complete source
+// keeps all six limbs without changing the instruction or bank encoding.
 DEVICE_FORCEINLINE void bwd_window_accumulate_linear_wide(const bwd_window_desc &desc, const bwd_window_instruction instruction, const u32 row,
                                                           const bwd_window_selector_pair selector, bwd_window_outer_packed &outer) {
   if (selector.has_infinity())
     return;
   const auto source = bwd_window_pair_values(bwd_window_direct_e4(desc, instruction.source_a), row, selector);
-  const bf source_zero[4]{source.values[0][0][0], source.values[0][0][1], source.values[0][1][0], source.values[0][1][1]};
-  const bf source_one[4]{source.values[1][0][0], source.values[1][0][1], source.values[1][1][0], source.values[1][1][1]};
+  const e4 coefficient = bwd_window_coefficient(instruction.factor);
 #pragma unroll
-  for (u32 limb = 0; limb < 4; ++limb) {
-    const e4 basis = bwd_window_coefficient(static_cast<u16>(instruction.factor + limb));
-    outer.template add_pair<0, 0>(basis[0][0].limb, basis[0][1].limb, source_zero[limb].limb);
-    outer.template add_pair<0, 1>(basis[1][0].limb, basis[1][1].limb, source_zero[limb].limb);
-    outer.template add_pair<1, 0>(basis[0][0].limb, basis[0][1].limb, source_one[limb].limb);
-    outer.template add_pair<1, 1>(basis[1][0].limb, basis[1][1].limb, source_one[limb].limb);
-  }
+  for (unsigned i = 0; i < 2; ++i)
+    outer.sums[i] = e4::fma(coefficient, source.values[i], outer.sums[i]);
 }
 
-// Negating one operand negates all three product cells.
 template <typename T> DEVICE_FORCEINLINE bwd_window_pair<T> bwd_window_negate_pair(const bwd_window_pair<T> pair) {
   return {{T::neg(pair.values[0]), T::neg(pair.values[1])}};
 }
@@ -418,8 +320,7 @@ DEVICE_FORCEINLINE void bwd_window_evaluate_selector(const bwd_window_desc &desc
   constexpr bool linear_tails = (Shape & BWD_WINDOW_SHAPE_BF_LINEAR_TAIL) != 0;
   constexpr bool pc_end = unit_groups || linear_tails;
   const u16 *program = desc.program;
-  using OuterType = std::conditional_t<pc_end, bwd_window_outer_packed, bwd_window_u96_accumulator[3][4]>;
-  OuterType outer{};
+  bwd_window_outer_packed outer{};
   u32 pc = start;
   constexpr bool bf_may_have_banked = (Shape & BWD_WINDOW_SHAPE_BF_BANKED_IMMEDIATE) != 0;
   constexpr bool bf_may_reduce = (Shape & BWD_WINDOW_SHAPE_BF_INNER_REDUCTION) != 0;

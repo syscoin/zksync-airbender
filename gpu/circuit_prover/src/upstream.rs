@@ -51,7 +51,10 @@ pub(crate) use prover::gkr::prover_config::BaseColumns;
 pub(crate) use prover::gkr::prover_config::{ProofProfile, ProverConfig};
 pub(crate) use prover::merkle_trees::keccak256_for_everything_tree::Keccak256MerkleTreeWithCap;
 pub(crate) use prover::merkle_trees::DefaultTreeConstructor;
-pub(crate) use prover::transcript::Blake2sTranscript;
+pub(crate) type Blake2sTranscript = prover::transcript::Blake2sTranscript<
+    { prover::definitions::USE_REDUCED_BLAKE2_ROUNDS },
+    gpu_core::primitives::field::E4,
+>;
 
 // -----------------------------------------------------------------------
 // Test-only upstream items — the e2e suite (tests/) imports these via

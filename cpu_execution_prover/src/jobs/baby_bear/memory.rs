@@ -11,7 +11,7 @@ use crate::upstream::{
     DefaultBabyBearBackend, DefaultTreeConstructor, DelegationAbiDescription, DelegationWitness,
     GenericAllocationPool, KeccakChi5AbiDescription, KeccakColumnParityAbiDescription,
     KeccakSpecial5AbiDescription, KeccakThetaRhoAbiDescription, MerkleTreeCapVarLength,
-    ProverConfig, RsCodewordSource, TwiddleSetOps, UnrolledCircuitWitnessEvalFn, BF, E4,
+    ProverConfig, RsCodewordSource, TwiddleSetOps, UnrolledCircuitWitnessEvalFn, BF, EF,
 };
 use execution_prover::backend::CircuitPrecomputation;
 use execution_prover::messages::{MemoryCommitmentRequest, MemoryCommitmentResult};
@@ -55,9 +55,11 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
         CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => {
             panic!("L1Wrap requires its typed proof request")
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22)
-            if config.commitment_mode == CommitmentMode::MergedMemoryAndWitness =>
-        {
+        CircuitType::Unrolled(
+            UnrolledCircuitType::Unified
+            | UnrolledCircuitType::Unified23
+            | UnrolledCircuitType::Unified22,
+        ) if config.commitment_mode == CommitmentMode::MergedMemoryAndWitness => {
             let (witness, _) = super::proof::build_witness(
                 &precomputations,
                 circuit_type,
@@ -74,7 +76,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
                 )
                 .get_cap()
             } else {
-                commit_merged_memory_and_witness_subtrees::<BF, E4, DefaultTreeConstructor, _>(
+                commit_merged_memory_and_witness_subtrees::<BF, EF, DefaultTreeConstructor, _>(
                     &jobs.backend,
                     &witness,
                     &*twiddles,
@@ -104,7 +106,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             let rows = rows(trace);
             commit_memory_tree_for_unrolled_nonmem_circuits::<
                 BF,
-                E4,
+                EF,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -136,7 +138,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             let rows = rows(trace);
             commit_memory_tree_for_unrolled_mem_circuits::<
                 BF,
-                E4,
+                EF,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -151,7 +153,11 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
                 worker,
             )
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22) => {
+        CircuitType::Unrolled(
+            UnrolledCircuitType::Unified
+            | UnrolledCircuitType::Unified23
+            | UnrolledCircuitType::Unified22,
+        ) => {
             let Some(TracingDataHost::Unrolled(UnrolledTracingDataHost::Unified(trace))) =
                 tracing_data.as_ref()
             else {
@@ -168,7 +174,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             let sets = teardown_sets(&precomputations, inits_and_teardowns.as_ref());
             commit_memory_tree_for_unified_circuits::<
                 BF,
-                E4,
+                EF,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -193,7 +199,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             let sets = teardown_sets(&precomputations, inits_and_teardowns.as_ref());
             commit_memory_tree_for_inits_and_teardowns::<
                 BF,
-                E4,
+                EF,
                 DefaultTreeConstructor,
                 Global,
                 Global,
@@ -330,7 +336,7 @@ fn commit_delegation<
     let rows = rows(trace);
     commit_memory_tree_for_delegation_circuit::<
         BF,
-        E4,
+        EF,
         DefaultTreeConstructor,
         Global,
         Global,

@@ -115,7 +115,7 @@ pub fn circuit_types_for_variant(
                     .map(UnrolledCircuitType::NonMemory);
             memory.chain(non_memory).collect()
         }
-        ExecutionKind::Unified | ExecutionKind::Unified22 => {
+        ExecutionKind::Unified | ExecutionKind::Unified23 | ExecutionKind::Unified22 => {
             assert_eq!(
                 machine,
                 MachineType::Reduced,
@@ -142,6 +142,7 @@ pub fn build_unrolled_setup(
 ) -> CanonicalCircuitSetup {
     let kind = match circuit_type {
         UnrolledCircuitType::Unified => ExecutionKind::Unified,
+        UnrolledCircuitType::Unified23 => ExecutionKind::Unified23,
         UnrolledCircuitType::Unified22 => ExecutionKind::Unified22,
         _ => ExecutionKind::Unrolled,
     };
@@ -158,17 +159,26 @@ pub fn build_unrolled_setup_with_preprocessing(
     let family_idx = match circuit_type {
         UnrolledCircuitType::Memory(c) => c.get_family_idx(),
         UnrolledCircuitType::NonMemory(c) => c.get_family_idx(),
-        UnrolledCircuitType::Unified => {
+        UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23 => {
             let decoder = preprocessing.decoder_tables
                 [&common_constants::REDUCED_MACHINE_CIRCUIT_FAMILY_IDX]
                 .clone();
             return CanonicalCircuitSetup::Riscv(
-                unified_reduced_machine_circuit_setup_from_decoder::<Global>(
-                    binary_image,
-                    decoder,
-                    true,
-                    worker,
-                ),
+                if circuit_type == UnrolledCircuitType::Unified23 {
+                    unified_reduced_machine_circuit_setup_from_decoder::<Global, 23>(
+                        binary_image,
+                        decoder,
+                        true,
+                        worker,
+                    )
+                } else {
+                    unified_reduced_machine_circuit_setup_from_decoder::<Global, 24>(
+                        binary_image,
+                        decoder,
+                        true,
+                        worker,
+                    )
+                },
             );
         }
         UnrolledCircuitType::Unified22 => {
@@ -211,6 +221,7 @@ pub fn build_unrolled_setup_with_preprocessing(
         }
         UnrolledCircuitType::InitsAndTeardowns
         | UnrolledCircuitType::Unified
+        | UnrolledCircuitType::Unified23
         | UnrolledCircuitType::Unified22 => unreachable!(),
     };
     CanonicalCircuitSetup::Riscv(setup)

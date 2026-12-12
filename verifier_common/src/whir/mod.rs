@@ -8,6 +8,35 @@ use crate::USE_REDUCED_BLAKE2_ROUNDS;
 use blake2s_u32::{DelegatedBlake2sState, BLAKE2S_DIGEST_SIZE_U32_WORDS};
 use non_determinism_source::U32WordNonDeterminismSource;
 
+/// A round reuses the same generator across all openings. Row i contains
+/// every power for one hexadecimal digit at offset 4*i in a u32 query.
+pub struct QueryPowers<F: field::Field>([[F; 16]; 8]);
+
+impl<F: field::Field> QueryPowers<F> {
+    pub fn new(mut generator: F) -> Self {
+        let mut rows = [[F::ONE; 16]; 8];
+        for row in &mut rows {
+            let mut power = generator;
+            for slot in &mut row[1..] {
+                *slot = power;
+                power.mul_assign(&generator);
+            }
+            generator = power;
+        }
+        Self(rows)
+    }
+
+    #[inline(always)]
+    pub fn pow(&self, mut index: u32) -> F {
+        let mut product = F::ONE;
+        for row in &self.0 {
+            product.mul_assign(&row[(index & 15) as usize]);
+            index >>= 4;
+        }
+        product
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct WhirPowEntry<E: Copy> {
     pub current_scalar: E,
@@ -21,6 +50,62 @@ pub struct WhirBasePowEntry<F: Copy, E: Copy> {
     pub current_scalar: F,
     pub prefactor: E,
     pub coefficient: E,
+}
+
+/// Each queried base point s contributes (1-a) + (2a-1)s, then s is
+/// squared. Expand several such factors once per round so each point
+/// needs one extension product and otherwise only base-field scaling.
+pub fn fold_base_openings<F: field::Field, E: field::Field + field::FieldExtension<F>>(
+    entries: &mut [WhirBasePowEntry<F, E>],
+    challenges: &[E],
+) {
+    if entries.is_empty() {
+        return;
+    }
+    const BATCH: usize = 2;
+    let chunks = challenges.chunks_exact(BATCH);
+    let tail = chunks.remainder();
+    for batch in chunks {
+        let mut coeffs = [E::ONE; 1 << BATCH];
+        let mut len = 1;
+        for alpha in batch {
+            let mut c = E::ONE;
+            c.sub_assign(alpha);
+            let mut d = *alpha;
+            d.sub_assign(&c);
+            for i in 0..len {
+                let mut high = coeffs[i];
+                high.mul_assign(&d);
+                coeffs[i + len] = high;
+                coeffs[i].mul_assign(&c);
+            }
+            len *= 2;
+        }
+        for entry in &mut *entries {
+            let mut eq = coeffs[len - 1];
+            for coeff in coeffs[..len - 1].iter().rev() {
+                let mut t = *coeff;
+                t.add_assign_product_with_base(&eq, &entry.current_scalar);
+                eq = t;
+            }
+            entry.prefactor.mul_assign(&eq);
+            for _ in batch {
+                entry.current_scalar.square();
+            }
+        }
+    }
+    for alpha in tail {
+        let mut c = E::ONE;
+        c.sub_assign(alpha);
+        let mut d = *alpha;
+        d.sub_assign(&c);
+        for entry in &mut *entries {
+            let mut eq = c;
+            eq.add_assign_product_with_base(&d, &entry.current_scalar);
+            entry.prefactor.mul_assign(&eq);
+            entry.current_scalar.square();
+        }
+    }
 }
 
 pub struct WhirAccumulator<F: Copy, E: Copy, const MAX_POW: usize, const MAX_OOD: usize> {

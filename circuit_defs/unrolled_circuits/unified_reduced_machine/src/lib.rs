@@ -18,7 +18,7 @@ use prover::gkr::witness_gen::oracles::UnifiedRiscvCircuitOracle;
 pub use common_constants::circuit_families::REDUCED_MACHINE_CIRCUIT_FAMILY_IDX as FAMILY_IDX;
 
 /// The unified circuit at trace length `2^LOG2`. The default is the
-/// 2^23 shape; the compression uses the 2^22 specialization with the same witness.
+/// 2^24 standard recursion shape. Compression uses the separate 2^23 and 2^22 shapes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct UnifiedReducedMachineCircuit<const LOG2: u32 = { TRACE_LEN_LOG2 }>;
 
@@ -71,7 +71,7 @@ impl<F: PrimeField, const LOG2: u32> circuit_common::RiscVCycleCircuit<F, true>
 /// log2 of the unified trace length, usable in `const` contexts. The source of
 /// truth is the circuit's `prover_config` (`trace_len_log2`); the
 /// `trace_len_matches_prover_config` test guards this literal against it.
-pub const TRACE_LEN_LOG2: u32 = 23;
+pub const TRACE_LEN_LOG2: u32 = 24;
 pub const MAX_ROM_SIZE: usize = common_constants::rom::ROM_BYTE_SIZE;
 pub const ROM_ADDRESS_SPACE_SECOND_WORD_BITS: usize = common_constants::rom::ROM_SECOND_WORD_BITS;
 
@@ -79,7 +79,13 @@ pub const ROM_ADDRESS_SPACE_SECOND_WORD_BITS: usize = common_constants::rom::ROM
 /// shape is bytecode-independent (special-table *content* is supplied at
 /// table-driver/setup time), so this takes no bytecode.
 pub fn get_circuit(use_caches: bool) -> cs::gkr_compiler::GKRCircuitArtifact<BabyBearField> {
-    circuit_common::risc_v_with_mem_get_circuit::<BabyBearField, UnifiedReducedMachineCircuit>(
+    get_circuit_for::<TRACE_LEN_LOG2>(use_caches)
+}
+
+pub fn get_circuit_for<const LOG: u32>(
+    use_caches: bool,
+) -> cs::gkr_compiler::GKRCircuitArtifact<BabyBearField> {
+    circuit_common::risc_v_with_mem_get_circuit::<BabyBearField, UnifiedReducedMachineCircuit<LOG>>(
         use_caches,
         &[],
     )

@@ -112,6 +112,11 @@ const fn pow_bits_for_target_security(
 }
 
 pub const fn memory_delegation_pow_bits(level: ::prover::definitions::SecurityLevel) -> usize {
+    // The Ext6 CPU schedules use the same 19 work bits across host and guest.
+    // The per-term memory budget is checked separately for each layout.
+    if matches!(level, ::prover::definitions::SecurityLevel::Sec152) {
+        return 19;
+    }
     pow_bits_for_target_security(
         level.security_bits(),
         BABYBEAR_EXT4_SIZE_LOG2,
@@ -120,7 +125,7 @@ pub const fn memory_delegation_pow_bits(level: ::prover::definitions::SecurityLe
 }
 
 pub const MEMORY_DELEGATION_POW_BITS: usize =
-    memory_delegation_pow_bits(::prover::definitions::SecurityLevel::Sec100);
+    memory_delegation_pow_bits(::prover::definitions::SecurityLevel::Sec152);
 
 #[cfg(test)]
 mod memory_delegation_pow_tests {

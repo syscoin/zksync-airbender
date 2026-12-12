@@ -64,7 +64,9 @@ const fn production_fwd_vm_kernel(circuit_type: CircuitType) -> GkrFwdVmReleaseS
                 UnrolledNonMemoryCircuitType::MulDivUnsigned => ab_gkr_fwd_vm_b8_kernel,
                 UnrolledNonMemoryCircuitType::ShiftBinary => ab_gkr_fwd_vm_b8_kernel,
             },
-            UnrolledCircuitType::Unified => ab_gkr_fwd_vm_b8_kernel,
+            UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23 => {
+                ab_gkr_fwd_vm_b8_kernel
+            }
             UnrolledCircuitType::Unified22 => ab_gkr_fwd_vm_b8_kernel,
         },
     }

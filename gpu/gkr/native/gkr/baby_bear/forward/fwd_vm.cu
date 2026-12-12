@@ -29,7 +29,7 @@ constexpr u32 SPECIAL_NEG_ONE = 2;
 
 // --- warp-partitioned bucket smem cell file ------------------------------------
 // The block's cell file is partitioned into per-warp partitions of contiguous
-// shared memory. No
+// shared memory. The byte counts below describe the default profile. No
 // warp ever touches another warp's partition, so inter-warp races are
 // structurally impossible. Within a partition, bucket b owns the contiguous
 // 512-B chunk at `b * 512`. The instruction's field bit selects one of two
@@ -63,9 +63,9 @@ constexpr u32 SPECIAL_NEG_ONE = 2;
 constexpr u32 FWD_VM_WARP_LANES = 32;                                    // hardware warp size
 constexpr u32 FWD_VM_WARP_SHIFT = 5;                                     // log2(FWD_VM_WARP_LANES)
 constexpr u32 FWD_VM_LANE_MASK = FWD_VM_WARP_LANES - 1;                  // threadIdx.x & mask -> lane
-constexpr u32 FWD_VM_E4_WORDS = 4;                                       // u32 words per e4 limb vector
-constexpr u32 FWD_VM_BUCKET_WORDS = FWD_VM_WARP_LANES * FWD_VM_E4_WORDS; // 128 words = one 512-B chunk
-constexpr u32 FWD_VM_BF_PER_BUCKET = FWD_VM_E4_WORDS;                    // bf cells per bucket (4 lines of 32)
+constexpr u32 FWD_VM_E4_WORDS = BB_EXT_WORDS;                            // u32 words per e4 limb vector
+constexpr u32 FWD_VM_BUCKET_WORDS = FWD_VM_WARP_LANES * FWD_VM_E4_WORDS; // one physical extension bucket
+constexpr u32 FWD_VM_BF_PER_BUCKET = 4;                                  // bf cells per bucket (4 lines of 32)
 constexpr u32 FWD_VM_BF_SUB_MASK = FWD_VM_BF_PER_BUCKET - 1;             // bf cell & mask -> line in bucket
 constexpr u32 FWD_VM_BF_BUCKET_SHIFT = 2;                                // log2(FWD_VM_BF_PER_BUCKET); bf cell >> shift -> bucket
 constexpr u32 FWD_VM_BUCKETS = 4;
@@ -83,18 +83,22 @@ DEVICE_FORCEINLINE bf smem_ld_bf(const bf *cells, const u32 cell) { return cells
 
 DEVICE_FORCEINLINE void smem_st_bf(bf *cells, const u32 cell, const bf v) { cells[smem_bf_unit(cell)] = v; }
 
-// Ext cell = the lane's 16-B slice of the bucket chunk: a single
-// lds.128/sts.128 via uint4 (the file base is 16-B aligned and the word offset
-// is a multiple of 4, so the vector access is legal).
+// The VM still numbers four base cells per bucket. Lay out six lines
+// physically so all six words of the extension belong to the same lane.
 DEVICE_FORCEINLINE e4 smem_ld_e4(const bf *cells, const u32 bucket) {
-  const uint4 v =
-      *reinterpret_cast<const uint4 *>(cells + smem_warp_base() + bucket * FWD_VM_BUCKET_WORDS + (threadIdx.x & FWD_VM_LANE_MASK) * FWD_VM_E4_WORDS);
-  return *reinterpret_cast<const e4 *>(&v);
+  bf limbs[BB_EXT_WORDS];
+  const unsigned start = smem_bf_unit(bucket << FWD_VM_BF_BUCKET_SHIFT);
+#pragma unroll
+  for (unsigned i = 0; i < BB_EXT_WORDS; ++i)
+    limbs[i] = cells[start + i * FWD_VM_WARP_LANES];
+  return e4(limbs);
 }
 
 DEVICE_FORCEINLINE void smem_st_e4(bf *cells, const u32 bucket, const e4 v) {
-  *reinterpret_cast<uint4 *>(cells + smem_warp_base() + bucket * FWD_VM_BUCKET_WORDS + (threadIdx.x & FWD_VM_LANE_MASK) * FWD_VM_E4_WORDS) =
-      *reinterpret_cast<const uint4 *>(&v);
+  const unsigned start = smem_bf_unit(bucket << FWD_VM_BF_BUCKET_SHIFT);
+#pragma unroll
+  for (unsigned i = 0; i < BB_EXT_WORDS; ++i)
+    cells[start + i * FWD_VM_WARP_LANES] = v.base_coefficient_from_flat_idx(i);
 }
 
 struct fwd_vm_source_coordinate {

@@ -69,12 +69,9 @@ mod tests {
     }
 
     fn random_e4<R: Rng>(rng: &mut R) -> E4 {
-        E4::from_array_of_base([
-            BaseField::from_u128_with_reduction(rng.random()),
-            BaseField::from_u128_with_reduction(rng.random()),
-            BaseField::from_u128_with_reduction(rng.random()),
-            BaseField::from_u128_with_reduction(rng.random()),
-        ])
+        E4::from_array_of_base(std::array::from_fn(|_| {
+            BaseField::from_u128_with_reduction(rng.random())
+        }))
     }
 
     #[test]

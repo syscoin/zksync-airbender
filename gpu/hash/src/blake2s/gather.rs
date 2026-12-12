@@ -17,7 +17,7 @@ use super::{assert_reduction_layers, checked_u32, partial_path_block_config, Dig
 use gpu_core::primitives::device_structures::{
     DeviceMatrixChunkImpl, DeviceMatrixChunkMutImpl, MutPtrAndStride, PtrAndStride,
 };
-use gpu_core::primitives::field::{BF, E4};
+use gpu_core::primitives::field::{BF, E4, EXT_WORDS};
 use gpu_core::primitives::utils::{
     get_grid_block_dims_for_threads_count, LOG_WARP_SIZE, WARP_SIZE,
 };
@@ -237,7 +237,8 @@ pub fn gather_leaves_for_queries_from_ntt(
         log_lde_factor >= 1,
         "WHIR oracle requires log_lde_factor >= 1"
     );
-    assert!(log_lde_factor + log_src_cols_per_coset < 32);
+    assert_eq!(log_src_cols_per_coset, EXT_WORDS as u32);
+    assert!(log_lde_factor < 32 - EXT_WORDS.ilog2());
     assert!(log_packed_leaf_count + log_values_per_leaf <= trace_len.trailing_zeros());
     assert_eq!(
         trace_len,
@@ -246,12 +247,12 @@ pub fn gather_leaves_for_queries_from_ntt(
     );
     // Queries can hit any natural coset, so the kernel may read the whole
     // consolidated NTT backing: trace_len rows x (lde_factor * src_cols) cols.
-    let required_ntt_bf = (trace_len as usize) << (log_lde_factor + log_src_cols_per_coset);
+    let required_ntt_bf = ((trace_len as usize) << log_lde_factor) * EXT_WORDS;
     assert!(ntt_output.len() >= required_ntt_bf);
     let indexes_len = query_indexes.len();
     assert!(indexes_len <= u32::MAX as usize);
     let indexes_count = indexes_len as u32;
-    let dst_cols = (1u32 << log_src_cols_per_coset) << log_values_per_leaf;
+    let dst_cols = (EXT_WORDS as u32) << log_values_per_leaf;
     assert!(
         dst_cols <= 65535,
         "dst_cols {dst_cols} exceeds the CUDA grid-Y limit"
@@ -637,8 +638,9 @@ pub fn gather_merkle_paths_partial_for_queries_from_ntt(
     );
     // Queries can hit any natural coset, so the kernel may read the whole
     // consolidated NTT backing.
-    assert!(natural_log_lde_factor + log_src_cols_per_coset < 32);
-    let required_ntt_bf = (trace_len as usize) << (natural_log_lde_factor + log_src_cols_per_coset);
+    assert_eq!(log_src_cols_per_coset, EXT_WORDS as u32);
+    assert!(natural_log_lde_factor < 32 - EXT_WORDS.ilog2());
+    let required_ntt_bf = ((trace_len as usize) << natural_log_lde_factor) * EXT_WORDS;
     assert!(ntt_output.len() >= required_ntt_bf);
     // Full partial-tree pyramid slab, in u32 words.
     let required_partial_tree =
@@ -718,10 +720,10 @@ const GKR_GATHER_MAX_ADDRESSES: usize = 1280;
 struct GpuGatherEAddressesDesc {
     /// Number of populated entries in `src_ptrs`.
     num_addresses: u32,
-    /// Number of E4 elements gathered per source address.
+    /// Lane count per source address, measured in u32 words in the mixed-width build.
     elements_per_addr: u32,
     /// Source device pointers (one per address). Each is treated as a
-    /// `const u32 *` referring to `elements_per_addr * 4` u32 words.
+    /// `const u32 *`.
     src_ptrs: [u64; GKR_GATHER_MAX_ADDRESSES],
 }
 
@@ -799,9 +801,9 @@ pub fn gather_tree_caps_inline(
 /// allocations must stay valid until the launched kernel completes on
 /// `stream` (stream-ordered reclamation satisfies this). Production callers
 /// must respect `GKR_GATHER_MAX_ADDRESSES`.
-pub fn gather_e_addresses(
+pub fn gather_e_addresses<T>(
     src_ptrs: &[u64],
-    dst: &mut DeviceSlice<E4>,
+    dst: &mut DeviceSlice<T>,
     stream: &CudaStream,
 ) -> CudaResult<()> {
     let num_addresses = src_ptrs.len();
@@ -820,14 +822,18 @@ pub fn gather_e_addresses(
     );
     let elements_per_addr = (dst.len() / num_addresses) as u32;
     assert!(elements_per_addr > 0);
+    // Proth120 and BabyBear share this kernel but their element sizes differ.
+    assert!(size_of::<T>() == 16 || size_of::<T>() == size_of::<E4>());
+    let words_per_addr = elements_per_addr
+        .checked_mul((size_of::<T>() / 4) as u32)
+        .unwrap();
     let mut desc = GpuGatherEAddressesDesc {
         num_addresses: num_addresses as u32,
-        elements_per_addr,
+        elements_per_addr: words_per_addr,
         ..Default::default()
     };
     desc.src_ptrs[..num_addresses].copy_from_slice(src_ptrs);
-    // Each E4 = 4 u32 words; cap thread count to a reasonable warp multiple.
-    let words_per_addr = elements_per_addr.saturating_mul(4);
+    // Cap thread count to a reasonable warp multiple.
     let threads_per_block = std::cmp::min(words_per_addr, 64u32);
     let config = CudaLaunchConfig::basic(num_addresses as u32, threads_per_block, stream);
     let args = GatherEAddressesArguments::new(desc, dst.as_mut_ptr() as *mut u32);

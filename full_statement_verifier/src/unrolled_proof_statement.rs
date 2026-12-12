@@ -32,12 +32,12 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         u32,
         u32,
         fn(
-            &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+            &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
             &mut I,
         ) -> Result<crate::imports::UnrolledCircuitOutput, E::Error>,
     )],
     inits_and_teardowns_verifier: fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<
         crate::imports::InitsAndTeardownsCircuitOutput,
@@ -47,7 +47,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     delegation_circuits_params: &[DelegationCircuitSetupData<{ prover::definitions::DEFAULT_CAP_SIZE }>;
          NUM_DELEGATION_CIRCUIT_TYPES],
     delegation_circuits_verifiers: &[fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<crate::imports::DelegationCircuitOutput, E::Error>;
          NUM_DELEGATION_CIRCUIT_TYPES],
@@ -102,22 +102,27 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     transcript.absorb(&final_pc_buffer);
 
     // continue with main RISC-V cycles
-    let mut read_set_product_accumulator = BabyBearExt4::ONE;
-    let mut write_set_product_accumulator = BabyBearExt4::ONE;
+    const {
+        assert!(!REDUCED_ROUNDS);
+    }
+    let mut read_set_product_accumulator = BabyBearExt6::ONE;
+    let mut write_set_product_accumulator = BabyBearExt6::ONE;
 
     // NOTE: in unrolled circuits we do have contribution from setup values into
     // memory or delegation, so we skip setups here (same as we do with delegation circuits in general)
 
     // read external challenges
     let external_challenges =
-        ::verifier_common::read_external_challenges::<BabyBearField, BabyBearExt4, I>(nd_source);
+        ::verifier_common::read_external_challenges::<BabyBearField, BabyBearExt6, I>(nd_source);
 
+    let mut meter = crate::native_count::Count::default();
     let mut total_cycles = 0u64;
     for ((circuit_family, trace_len_log2, verifier_fn), setup) in circuits_families_verifiers
         .iter()
         .zip(circuits_families_setups.iter())
     {
         let num_circuits = nd_source.read_word();
+        meter.add(num_circuits);
         if num_circuits > 0 {
             let mut buffer = [0u32; BLAKE2S_BLOCK_SIZE_U32_WORDS];
             buffer[0] = *circuit_family;
@@ -151,6 +156,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     // then init/teardown circuits
     {
         let num_circuits = nd_source.read_word();
+        meter.add(num_circuits);
         assert!(num_circuits > 0); // at least one is needed
         assert!(num_circuits <= MAX_INITS_AND_TEARDOWN_CIRCUITS);
         if num_circuits > 0 {
@@ -206,6 +212,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
             .zip(delegation_circuits_verifiers)
         {
             let num_circuits = nd_source.read_word();
+            meter.add(num_circuits);
             if num_circuits > 0 {
                 let mut buffer = [0u32; BLAKE2S_BLOCK_SIZE_U32_WORDS];
                 buffer[0] = delegation_circuit_params.delegation_type;
@@ -330,6 +337,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
             chain_state[i - 16] = value;
         }
         // continue recursion chain tracker: prover can ALWAYS present a preimage
+        let chain_state = meter.inherit(chain_state);
         let mut recursion_chain =
             RecursionChain::<REDUCED_ROUNDS>::from_non_determinism_source_and_register_state(
                 nd_source,
@@ -356,11 +364,11 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
         counters
     };
 
+    let output_counters = meter.finish(output_counters);
     Ok((output, output_counters))
 }
 
-/// [`crate::pessimistic_conjecture::verify_unrolled_base_layer`] /
-/// [`crate::ethproofs_soundcalc::verify_unrolled_base_layer`], dispatched on
+/// [`crate::native140::verify_unrolled_base_layer`], dispatched on
 /// the soundness mode.
 pub fn verify_unrolled_base_layer<
     I: NonDeterminismSource<BabyBearField>,
@@ -373,16 +381,10 @@ pub fn verify_unrolled_base_layer<
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
-        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
-            crate::pessimistic_conjecture::verify_unrolled_base_layer::<I, E, REDUCED_ROUNDS>(
-                nd_source,
-            )
+        (SecurityLevel::Sec152, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::native140::verify_unrolled_base_layer::<I, E, REDUCED_ROUNDS>(nd_source)
         }
-        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
-            crate::ethproofs_soundcalc::verify_unrolled_base_layer::<I, E, REDUCED_ROUNDS>(
-                nd_source,
-            )
-        }
+        _ => panic!("native140 requires the Ext6 candidate configuration"),
     }
 }
 
@@ -397,16 +399,10 @@ pub fn verify_unrolled_recursion_layer<
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
-        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
-            crate::pessimistic_conjecture::verify_unrolled_recursion_layer::<I, E, REDUCED_ROUNDS>(
-                nd_source,
-            )
+        (SecurityLevel::Sec152, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::native140::verify_unrolled_recursion_layer::<I, E, REDUCED_ROUNDS>(nd_source)
         }
-        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
-            crate::ethproofs_soundcalc::verify_unrolled_recursion_layer::<I, E, REDUCED_ROUNDS>(
-                nd_source,
-            )
-        }
+        _ => panic!("native140 requires the Ext6 candidate configuration"),
     }
 }
 
@@ -421,19 +417,11 @@ pub fn verify_base_or_recursion_unrolled_circuits<
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     use prover::definitions::{SecurityLevel, SoundnessMode};
     match (security_level, mode) {
-        (SecurityLevel::Sec100, SoundnessMode::PessimisticConjecture) => {
-            crate::pessimistic_conjecture::verify_base_or_recursion_unrolled_circuits::<
-                I,
-                E,
-                REDUCED_ROUNDS,
-            >(nd_source)
+        (SecurityLevel::Sec152, SoundnessMode::EthproofsSoundnessCalc) => {
+            crate::native140::verify_base_or_recursion_unrolled_circuits::<I, E, REDUCED_ROUNDS>(
+                nd_source,
+            )
         }
-        (SecurityLevel::Sec100, SoundnessMode::EthproofsSoundnessCalc) => {
-            crate::ethproofs_soundcalc::verify_base_or_recursion_unrolled_circuits::<
-                I,
-                E,
-                REDUCED_ROUNDS,
-            >(nd_source)
-        }
+        _ => panic!("native140 requires the Ext6 candidate configuration"),
     }
 }

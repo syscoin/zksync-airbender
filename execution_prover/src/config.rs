@@ -16,9 +16,9 @@ pub fn assert_profiles_for_circuit(circuit: CircuitType, profiles: &[ProofProfil
         CircuitType::Unrolled(UnrolledCircuitType::Unified22) => {
             profiles == [ProofProfile::CompressionFinal]
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified) => profiles
-            .iter()
-            .all(|profile| matches!(profile, ProofProfile::Standard | ProofProfile::Compression)),
+        CircuitType::Unrolled(UnrolledCircuitType::Unified23) => {
+            profiles == [ProofProfile::Compression]
+        }
         _ => profiles == [ProofProfile::Standard],
     };
     assert!(valid, "{circuit:?} does not support profiles {profiles:?}");
@@ -34,7 +34,17 @@ pub fn prover_config_in_mode(
     soundness_mode: SoundnessMode,
 ) -> ProverConfig {
     match profile {
-        ProofProfile::Standard => circuit_type.prover_config_in_mode(compiled, soundness_mode),
+        ProofProfile::Standard | ProofProfile::Compression => {
+            use prover::gkr::prover_config::{native140, BasePacking};
+            assert_eq!(soundness_mode, SoundnessMode::EthproofsSoundnessCalc);
+            let merged = profile == ProofProfile::Compression;
+            let packing = if merged {
+                BasePacking::NONE
+            } else {
+                circuit_type.geometry().base_packing
+            };
+            native140::config_for(compiled, packing, merged)
+        }
         l1 => l1.prover_config(circuit_type.get_domain_size_log2() as usize, soundness_mode),
     }
 }

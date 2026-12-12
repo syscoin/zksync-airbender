@@ -114,7 +114,8 @@ pub(in crate::baby_bear) fn prepare_witness_and_commitment<'a, A: GoodAllocator 
         });
 
     let top_bits_len = bundle.top_bits_device.map(|d| d.len()).unwrap_or(0);
-    let external_challenges_u32_len = EXTERNAL_CHALLENGES_E4_LEN * 4;
+    let external_challenges_u32_len =
+        EXTERNAL_CHALLENGES_E4_LEN * gpu_core::primitives::field::EXT_WORDS;
     if let Some(setup) = bundle.setup {
         assert!(
             setup.trace_holder.columns_count > 0,
@@ -259,7 +260,7 @@ pub(in crate::baby_bear) fn prepare_challenges_and_forward_setup<'a, A: GoodAllo
     let mut d_lookup_challenges: DeviceAllocation<E4> =
         context.alloc(2, AllocationPlacement::BestFit)?;
     let lookup_pow_bits =
-        prover_config.lookup_challenges_pow_bits::<_, _, Blake2sTranscript>(compiled_circuit);
+        prover_config.lookup_challenges_pow_bits::<BF, E4, Blake2sTranscript>(compiled_circuit);
     // SAFETY: the layout owns this live, disjoint u64 slot in the slab.
     let (lookup_nonce_ptr, _lookup_nonce_len) =
         unsafe { proof_layout.lookup_pow_nonce_device_mut(slab_base) };

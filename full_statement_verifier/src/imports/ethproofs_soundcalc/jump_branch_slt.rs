@@ -1,4 +1,4 @@
-#[path = "../../../../verifier/src/generated/jump_branch_slt/ethproofs_soundcalc/mod.rs"]
+#[path = "../../../../verifier/src/generated/jump_branch_slt/native140/mod.rs"]
 mod generated_gkr;
 
 pub use generated_gkr::constants::{

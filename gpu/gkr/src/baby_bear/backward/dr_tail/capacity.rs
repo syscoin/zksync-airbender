@@ -53,9 +53,12 @@ mod tests {
                 assert_eq!(plan.entry_round, 0);
                 assert_eq!(
                     plan.global_state_bytes,
-                    2 * sources * (1 << (width + 1)) * 16
+                    2 * sources * (1 << (width + 1)) * size_of::<E4>()
                 );
-                assert_eq!(plan.dynamic_smem_bytes, GKR_EQ_GROUP_TABLE_LEN * 16);
+                assert_eq!(
+                    plan.dynamic_smem_bytes,
+                    GKR_EQ_GROUP_TABLE_LEN * size_of::<E4>()
+                );
             }
         }
     }

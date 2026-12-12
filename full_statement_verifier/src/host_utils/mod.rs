@@ -87,6 +87,9 @@ pub fn native_verify_unrolled_in_mode(
     is_base: bool,
     mode: SoundnessMode,
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
+    if mode != SoundnessMode::EthproofsSoundnessCalc {
+        return Err("native140 mode required".into());
+    }
     use verifier_common::errors::DebugErrorCreator;
     run_native_verifier("unrolled verifier", move || {
         let mut it = stream.into_iter();
@@ -95,15 +98,19 @@ pub fn native_verify_unrolled_in_mode(
                 _,
                 DebugErrorCreator,
                 USE_REDUCED_BLAKE2_ROUNDS,
-            >(&mut it, SecurityLevel::Sec100, mode)
+            >(&mut it, SecurityLevel::Sec152, mode)
         } else {
             crate::unrolled_proof_statement::verify_unrolled_recursion_layer::<
                 _,
                 DebugErrorCreator,
                 USE_REDUCED_BLAKE2_ROUNDS,
-            >(&mut it, SecurityLevel::Sec100, mode)
+            >(&mut it, SecurityLevel::Sec152, mode)
         };
-        result.map_err(|error| format!("{error:?}"))
+        let output = result.map_err(|error| format!("{error:?}"))?;
+        if it.len() != 0 {
+            return Err(format!("{} trailing words after statement", it.len()));
+        }
+        Ok(output)
     })
 }
 
@@ -117,56 +124,24 @@ pub fn native_verify_unified_compression_in_mode(
     stream: Vec<u32>,
     mode: SoundnessMode,
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
-    let joined = std::thread::Builder::new()
-        .name("unified l1 compression verifier".to_string())
-        .stack_size(1 << 27)
-        .spawn(move || {
-            use crate::unified_circuit_statement::{
-                verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc,
-                verify_unified_circuit_recursion_layer_sec_100_compression_final_pessimistic_conjecture,
-            };
-            use verifier_common::errors::DebugErrorCreator;
-            let mut it = stream.into_iter();
-            let output = match mode {
-                SoundnessMode::PessimisticConjecture => {
-                    verify_unified_circuit_recursion_layer_sec_100_compression_final_pessimistic_conjecture::<
-                        _,
-                        DebugErrorCreator,
-                        USE_REDUCED_BLAKE2_ROUNDS,
-                    >(&mut it)
-                }
-                SoundnessMode::EthproofsSoundnessCalc => {
-                    verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc::<
-                        _,
-                        DebugErrorCreator,
-                        USE_REDUCED_BLAKE2_ROUNDS,
-                    >(&mut it)
-                }
-            }
-            .map_err(|err| format!("unified l1 compression proof failed to verify: {err:?}"))?;
-            let trailing = it.count();
-            if trailing != 0 {
-                return Err(format!(
-                    "unified l1 compression stream carries {trailing} trailing words after the statement"
-                ));
-            }
-            Ok(output)
-        })
-        .expect("spawn verifier thread")
-        .join();
-    match joined {
-        Ok(result) => result,
-        Err(payload) => {
-            let reason = payload
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| payload.downcast_ref::<&str>().copied())
-                .unwrap_or("unknown verifier panic");
-            Err(format!(
-                "unified l1 compression statement rejected the stream: {reason}"
-            ))
-        }
+    if mode != SoundnessMode::EthproofsSoundnessCalc {
+        return Err("native140 mode required".into());
     }
+    use crate::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_152_compression_native140;
+    use verifier_common::errors::DebugErrorCreator;
+    run_native_verifier("native compression verifier", move || {
+        let mut it = stream.into_iter();
+        let output = verify_unified_circuit_recursion_layer_sec_152_compression_native140::<
+            _,
+            DebugErrorCreator,
+            USE_REDUCED_BLAKE2_ROUNDS,
+        >(&mut it)
+        .map_err(|err| format!("native compression verification failed: {err:?}"))?;
+        if it.len() != 0 {
+            return Err(format!("{} trailing words after statement", it.len()));
+        }
+        Ok(output)
+    })
 }
 
 /// Verify under the caller-selected schedule, returning malformed/invalid proof errors.
@@ -176,6 +151,9 @@ pub fn native_verify_unified_in_mode(
     is_base: bool,
     mode: SoundnessMode,
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), String> {
+    if mode != SoundnessMode::EthproofsSoundnessCalc {
+        return Err("native140 mode required".into());
+    }
     use verifier_common::errors::DebugErrorCreator;
     run_native_verifier("unified verifier", move || {
         let mut it = stream.into_iter();
@@ -184,15 +162,19 @@ pub fn native_verify_unified_in_mode(
                 _,
                 DebugErrorCreator,
                 USE_REDUCED_BLAKE2_ROUNDS,
-            >(&mut it, SecurityLevel::Sec100, mode)
+            >(&mut it, SecurityLevel::Sec152, mode)
         } else {
             crate::unified_circuit_statement::verify_unified_circuit_recursion_layer::<
                 _,
                 DebugErrorCreator,
                 USE_REDUCED_BLAKE2_ROUNDS,
-            >(&mut it, SecurityLevel::Sec100, mode)
+            >(&mut it, SecurityLevel::Sec152, mode)
         };
-        result.map_err(|error| format!("{error:?}"))
+        let output = result.map_err(|error| format!("{error:?}"))?;
+        if it.len() != 0 {
+            return Err(format!("{} trailing words after statement", it.len()));
+        }
+        Ok(output)
     })
 }
 
@@ -217,18 +199,6 @@ pub const DEFAULT_UNIFIED_SWITCH_CYCLES: u64 = 52_000_000;
 
 /// Lower bound on the switch threshold to ensure unrolled recursion can converge.
 pub const MIN_UNIFIED_SWITCH_CYCLES: u64 = 16 * 1024 * 1024;
-
-/// Override the number of unrolled layers proved in one pipeline invocation.
-#[must_use]
-pub fn recursion_unrolled_layers() -> Option<usize> {
-    std::env::var_os("RECURSION_UNROLLED_LAYERS").map(|value| {
-        value
-            .to_str()
-            .expect("RECURSION_UNROLLED_LAYERS must be a usize")
-            .parse()
-            .expect("RECURSION_UNROLLED_LAYERS must be a usize")
-    })
-}
 
 #[must_use]
 pub fn unified_switch_cycles() -> u64 {

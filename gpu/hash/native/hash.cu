@@ -17,16 +17,6 @@ DEVICE_FORCEINLINE void advance_seed(u32 seed_io[STATE_SIZE]) {
     seed_io[i] = state[i];
 }
 
-// Reduce 4 raw squeeze u32 words into one E4 challenge, matching the host
-// `draw_random_field_els*` reduction (`from_raw_repr_with_reduction` per limb).
-DEVICE_FORCEINLINE e4 reduce_4_words_to_e4(const u32 *src) {
-  const bf c0 = bf::from_raw_repr_with_reduction(src[0]);
-  const bf c1 = bf::from_raw_repr_with_reduction(src[1]);
-  const bf c2 = bf::from_raw_repr_with_reduction(src[2]);
-  const bf c3 = bf::from_raw_repr_with_reduction(src[3]);
-  return e4(e2(c0, c1), e2(c2, c3));
-}
-
 EXTERN __global__ void ab_blake2s_leaves_kernel(const bf *values, u32 *results, const unsigned log_rows_count, const unsigned cols_count,
                                                 const unsigned count) {
   const unsigned gid = threadIdx.x + blockIdx.x * blockDim.x;
@@ -268,8 +258,8 @@ DEVICE_FORCEINLINE digest hash_leaf_from_ntt(const bf *ntt_output, const unsigne
   const unsigned log_src_cols_per_coset = __ffs(src_cols_per_coset) - 1u;
 
   auto read = [=](const unsigned offset) -> u32 {
-    const unsigned col_in_leaf = offset & col_mask;               // FAST (low log_src_cols_per_coset bits)
-    const unsigned value_slot = offset >> log_src_cols_per_coset; // SLOW (high log_values_per_leaf bits)
+    const unsigned col_in_leaf = src_cols_per_coset == 6 ? offset % 6 : offset & col_mask;
+    const unsigned value_slot = src_cols_per_coset == 6 ? offset / 6 : offset >> log_src_cols_per_coset;
     if (value_slot >= values_per_leaf)
       return 0;
     const unsigned src_row = leaf_in_coset + bitreverse_low_bits(value_slot, log_values_per_leaf) * per_coset_count;
@@ -523,39 +513,21 @@ EXTERN __global__ void ab_transcript_squeeze_kernel(u32 *seed_io, u32 *output, c
   }
 }
 
-// Device-side `Transcript::commit_initial` seed → `draw_random_field_els::<BF, E4>(seed, count)`.
-// Writes `count` E4 challenges in Montgomery form, matching host
-// `BabyBearField::from_raw_repr_with_reduction` applied to each 4-u32 squeeze chunk, and
-// updates `seed_io` with the advanced seed.
-//
-// `count` must be positive. Each challenge consumes 4 consecutive raw squeeze u32 words; the
-// kernel advances the seed once per STATE_SIZE (= 8) raw words produced (i.e. every 2 E4s),
-// matching the CPU's `draw_randomness` chunking with `next_multiple_of(STATE_SIZE)` padding.
+// Consume consecutive words across digest boundaries. Leave the seed at
+// the last digest used, even when that digest is only partially consumed.
 DEVICE_FORCEINLINE void transcript_squeeze_e4(u32 *seed_io, e4 *output_e4, const unsigned count) {
-  if (count == 0)
-    return;
-  // Produce enough raw u32 words for `count` E4 challenges, padded to a multiple of STATE_SIZE.
-  const unsigned raw_len = ((count * 4u + STATE_SIZE - 1u) / STATE_SIZE) * STATE_SIZE;
-  const unsigned num_rounds = raw_len / STATE_SIZE;
-
-  u32 raw_chunk[STATE_SIZE];
-  // Round 0: verbatim seed.
+  unsigned available = 0;
+  for (unsigned i = 0; i < count; ++i) {
+    u32 words[BB_EXT_WORDS];
 #pragma unroll
-  for (unsigned i = 0; i < STATE_SIZE; i++)
-    raw_chunk[i] = seed_io[i];
-
-  unsigned emitted = 0;
-  for (unsigned round = 0; round < num_rounds; round++) {
-    if (round > 0) {
-      // Advance seed by Blake2s(seed) and refill raw_chunk.
-      advance_seed(seed_io);
-#pragma unroll
-      for (unsigned i = 0; i < STATE_SIZE; i++)
-        raw_chunk[i] = seed_io[i];
+    for (unsigned j = 0; j < BB_EXT_WORDS; ++j) {
+      if (available == STATE_SIZE) {
+        advance_seed(seed_io);
+        available = 0;
+      }
+      words[j] = seed_io[available++];
     }
-    // Consume raw_chunk 4 u32s at a time → 1 E4 challenge.
-    for (unsigned slot = 0; slot < STATE_SIZE / 4 && emitted < count; slot++)
-      output_e4[emitted++] = reduce_4_words_to_e4(&raw_chunk[slot * 4]);
+    output_e4[i] = challenge_from_words(words);
   }
 }
 
@@ -568,19 +540,12 @@ EXTERN __global__ void ab_transcript_squeeze_fresh_e4_kernel(u32 *seed_io, e4 *o
   transcript_squeeze_e4(seed_io, output_e4, count);
 }
 
-// Reduce a flat run of raw squeeze u32 words into `count` E4 challenges, matching
-// the host `draw_random_field_els*` reduction (`bf::from_raw_repr_with_reduction`
-// per limb, packed `e4(e2(w0,w1), e2(w2,w3))`). `raw` points at the first word to
-// consume — PoW-gated draws pass `&raw[1]` to honor the skip-first-word convention
-// of `draw_random_field_els_with_pow` — and must hold at least `count * 4` words.
-// Unlike `ab_transcript_squeeze_e4_kernel` this does NOT touch the seed: the caller
-// squeezes the padded raw words (advancing the seed) with `ab_transcript_squeeze_kernel`
-// first, then reduces here.
+// The caller skips the leading PoW word when the draw is gated.
 EXTERN __global__ void ab_reduce_raw_words_to_e4_kernel(const u32 *raw, e4 *output_e4, const unsigned count) {
   const unsigned gid = threadIdx.x + blockIdx.x * blockDim.x;
   if (gid >= count)
     return;
-  output_e4[gid] = reduce_4_words_to_e4(&raw[gid * 4]);
+  output_e4[gid] = challenge_from_words(&raw[gid * BB_EXT_WORDS]);
 }
 
 } // namespace airbender::hash

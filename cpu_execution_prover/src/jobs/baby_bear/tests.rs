@@ -1,6 +1,6 @@
 use crate::jobs::CpuJobs;
 use crate::precomputations::CpuCircuitPrecomputations;
-use crate::upstream::{MerkleTreeCapVarLength, BF, E4};
+use crate::upstream::{MerkleTreeCapVarLength, BF, EF};
 use execution_prover::messages::{
     MemoryCommitmentRequest, ProofRequest, ProofResult, SetupInitializationRequest, WorkRequest,
     WorkResult,
@@ -20,11 +20,11 @@ const DELEGATION: DelegationCircuitType = DelegationCircuitType::Blake2GFunction
 
 /// Fixed, non-zero challenges: zero challenges would let a handler that
 /// dropped them pass by accident.
-fn challenges() -> GKRExternalChallenges<BF, E4> {
-    let total = GKRExternalChallenges::<BF, E4>::TOTAL_CHALLENGES;
-    let values: Vec<E4> = (0..total as u32)
+fn challenges() -> GKRExternalChallenges<BF, EF> {
+    let total = GKRExternalChallenges::<BF, EF>::TOTAL_CHALLENGES;
+    let values: Vec<EF> = (0..total as u32)
         .map(|index| {
-            E4::from_array_of_base([
+            EF::from_array_of_base([
                 BF::new(2 + index),
                 BF::new(5 + index * 7),
                 BF::new(42 + index * 11),

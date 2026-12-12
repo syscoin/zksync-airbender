@@ -1,4 +1,4 @@
-use crate::upstream::{BF, E4};
+use crate::upstream::{BF, EF};
 use crate::OperationMode;
 use crate::ProofProfile;
 use common_constants::TimestampScalar;
@@ -135,7 +135,7 @@ pub struct ProofRequest<A: GoodAllocator, P> {
     pub precomputations: P,
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
     pub tracing_data: Option<TracingDataHost<A>>,
-    pub external_challenges: GKRExternalChallenges<BF, E4>,
+    pub external_challenges: GKRExternalChallenges<BF, EF>,
     /// Per-coset caps from this circuit's prior `commit_memory` (one entry
     /// per coset, in natural order). The GPU backend builds a
     /// `GpuGKRMemoryCapTransfer` from these caps.
@@ -152,7 +152,7 @@ pub struct ProofResult<A: GoodAllocator> {
     pub sequence_id: usize,
     pub inits_and_teardowns: Option<InitsAndTeardownsTraceHost<A>>,
     pub tracing_data: Option<TracingDataHost<A>>,
-    pub proof: GKRProof<BF, E4, DefaultTreeConstructor>,
+    pub proof: GKRProof<BF, EF, DefaultTreeConstructor>,
     pub memory_partial_trees: Option<Vec<[u32; 8], A>>,
 }
 

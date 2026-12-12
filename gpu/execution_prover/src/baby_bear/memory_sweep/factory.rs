@@ -59,7 +59,14 @@ const TRACE_CHUNK_LOG_SIZE: u32 = TRACE_CHUNK_BYTES.trailing_zeros();
 
 /// Stable external GKR challenges shared by every synthetic request. Any
 /// nonzero deterministic values are acceptable: the sweep never verifies.
-const CHALLENGE_SEED: [u32; 4] = [0x5359_4e54, 0x4845_5449, 0x435f_4d45, 0x4153_5552];
+const CHALLENGE_SEED: [u32; 6] = [
+    0x5359_4e54,
+    0x4845_5449,
+    0x435f_4d45,
+    0x4153_5552,
+    0x455f_4558,
+    0x545f_3036,
+];
 
 #[derive(Clone)]
 pub(super) struct SyntheticInputs {
@@ -236,7 +243,7 @@ fn build_tracing_data(circuit: CircuitType, rows: usize) -> CudaResult<Option<Tr
                 },
             )?)),
         )),
-        CircuitType::Unrolled(UnrolledCircuitType::Unified) => {
+        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23) => {
             Ok(Some(TracingDataHost::Unrolled(
                 UnrolledTracingDataHost::Unified(pinned_filled_trace(
                     rows,
@@ -317,7 +324,7 @@ impl SyntheticInputFactory {
             }
             CircuitType::Unrolled(unrolled) => {
                 let machine_type = match unrolled {
-                    UnrolledCircuitType::Unified => {
+                    UnrolledCircuitType::Unified | UnrolledCircuitType::Unified23 => {
                         MachineType::Reduced
                     }
                     _ => MachineType::FullUnsigned,
@@ -372,7 +379,9 @@ fn carries_inits_and_teardowns(circuit: CircuitType) -> bool {
     matches!(
         circuit,
         CircuitType::Unrolled(
-            UnrolledCircuitType::InitsAndTeardowns | UnrolledCircuitType::Unified
+            UnrolledCircuitType::InitsAndTeardowns
+                | UnrolledCircuitType::Unified
+                | UnrolledCircuitType::Unified23
         )
     )
 }
@@ -410,7 +419,8 @@ pub(super) fn stable_external_challenges() -> GKRExternalChallenges<BF, E4> {
     let total = GKRExternalChallenges::<BF, E4>::TOTAL_CHALLENGES;
     let challenges: Vec<E4> = (0..total as u32)
         .map(|index| {
-            E4::from_array_of_base(CHALLENGE_SEED.map(|word| {
+            E4::from_array_of_base(std::array::from_fn(|i| {
+                let word = CHALLENGE_SEED[i];
                 // Distinct nonzero base elements far below any supported field order.
                 BF::new((word.wrapping_mul(index + 1) % 1_000_000) + 1)
             }))

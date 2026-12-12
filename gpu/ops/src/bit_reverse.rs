@@ -9,7 +9,7 @@ use era_cudart::{cuda_kernel_declaration, cuda_kernel_signature_arguments_and_fu
 use gpu_core::primitives::device_structures::{
     DeviceMatrixChunkMutImpl, MutPtrAndStride, PtrAndStride,
 };
-use gpu_core::primitives::field::*;
+use gpu_core::primitives::field::{Ext4Field as E4, BF, E6};
 use gpu_core::primitives::utils::{get_grid_block_dims_for_warp_groups, LOG_WARP_SIZE, WARP_SIZE};
 
 cuda_kernel_signature_arguments_and_function!(
@@ -21,7 +21,7 @@ cuda_kernel_signature_arguments_and_function!(
 
 /// Internal per-size-class kernel binding. *Not* the public API — bit-reversal
 /// is exposed through the size-generic [`bit_reverse_in_place`] free function.
-/// One impl exists per supported element size (4/16/32 bytes), each binding the
+/// One impl exists per supported element size, each binding the
 /// matching `native/bit_reverse.cu` instantiation; `bit_reverse_in_place`
 /// reinterprets any same-sized element type onto the right impl.
 pub(crate) trait BitReverse: Sized {
@@ -47,7 +47,7 @@ pub(crate) trait BitReverse: Sized {
         let log_chunk_size = chunk_size.trailing_zeros();
         assert!(log_chunk_size <= LOG_WARP_SIZE);
         let log_tile_dim = LOG_WARP_SIZE - log_chunk_size;
-        if half_log_count <= log_tile_dim {
+        if half_log_count <= log_tile_dim || size_of::<Self>() == 24 {
             let (mut grid_dim, block_dim) = get_grid_block_dims_for_warp_groups(1, 1 << log_count);
             grid_dim.y = cols as u32;
             let config = CudaLaunchConfig::basic(grid_dim, block_dim, stream);
@@ -82,7 +82,7 @@ pub(crate) trait BitReverse: Sized {
 /// Generic over **any** element type `T`: bit-reversal permutes whole elements
 /// and depends only on `size_of::<T>()`, so the element is reinterpreted as the
 /// equal-sized kernel payload and dispatched to the matching kernel. Supported
-/// element sizes are 4, 16, and 32 bytes (the instantiations in
+/// element sizes are 4, 16, 32 and optionally 24 bytes (the instantiations in
 /// `native/bit_reverse.cu`); any other size panics. Callers therefore need no
 /// per-type `impl` — e.g. any 32-byte POD such as `[u32; 8]` shares the same
 /// path.
@@ -96,11 +96,10 @@ pub fn bit_reverse_in_place<T>(
     let dst = values.as_mut_ptr_and_stride();
     match size_of::<T>() {
         4 => BF::launch(rows, cols, recast(src), recast_mut(dst), stream),
+        24 => E6::launch(rows, cols, recast(src), recast_mut(dst), stream),
         16 => E4::launch(rows, cols, recast(src), recast_mut(dst), stream),
         32 => <[u32; 8]>::launch(rows, cols, recast(src), recast_mut(dst), stream),
-        n => panic!(
-            "bit_reverse_in_place: unsupported element size {n} bytes (supported: 4, 16, 32)"
-        ),
+        n => panic!("bit_reverse_in_place: unsupported element size {n} bytes"),
     }
 }
 
@@ -116,16 +115,21 @@ pub fn bit_reverse_in_place<T>(
 // bytes — `e4` is `__align__(16)`, `dg` is `__align__(32)`), and the kernels
 // issue alignment-dependent vectorized loads/stores. A Rust element type may be
 // less aligned than its size (e.g. `[u32; 8]` is `align 4`, size 32), so we
-// assert the *runtime* device pointer is aligned to `size_of::<B>()` — passing
+// assert the device pointer meets the payload alignment (8 for E6). Passing
 // an under-aligned buffer would be UB on the device.
 #[inline]
 fn align_check<B>(addr: usize, what: &str) {
+    let align = if size_of::<B>() == 24 {
+        8
+    } else {
+        size_of::<B>()
+    };
     assert_eq!(
-        addr % size_of::<B>(),
+        addr % align,
         0,
         "bit_reverse_in_place: {what} device pointer 0x{addr:x} is not {}-byte aligned, \
          as required by the {}-byte bit-reverse kernel",
-        size_of::<B>(),
+        align,
         size_of::<B>(),
     );
 }
@@ -178,6 +182,18 @@ macro_rules! bit_reverse_impl {
     };
 }
 
+// Sextics have six limbs. The tiled path assumes a power-of-two chunk count.
+cuda_kernel_declaration!(ab_bit_reverse_naive_e6_kernel(
+    src: PtrAndStride<E6>,
+    dst: MutPtrAndStride<E6>,
+    log_count: u32,
+));
+impl BitReverse for E6 {
+    type ChunkType = Self;
+    const NAIVE_KERNEL_FUNCTION: BitReverseSignature<Self> = ab_bit_reverse_naive_e6_kernel;
+    const KERNEL_FUNCTION: BitReverseSignature<Self> = ab_bit_reverse_naive_e6_kernel;
+}
+
 bit_reverse_impl!(BF, BF);
 bit_reverse_impl!(E4, BF);
 
@@ -210,6 +226,7 @@ mod tests {
     use gpu_core::primitives::device_structures::{
         DeviceMatrix, DeviceMatrixChunkImpl, DeviceMatrixMut,
     };
+    use gpu_core::primitives::field::PR;
     use itertools::Itertools;
     use rand::rng;
 

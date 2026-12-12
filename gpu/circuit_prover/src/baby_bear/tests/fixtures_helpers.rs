@@ -2,7 +2,22 @@ use super::*;
 use prover::tests::gkr::orchestration::canonical_fixtures::{
     capture_canonical_inputs, CanonicalCircuit, CanonicalInputs, CanonicalTrace,
 };
-use prover::tests::gkr::orchestration::common::hardcoded_external_challenges;
+
+// Extend the canonical test vectors in the active tower, then derive powers there.
+fn hardcoded_external_challenges() -> GKRExternalChallenges<BF, E4> {
+    let alpha = E4::from_array_of_base([2, 5, 42, 123, 0, 0].map(BF::new));
+    let mut power = E4::ONE;
+    GKRExternalChallenges {
+        permutation_argument_linearization_challenges: std::array::from_fn(|_| {
+            power.mul_assign(&alpha);
+            power
+        }),
+        permutation_argument_additive_part: E4::from_array_of_base(
+            [7, 11, 1024, 8000, 0, 0].map(BF::new),
+        ),
+        _marker: core::marker::PhantomData,
+    }
+}
 
 pub(super) fn default_fixture_device_allocator_block_log_size() -> u32 {
     gpu_prover_context::ProverContextConfig::default().allocator_block_log_size
@@ -30,7 +45,8 @@ pub(super) fn canonical_circuit_type(circuit: CanonicalCircuit) -> CircuitType {
             UnrolledMemoryCircuitType::LoadStoreSubwordOnly,
         )),
         InitsAndTeardowns => CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns),
-        UnifiedReducedMachine | Compression => CircuitType::Unrolled(UnrolledCircuitType::Unified),
+        UnifiedReducedMachine => CircuitType::Unrolled(UnrolledCircuitType::Unified),
+        Compression => CircuitType::Unrolled(UnrolledCircuitType::Unified23),
         CompressionFinal => CircuitType::Unrolled(UnrolledCircuitType::Unified22),
         BigintWithExtendedControl => {
             CircuitType::Delegation(DelegationCircuitType::BigIntWithControl)
@@ -206,7 +222,7 @@ pub(super) fn prepare_canonical_proof_fixture(
     circuit: CanonicalCircuit,
     mode: circuit_common::SoundnessMode,
 ) -> BasicUnrolledProofFixture {
-    let committed = load_committed_proof(circuit, mode);
+    let committed = load_committed_proof::<E4>(circuit, mode);
     let config = circuit.prover_config(&test_artifact_path(""), mode);
     let mut base = build_input_fixture(circuit, config, &committed.proof);
     let geometry = BaseCommitmentGeometry::from_config(

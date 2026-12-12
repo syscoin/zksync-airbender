@@ -1,7 +1,7 @@
 use super::*;
 use fft::GoodAllocator;
 
-type ScheduledProof = crate::upstream::GKRProof<BF, E4, crate::upstream::DefaultTreeConstructor>;
+type ScheduledProof = crate::upstream::GKRProof<BF, EF, crate::upstream::DefaultTreeConstructor>;
 
 pub(super) struct RequestContext<'a, B: ExecutionBackend> {
     pub(super) proving: bool,
@@ -9,7 +9,7 @@ pub(super) struct RequestContext<'a, B: ExecutionBackend> {
     pub(super) profile: ProofProfile,
     pub(super) batch_id: u64,
     pub(super) binary_holder: &'a BinaryHolder<B>,
-    pub(super) external_challenges: Option<&'a GKRExternalChallenges<BF, E4>>,
+    pub(super) external_challenges: Option<&'a GKRExternalChallenges<BF, EF>>,
     pub(super) proof_caps: &'a BTreeMap<(CircuitType, usize), Vec<MerkleTreeCapVarLength>>,
 }
 
@@ -68,7 +68,9 @@ impl<'a, B: ExecutionBackend> RequestContext<'a, B> {
                     && matches!(
                         circuit_type,
                         CircuitType::Unrolled(
-                            UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22
+                            UnrolledCircuitType::Unified
+                                | UnrolledCircuitType::Unified23
+                                | UnrolledCircuitType::Unified22
                         )
                     ))
         );
@@ -177,7 +179,11 @@ fn enqueue_ready_tracing_data<B: ExecutionBackend>(
         CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => {
             panic!("tracing data can not have the inits and teardowns circuit_type")
         }
-        CircuitType::Unrolled(UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22) => {
+        CircuitType::Unrolled(
+            UnrolledCircuitType::Unified
+            | UnrolledCircuitType::Unified23
+            | UnrolledCircuitType::Unified22,
+        ) => {
             let sequence_id = data.sequence_id;
             assert!(unpaired_unified_tracing_data
                 .insert(sequence_id, data)
@@ -263,7 +269,9 @@ impl<A: GoodAllocator> ResultAccumulator<A> {
                     work_requests.push_back(request);
                 }
                 CircuitType::Unrolled(
-                    UnrolledCircuitType::Unified | UnrolledCircuitType::Unified22,
+                    UnrolledCircuitType::Unified
+                    | UnrolledCircuitType::Unified23
+                    | UnrolledCircuitType::Unified22,
                 ) => {
                     let sequence_id = data.sequence_id;
                     if sequence_id < self.trivial_unified_inits_and_teardowns_count {

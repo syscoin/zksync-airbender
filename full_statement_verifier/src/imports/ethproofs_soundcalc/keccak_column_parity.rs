@@ -1,4 +1,4 @@
-#[path = "../../../../verifier/src/generated/keccak_column_parity/ethproofs_soundcalc/mod.rs"]
+#[path = "../../../../verifier/src/generated/keccak_column_parity/native140/mod.rs"]
 mod generated_gkr;
 
 pub use generated_gkr::constants::{

@@ -25,7 +25,7 @@ field = { path = "../../field", default-features = false, features = ["modular_o
 full_statement_verifier = { path = "../../full_statement_verifier", default-features = false, features = ["verifiers"] }
 
 [features]
-blake2_with_compression = ["verifier_common/blake2_with_compression"]
+blake2_with_compression = ["verifier_common/blake2_with_compression", "field/no_inline"]
 mop_extension = ["verifier_common/mop_extension"]
 modular_fma = ["verifier_common/modular_fma", "field/modular_fma"]
 special_opcodes_extension = ["verifier_common/special_opcodes_extension"]
@@ -63,19 +63,19 @@ path = "src/bin/full_statement_verifiers/pessimistic_conjecture/fsv_unified_recu
 # (`full_statement_verifiers/ethproofs_soundcalc/<name without the mode suffix>_<blake>.elf`).
 # No unified base layer: the recursion pipeline never selects it. ---
 [[bin]]
-name = "fsv_unrolled_base_layer_sec_100_ethproofs_soundcalc"
+name = "fsv_unrolled_base_layer_sec_152_ethproofs_soundcalc"
 path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unrolled_base_layer_sec_100.rs"
 
 [[bin]]
-name = "fsv_unrolled_recursion_layer_sec_100_ethproofs_soundcalc"
+name = "fsv_unrolled_recursion_layer_sec_152_ethproofs_soundcalc"
 path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_100.rs"
 
 [[bin]]
-name = "fsv_unified_recursion_layer_sec_100_ethproofs_soundcalc"
+name = "fsv_unified_recursion_layer_sec_152_ethproofs_soundcalc"
 path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100.rs"
 
 [[bin]]
-name = "fsv_unified_recursion_layer_sec_100_compression_ethproofs_soundcalc"
+name = "fsv_unified_recursion_layer_sec_152_compression_ethproofs_soundcalc"
 path = "src/bin/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression.rs"
 
 # The compression statement ending with `riscv_common::exit_execution_recursion_zk_extended`

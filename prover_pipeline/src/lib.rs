@@ -12,17 +12,14 @@
 //! The pipeline follows these stages:
 //!
 //!   base (unrolled, full-unsigned ISA)
-//!   → unrolled recursion layers (reduced ISA, fsv verifier binaries) while the
-//!     estimated verifier cost stays at/above `unified_switch_cycles()`, or exactly
-//!     `RECURSION_UNROLLED_LAYERS` additional layers per invocation when set
-//!   → bridge (the unrolled verifier proved in UNIFIED machine mode)
-//!   → final (fsv_unified_recursion_layer, unified mode), repeated until the
-//!     proof converges to one unified + one delegation proof
+//!   → one unrolled recursion layer (reduced ISA)
+//!   → bridge into the unified machine
+//!   → unified recursion until one machine and one delegation proof remain
 //!
 //! The fsv verifier programs (`tools/gkr_verifier/full_statement_verifiers`) are read at
 //! run time from `FSV_DIR`, else from the source checkout this crate was built from, which
 //! does not exist on another machine (CI artifacts, Docker images, a cleaned cargo cache).
-//! The `embedded_fsv` feature compiles all of them (both soundness modes, ~51 MB) into the
+//! The `embedded_fsv` feature compiles the Ext6 programs into the
 //! binary instead; `FSV_DIR` is then ignored, so a binary never pairs with programs of
 //! another revision. Cargo tracks the embedded files, so rebuilding a program and
 //! recompiling picks it up.
@@ -30,7 +27,7 @@
 mod artifact;
 mod guests;
 pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
-use guests::{fsv_input, unrolled_verifier_cost, FsvPrograms};
+use guests::{fsv_input, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
 pub use prover::definitions::SoundnessMode;
 
@@ -41,8 +38,7 @@ use execution_prover_model::circuit_type::{CircuitType, UnrolledCircuitType};
 use full_statement_verifier::host_utils::{
     build_unified_stream, build_unrolled_stream, compute_end_params, fsv_digest, load_fsv,
     native_verify_unified_compression_in_mode, native_verify_unified_in_mode,
-    native_verify_unrolled_in_mode, recursion_unrolled_layers, unified_switch_cycles,
-    FsvRecursionChain,
+    native_verify_unrolled_in_mode, FsvRecursionChain,
 };
 use full_statement_verifier::program_proof::ProgramProof;
 use full_statement_verifier::recursion_chain::{
@@ -73,18 +69,18 @@ pub use gpu_execution_prover::MemoryPreset;
 /// not derive serde) for the persisted artifact.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SecurityLevel {
-    Sec100,
+    Sec152,
 }
 
 impl SecurityLevel {
     pub fn to_prover(self) -> prover::definitions::SecurityLevel {
         match self {
-            SecurityLevel::Sec100 => prover::definitions::SecurityLevel::Sec100,
+            SecurityLevel::Sec152 => prover::definitions::SecurityLevel::Sec152,
         }
     }
 }
 
-pub const COMPILED_SECURITY_LEVEL: SecurityLevel = SecurityLevel::Sec100;
+pub const COMPILED_SECURITY_LEVEL: SecurityLevel = SecurityLevel::Sec152;
 
 // Largest cycle bound a u32 `cycles_bound` can express.
 pub const MAX_EXECUTION_CYCLES: usize = u32::MAX as usize;
@@ -163,7 +159,7 @@ pub struct ProgramProverConfig {
 impl Default for ProgramProverConfig {
     fn default() -> Self {
         Self {
-            soundness_mode: prover::definitions::SoundnessMode::DEFAULT,
+            soundness_mode: prover::definitions::SoundnessMode::EthproofsSoundnessCalc,
             target: ProofTarget::RecursionUnified,
             backend: default_backend_for_build(),
             cycles_bound: None,
@@ -178,31 +174,26 @@ impl Default for ProgramProverConfig {
     }
 }
 
+fn validate_native_profile(
+    target: ProofTarget,
+    mode: SoundnessMode,
+    exit: FsvExit,
+) -> Result<(), String> {
+    if target != ProofTarget::RecursionUnified
+        || mode != SoundnessMode::EthproofsSoundnessCalc
+        || !exit.is_plain()
+    {
+        return Err(
+            "counted Ext6 requires recursion-unified, ethproofs-soundcalc and a plain exit".into(),
+        );
+    }
+    Ok(())
+}
+
 impl ProgramProverConfig {
     /// The checks of the options that depend on each other.
     pub fn validate(&self) -> Result<(), String> {
-        if self.compression_exit.is_plain() {
-            return Ok(());
-        }
-        if self.target < ProofTarget::Compression {
-            return Err(format!(
-                "the {:?} compression exit needs a target with compression, not {:?}",
-                self.compression_exit, self.target
-            ));
-        }
-        validate_compression_exit(self.soundness_mode, self.compression_exit)?;
-        let masked_bytes = compression_schedule(self.soundness_mode)
-            .iter()
-            .map(|&(_, profile, _)| masking_layout(profile).total_init_memory_bytes as usize)
-            .max()
-            .expect("a compression schedule has layers");
-        if self.ram_size.jit().ram_size() < masked_bytes {
-            return Err(format!(
-                "the masking exit writes to the low {masked_bytes} bytes of guest memory, \
-                 above the selected RAM size"
-            ));
-        }
-        Ok(())
+        validate_native_profile(self.target, self.soundness_mode, self.compression_exit)
     }
 }
 
@@ -608,14 +599,14 @@ impl CompressionProfile {
 
     const fn circuit(self) -> UnrolledCircuitType {
         match self {
-            Self::Step => UnrolledCircuitType::Unified,
+            Self::Step => UnrolledCircuitType::Unified23,
             Self::Final => UnrolledCircuitType::Unified22,
         }
     }
 
     const fn kind(self) -> ExecutionKind {
         match self {
-            Self::Step => ExecutionKind::Unified,
+            Self::Step => ExecutionKind::Unified23,
             Self::Final => ExecutionKind::Unified22,
         }
     }
@@ -628,8 +619,23 @@ impl CompressionProfile {
     }
 
     fn config(self, mode: SoundnessMode) -> prover::gkr::prover_config::ProverConfig {
-        self.proof_profile()
-            .prover_config(self.circuit().get_domain_size_log2() as usize, mode)
+        assert_eq!(self, Self::Step);
+        assert_eq!(mode, SoundnessMode::EthproofsSoundnessCalc);
+        // The expected schedule comes from a trusted circuit, independent of the artifact.
+        static CONFIG: std::sync::OnceLock<prover::gkr::prover_config::ProverConfig> =
+            std::sync::OnceLock::new();
+        CONFIG
+            .get_or_init(|| {
+                let circuit =
+                    setups::unrolled_circuits::unified_reduced_machine::get_circuit_for::<23>(true);
+                execution_prover::config::prover_config_in_mode(
+                    CircuitType::Unrolled(self.circuit()),
+                    &circuit,
+                    self.proof_profile(),
+                    mode,
+                )
+            })
+            .clone()
     }
 
     #[cfg(test)]
@@ -674,13 +680,7 @@ fn advance_to_target(
     batch_id: u64,
 ) -> RecursionState {
     if state.stage < target && state.stage < ProofTarget::RecursionUnified {
-        state = advance_standard_stages(
-            backend,
-            fsv,
-            state,
-            target.min(ProofTarget::RecursionUnified),
-            batch_id,
-        );
+        state = advance_standard_stages(backend, fsv, state, target, batch_id);
     }
     if state.stage < ProofTarget::Compression && target >= ProofTarget::Compression {
         state = advance_compression_stages(backend, fsv, state, mode, batch_id);
@@ -857,6 +857,7 @@ fn register_pipeline_plan(
                     match r.kind {
                         ExecutionKind::Unrolled => "unrolled pipeline program",
                         ExecutionKind::Unified => "unified pipeline program",
+                        ExecutionKind::Unified23 => "compression step",
                         ExecutionKind::Unified22 => "terminal compression program",
                         ExecutionKind::L1Wrap => "L1 wrap program",
                     },
@@ -884,40 +885,10 @@ fn advance_standard_stages(
         return state;
     }
 
-    let unrolled_layers = recursion_unrolled_layers();
-    let switch_cycles = unrolled_layers.is_none().then(unified_switch_cycles);
-
-    // === Unrolled recursion layers. ===
-    let mut previous_cycles = None;
-    let mut layers_proved = 0;
-    loop {
-        if unrolled_layers == Some(layers_proved) {
-            break;
-        }
-        let program = if state.input_is_base {
-            FsvProgram::UnrolledBaseLayer
-        } else {
-            FsvProgram::UnrolledRecursionLayer
-        };
-        let guest = fsv.get(program, SetupMachine::UnrolledReduced);
-        if let Some(switch_cycles) = switch_cycles {
-            let cycles = unrolled_verifier_cost(guest, &state.proof);
-            log::debug!(
-                "selected verifier cost {cycles} cycles vs switch threshold {switch_cycles}"
-            );
-            if cycles < switch_cycles {
-                break;
-            }
-            if let Some(previous) = previous_cycles {
-                assert!(
-                    cycles < previous,
-                    "unrolled recursion did not lower the estimated verifier cost \
-                     ({previous} -> {cycles} cycles) while at or above the switch threshold \
-                     {switch_cycles}"
-                );
-            }
-            previous_cycles = Some(cycles);
-        }
+    // The chain identity commits to one reduced-machine pass before the bridge.
+    // A resumed unrolled artifact already carries that pass.
+    if state.input_is_base {
+        let guest = fsv.get(FsvProgram::UnrolledBaseLayer, SetupMachine::UnrolledReduced);
         let nd_words = fsv_input(guest, &state.setups, &state.proof);
         let start = Instant::now();
         let (mut new_proof, new_setups) = backend.prove(ProveRequest {
@@ -930,12 +901,11 @@ fn advance_standard_stages(
             profile: ProofProfile::Standard,
         });
         state.timings.unrolled_recursion_ms.push(elapsed_ms(start));
-        layers_proved += 1;
         new_proof.set_recursion_chain(&state.chain);
 
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
         record_chain_layer(&mut state.chain, SetupMachine::UnrolledReduced, &end_params)
-            .unwrap_or_else(|error| panic!("unrolled recursion layer {layers_proved}: {error}"));
+            .unwrap_or_else(|error| panic!("unrolled recursion layer: {error}"));
         state.chain_end_params.push(end_params);
         state.proof = new_proof;
         state.setups = new_setups;
@@ -952,12 +922,7 @@ fn advance_standard_stages(
     }
 
     // === Bridge: the unrolled verifier proved in UNIFIED machine mode. ===
-    let bridge_program = if state.input_is_base {
-        FsvProgram::UnrolledBaseLayer
-    } else {
-        FsvProgram::UnrolledRecursionLayer
-    };
-    let bridge = fsv.get(bridge_program, SetupMachine::Unified);
+    let bridge = fsv.get(FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified);
     let nd_words = fsv_input(bridge, &state.setups, &state.proof);
     let start = Instant::now();
     let (mut bridge_proof, bridge_setups) = backend.prove(ProveRequest {
@@ -1609,17 +1574,9 @@ pub fn compute_trusted_params(
     backend: ProverBackend,
     compression_exit: FsvExit,
 ) -> Result<TrustedParams, String> {
+    validate_native_profile(target, soundness_mode, compression_exit)?;
     let loaded = load_program(source)?;
     let worker = worker::Worker::new();
-    let target = target.min(ProofTarget::Compression);
-    if !compression_exit.is_plain() {
-        if target < ProofTarget::Compression {
-            return Err(format!(
-                "the {compression_exit:?} compression exit needs a target with compression"
-            ));
-        }
-        validate_compression_exit(soundness_mode, compression_exit)?;
-    }
     let fsv = FsvPrograms::load(target, soundness_mode, compression_exit);
     #[cfg(feature = "gpu")]
     let mut gpu = (backend == ProverBackend::Gpu)
@@ -1639,7 +1596,7 @@ pub fn compute_trusted_params(
                     SetupMachine::UnrolledReduced
                 }
                 (ExecutionKind::Unified, _, ProofProfile::Standard) => SetupMachine::Unified,
-                (ExecutionKind::Unified, _, ProofProfile::Compression) => {
+                (ExecutionKind::Unified23, _, ProofProfile::Compression) => {
                     SetupMachine::Compression(CompressionProfile::Step)
                 }
                 (ExecutionKind::Unified22, _, ProofProfile::CompressionFinal) => {
@@ -1686,7 +1643,7 @@ pub fn compute_trusted_params(
         }
     }
     Ok(TrustedParams {
-        schema_version: 1,
+        schema_version: 2,
         inner_blake2s_rounds: prover::definitions::INNER_BLAKE2S_ROUNDS,
         program_hash: fsv_digest(&loaded.bin_u32, &loaded.text_u32).0,
         soundness_mode,
@@ -1696,7 +1653,7 @@ pub fn compute_trusted_params(
 
 impl TrustedParams {
     fn validate(&self, loaded: &LoadedProgram, expected_mode: SoundnessMode) {
-        assert_eq!(self.schema_version, 1, "unsupported trusted params schema");
+        assert_eq!(self.schema_version, 2, "unsupported trusted params schema");
         assert_eq!(
             self.inner_blake2s_rounds,
             prover::definitions::INNER_BLAKE2S_ROUNDS,
@@ -1713,24 +1670,26 @@ impl TrustedParams {
         );
     }
 
-    /// Use the upstream zero-unrolled path chosen by the Syscoin settlement deployment.
-    pub fn nevm_zero_unrolled_recursion_hash(&self) -> Result<[u32; 8], String> {
-        let mode = SoundnessMode::PessimisticConjecture;
-        if self.schema_version != 1 || self.soundness_mode != mode {
-            return Err("NEVM requires version 1 pessimistic trusted parameters".into());
+    /// A native receipt binds both the guest hashes and the exact counters.
+    pub fn native_identity(&self, target: ProofTarget) -> Result<([u32; 8], [u32; 4]), String> {
+        let mode = SoundnessMode::EthproofsSoundnessCalc;
+        if self.schema_version != 2 || self.soundness_mode != mode {
+            return Err("NEVM requires version 2 Ext6 trusted parameters".into());
         }
+        validate_native_profile(target, mode, FsvExit::Plain)?;
         let blake = BlakeMode::Compression.tag();
         let layers = expected_chain_end_params(
-            ProofTarget::L1,
+            target,
             mode,
-            fixed_chain_layers(ProofTarget::L1, mode),
+            // Match the one unrolled proof required by the counted native profile.
+            fixed_chain_layers(target, mode) + 1,
             blake,
             blake,
             blake,
             FsvExit::Plain,
             &mut |program| Ok(self.resolve(program)?.end_params),
         )?;
-        Ok(rebuild_chain(&layers)?.record().0)
+        Ok(rebuild_chain(&layers)?.record())
     }
 
     fn resolve(&self, program: ChainProgram) -> Result<&TrustedProgramParams, String> {
@@ -1779,6 +1738,10 @@ pub fn verify_artifact_with_trusted_params_in_mode(
     expected_mode: SoundnessMode,
     trusted: Option<&TrustedParams>,
 ) -> Result<[u32; 16], String> {
+    validate_native_profile(artifact.target, expected_mode, artifact.compression_exit)?;
+    if chain_unrolled_layers(artifact)? != 1 {
+        return Err("NC1 requires the one-prefix unified chain".into());
+    }
     artifact.validate_expected_mode(expected_mode)?;
     validate_artifact_envelope(artifact)?;
     let loaded = load_and_validate_program(source, artifact)?;
@@ -1884,7 +1847,13 @@ fn verify_against_chain(
     .map_err(|error| format!("NativeVerificationFailed: {error}"))?;
     let (expected_digest, expected_state) = expected_chain.record();
     ensure_recursion_chain_binds_program(&output, &expected_digest)?;
+    let (chain_state, components) =
+        full_statement_verifier::native_count::Count::decode(chain_state);
     ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
+    log::info!(
+        "NC1 components={components} programs={}",
+        full_statement_verifier::native_count::Count::programs(chain_state)
+    );
     Ok(output)
 }
 
@@ -2749,6 +2718,31 @@ mod recursion_binding_tests {
 #[cfg(test)]
 mod configuration_tests {
     use super::*;
+
+    #[test]
+    fn native_exit_policy() {
+        let config = ProgramProverConfig::default();
+        config.validate().unwrap();
+        let mode = config.soundness_mode;
+        let target = config.target;
+        assert_eq!(target, ProofTarget::RecursionUnified);
+        assert_eq!(mode, SoundnessMode::EthproofsSoundnessCalc);
+        assert!(validate_native_profile(target, mode, FsvExit::ZkMasking).is_err());
+        assert!(validate_native_profile(
+            target,
+            SoundnessMode::PessimisticConjecture,
+            FsvExit::Plain
+        )
+        .is_err());
+        for other in [
+            ProofTarget::Base,
+            ProofTarget::RecursionUnrolled,
+            ProofTarget::Compression,
+            ProofTarget::L1,
+        ] {
+            assert!(validate_native_profile(other, mode, FsvExit::Plain).is_err());
+        }
+    }
 
     #[test]
     fn pipeline_configuration_forwards_assume_canonical_mop_inputs() {

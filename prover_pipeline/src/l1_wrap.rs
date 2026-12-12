@@ -46,9 +46,8 @@ pub(super) fn expected_setup_cap_size(target: ProofTarget, mode: SoundnessMode) 
             .config(mode)
             .cap_size
     } else {
-        CircuitType::Unrolled(UnrolledCircuitType::Unified)
-            .prover_config(COMPILED_SECURITY_LEVEL.to_prover())
-            .cap_size
+        assert_eq!(mode, SoundnessMode::EthproofsSoundnessCalc);
+        prover::gkr::prover_config::native140::STANDARD_CAP
     }
 }
 

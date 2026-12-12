@@ -92,12 +92,14 @@ fn build_unrolled_setup_with_cache_mode(
         U::Memory(c) => c.get_family_idx(),
         U::NonMemory(c) => c.get_family_idx(),
         U::Unified => {
-            return CanonicalCircuitSetup::Riscv(unified_reduced_machine_circuit_setup::<Global>(
-                binary_image,
-                text_section,
-                use_caches,
-                worker,
-            ))
+            return CanonicalCircuitSetup::Riscv(
+                unified_reduced_machine_circuit_setup::<Global, 24>(
+                    binary_image,
+                    text_section,
+                    use_caches,
+                    worker,
+                ),
+            )
         }
         U::InitsAndTeardowns => {
             panic!("inits-and-teardowns is binary-independent and is set up as a common circuit")

@@ -334,11 +334,14 @@ fn gather_e_addresses_parity() {
         &[(1usize, 1usize), (2, 1), (4, 1), (2, 5), (4, 8), (8, 16)]
     {
         let mut d_sources: Vec<DeviceAllocation<u32>> = (0..num_addresses)
-            .map(|_| DeviceAllocation::alloc(elements_per_addr * 4).unwrap())
+            .map(|_| {
+                DeviceAllocation::alloc(elements_per_addr * gpu_core::primitives::field::EXT_WORDS)
+                    .unwrap()
+            })
             .collect();
         let mut h_sources: Vec<Vec<u32>> = Vec::with_capacity(num_addresses);
         for (i, d) in d_sources.iter_mut().enumerate() {
-            let pattern: Vec<u32> = (0..elements_per_addr * 4)
+            let pattern: Vec<u32> = (0..elements_per_addr * gpu_core::primitives::field::EXT_WORDS)
                 .map(|j| ((i as u32) << 24) | (j as u32))
                 .collect();
             memory_copy_async(d, &pattern[..], &stream).unwrap();
@@ -348,12 +351,13 @@ fn gather_e_addresses_parity() {
         let mut d_dst: DeviceAllocation<E4> =
             DeviceAllocation::alloc(num_addresses * elements_per_addr).unwrap();
         super::gather_e_addresses(&src_ptrs[..], &mut d_dst, &stream).unwrap();
-        let mut h_dst_words: Vec<u32> = vec![0u32; num_addresses * elements_per_addr * 4];
+        let mut h_dst_words: Vec<u32> =
+            vec![0u32; num_addresses * elements_per_addr * gpu_core::primitives::field::EXT_WORDS];
         let d_dst_as_u32 = unsafe { d_dst.transmute::<u32>() };
         memory_copy_async(&mut h_dst_words[..], d_dst_as_u32, &stream).unwrap();
         stream.synchronize().unwrap();
         for (addr_idx, expected) in h_sources.iter().enumerate() {
-            let words_per_addr = elements_per_addr * 4;
+            let words_per_addr = elements_per_addr * gpu_core::primitives::field::EXT_WORDS;
             let actual = &h_dst_words[addr_idx * words_per_addr..(addr_idx + 1) * words_per_addr];
             assert_eq!(
                 actual, &expected[..],

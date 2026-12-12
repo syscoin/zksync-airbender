@@ -141,6 +141,10 @@ pub(crate) fn gpu_worker(
         &prover_context_config,
         crate::memory_policy::select_arena_bytes,
     )?;
+    assert!(
+        context.get_mem_size() >= 30 << 30,
+        "Ext6 requires at least a 30 GiB GPU arena"
+    );
     info!(
         "GPU_WORKER[{device_id}] initialized the GPU memory allocator with {:.3} GB ({} B) of usable memory",
         context.get_mem_size() as f64 / 1024.0 / 1024.0 / 1024.0,

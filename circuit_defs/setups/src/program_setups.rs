@@ -101,8 +101,12 @@ pub fn compute_unified_program_setups_in_mode<A: GoodAllocator + 'static>(
     worker: &Worker,
     commit: &mut SetupCommitter<'_>,
 ) -> Setups {
-    let unified_setup =
-        unified_reduced_machine_circuit_setup::<A>(binary_image, text_section, use_caches, worker);
+    let unified_setup = unified_reduced_machine_circuit_setup::<A, 24>(
+        binary_image,
+        text_section,
+        use_caches,
+        worker,
+    );
     let config = unified_setup.prover_config_in_mode(security_level, soundness_mode);
     commit_setup_params(
         core::iter::once((
@@ -127,7 +131,7 @@ pub fn compute_unified_program_setups_for_profile<A: GoodAllocator + 'static>(
     commit: &mut SetupCommitter<'_>,
 ) -> Setups {
     let unified_setup = match profile {
-        ProofProfile::Compression => unified_reduced_machine_circuit_setup::<A>(
+        ProofProfile::Compression => unified_reduced_machine_circuit_setup::<A, 23>(
             binary_image,
             text_section,
             use_caches,
@@ -141,7 +145,14 @@ pub fn compute_unified_program_setups_for_profile<A: GoodAllocator + 'static>(
         ),
         _ => panic!("special unified setups require a compression profile"),
     };
-    let config = profile.prover_config(unified_setup.trace_len.ilog2() as usize, soundness_mode);
+    let config = if security_level == SecurityLevel::Sec152 {
+        use prover::gkr::prover_config::{native140, BasePacking};
+        assert_eq!(profile, ProofProfile::Compression);
+        assert_eq!(soundness_mode, SoundnessMode::EthproofsSoundnessCalc);
+        native140::config_for(&unified_setup.compiled_circuit, BasePacking::NONE, true)
+    } else {
+        profile.prover_config(unified_setup.trace_len.ilog2() as usize, soundness_mode)
+    };
     assert_eq!(
         unified_setup.trace_len.ilog2() as usize,
         config.trace_len_log2

@@ -7,21 +7,21 @@
 use crate::prover::definitions::GKRExternalChallenges;
 use verifier_common::errors::ErrorCreator;
 use verifier_common::field::baby_bear::base::BabyBearField;
-use verifier_common::field::baby_bear::ext4::BabyBearExt4;
+use verifier_common::field::baby_bear::ext6::BabyBearExt6;
 use verifier_common::non_determinism_source::NonDeterminismSource;
 
 pub use crate::delegation_circuits_setups::NUM_DELEGATION_CIRCUIT_TYPES;
 
 pub type DelegationVerifierFn<I, E> =
     fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
         &mut I,
     ) -> Result<crate::imports::DelegationCircuitOutput, <E as ErrorCreator>::Error>;
 
 /// The entry of the recursion-layer table for a delegation the recursion
 /// guests never call: a proof claiming such a delegation is rejected.
 fn unsupported_in_recursion_layers<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
-    _external_challenges: &GKRExternalChallenges<BabyBearField, BabyBearExt4>,
+    _external_challenges: &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
     _nd_source: &mut I,
 ) -> Result<crate::imports::DelegationCircuitOutput, E::Error> {
     panic!("delegation circuit is not part of the recursion layers")
@@ -87,5 +87,4 @@ macro_rules! delegation_verifier_tables {
     };
 }
 
-delegation_verifier_tables!(pessimistic_conjecture);
 delegation_verifier_tables!(ethproofs_soundcalc);

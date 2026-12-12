@@ -12,11 +12,12 @@ unsafe extern "C" fn start_rust() -> ! {
 }
 
 unsafe fn workload() -> ! {
-    let Ok((regs, counters)) = full_statement_verifier::ethproofs_soundcalc::verify_unified_circuit_recursion_layer::<
-        CSRBasedSource,
-        PanicErrorCreator,
-        { full_statement_verifier::verifier_common::USE_REDUCED_BLAKE2_ROUNDS },
-    >(&mut CSRBasedSource);
+    let Ok((regs, counters)) =
+        full_statement_verifier::native140::verify_unified_circuit_recursion_layer::<
+            CSRBasedSource,
+            PanicErrorCreator,
+            { full_statement_verifier::verifier_common::USE_REDUCED_BLAKE2_ROUNDS },
+        >(&mut CSRBasedSource);
     exit_execution_recursion_extended(&regs, &counters);
 }
 

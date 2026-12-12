@@ -262,6 +262,15 @@ pub fn prover_config(
         ),
         None => WhirInput::without_column_count(trace_len_log2, packing),
     };
+    if level == SecurityLevel::Sec152 {
+        assert_eq!(mode, SoundnessMode::EthproofsSoundnessCalc);
+        return standard_config(
+            trace_len_log2,
+            level,
+            BaseSoundness::Ethproofs(ProximityRegime::UniqueDecoding),
+            super::native140::schedule(input, false),
+        );
+    }
     let (base_soundness, schedule) = match mode {
         SoundnessMode::PessimisticConjecture => (
             BaseSoundness::PessimisticConjecture,

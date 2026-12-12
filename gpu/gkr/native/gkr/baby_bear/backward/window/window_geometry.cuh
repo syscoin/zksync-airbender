@@ -5,13 +5,7 @@
 
 namespace airbender::gkr::backward {
 
-DEVICE_FORCEINLINE e4 bwd_window_quartet_shuffle_add(const e4 value, const u32 mask) {
-  e4 shuffled;
-  const uint4 *source = reinterpret_cast<const uint4 *>(&value);
-  uint4 *destination = reinterpret_cast<uint4 *>(&shuffled);
-  destination[0] = shfl_xor(0xffffffffu, source[0], mask, BWD_WINDOW_WARP_LANES);
-  return e4::add(value, shuffled);
-}
+DEVICE_FORCEINLINE e4 bwd_window_quartet_shuffle_add(const e4 value, const u32 mask) { return e4::add(value, gkr_trace_holder_partials_shfl_xor(value, mask)); }
 
 // One row-tile-major group of 27 cells; this warp owns the three x2 cells of its
 // selector pair.
