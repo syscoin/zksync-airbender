@@ -5,6 +5,7 @@
 
 use cpu_execution_prover::{CpuExecutionProver, CpuExecutionProverConfiguration};
 use execution_prover::{ExecutionKind, MachineType};
+use prover::definitions::SoundnessMode;
 use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,7 +25,7 @@ fn delegating_fixture() -> (Vec<u32>, Vec<u32>) {
 
 type Proof = prover::gkr::prover::GKRProof<
     field::baby_bear::base::BabyBearField,
-    field::baby_bear::ext4::BabyBearExt4,
+    field::baby_bear::ext6::BabyBearExt6,
     prover::merkle_trees::DefaultTreeConstructor,
 >;
 
@@ -32,7 +33,7 @@ fn first_challenges(
     proof: &full_statement_verifier::program_proof::ProgramProof,
 ) -> prover::definitions::GKRExternalChallenges<
     field::baby_bear::base::BabyBearField,
-    field::baby_bear::ext4::BabyBearExt4,
+    field::baby_bear::ext6::BabyBearExt6,
 > {
     proof
         .riscv_proofs
@@ -83,8 +84,9 @@ fn the_shared_path_agrees_with_the_legacy_cpu_prover() {
 
     // Scoped so the block pool and caches are released before the legacy leg.
     let (mine, my_setups) = {
-        let mut prover =
-            CpuExecutionProver::with_configuration(CpuExecutionProverConfiguration::default());
+        let mut prover = CpuExecutionProver::with_configuration(
+            CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
+        );
         let handle = prover.add_binary_variants(
             binary.clone(),
             text.clone(),
@@ -121,11 +123,11 @@ fn the_shared_path_agrees_with_the_legacy_cpu_prover() {
             non_determinism(),
             RAM_BOUND,
             &worker,
-            prover::definitions::SecurityLevel::Sec100,
-            prover::definitions::SoundnessMode::PessimisticConjecture,
+            prover::definitions::SecurityLevel::Sec152,
+            SoundnessMode::EthproofsSoundnessCalc,
             verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
-            &prover::gkr::prover::DefaultBabyBearBackend::default(),
-            &prover::gkr::prover::DefaultBabyBearGKRBackend::default(),
+            &prover::gkr::prover::WorkStealingBackend,
+            &prover::gkr::prover::NaiveGKRBackend,
         );
 
     assert_eq!(mine.final_pc, legacy.final_pc, "final pc");

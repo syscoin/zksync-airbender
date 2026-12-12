@@ -29,6 +29,8 @@ fn challenges() -> GKRExternalChallenges<BF, EF> {
                 BF::new(5 + index * 7),
                 BF::new(42 + index * 11),
                 BF::new(123 + index * 13),
+                BF::new(127 + index * 17),
+                BF::new(131 + index * 19),
             ])
         })
         .collect();
@@ -50,7 +52,7 @@ fn prove(
     let precomputations = CpuCircuitPrecomputations::from_canonical(
         circuit_type,
         build_delegation_setup(DELEGATION, &worker),
-        SoundnessMode::DEFAULT,
+        SoundnessMode::EthproofsSoundnessCalc,
         &[ProofProfile::Standard],
     );
     jobs.execute::<CpuTraceAllocator>(
@@ -101,7 +103,7 @@ fn prove(
 #[test]
 fn a_delegation_proof_verifies_natively() {
     use execution_prover::backend::CircuitPrecomputation;
-    use full_statement_verifier::imports::pessimistic_conjecture::blake2_g_function;
+    use full_statement_verifier::imports::ethproofs_soundcalc::blake2_g_function;
     use verifier_common::errors::DebugErrorCreator;
 
     let (precomputations, proved) = prove(|caps| caps);

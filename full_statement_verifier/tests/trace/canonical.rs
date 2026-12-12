@@ -7,18 +7,17 @@ use full_statement_verifier::program_proof::ProgramProof;
 use prover::gkr::prover::GKRProof;
 use prover::merkle_trees::DefaultTreeConstructor;
 use prover::tests::gkr::orchestration::canonical_fixtures::CanonicalCircuit;
-use prover::tests::gkr::orchestration::common::hardcoded_external_challenges;
 use setups::{Setups, UnrolledCircuitSetupParams};
 use std::collections::BTreeMap;
 use verifier_common::cs::gkr_compiler::GKRCircuitArtifact;
 use verifier_common::cs::utils::split_timestamp;
-use verifier_common::field::baby_bear::{base::BabyBearField as BF, ext4::BabyBearExt4 as E4};
+use verifier_common::field::baby_bear::{base::BabyBearField as BF, ext6::BabyBearExt6 as E6};
 use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram, SoundnessMode};
 use verifier_common::gkr::flatten::flatten_gkr_proof_for_nds;
 use verifier_common::prover::definitions::{FinalRegisterValue, DEFAULT_CAP_SIZE};
 
 const BLAKE: BlakeMode = BlakeMode::Compression;
-type Proof = GKRProof<BF, E4, DefaultTreeConstructor>;
+type Proof = GKRProof<BF, E6, DefaultTreeConstructor>;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Counts {
@@ -62,17 +61,6 @@ fn load(mode: SoundnessMode, id: CircuitId) -> (Proof, GKRCircuitArtifact<BF>) {
     assert_eq!(
         proof.whir_proof.whir_schedule,
         circuit.prover_config(&root, mode).whir_schedule
-    );
-    let external = hardcoded_external_challenges();
-    assert_eq!(
-        proof
-            .external_challenges
-            .permutation_argument_linearization_challenges,
-        external.permutation_argument_linearization_challenges
-    );
-    assert_eq!(
-        proof.external_challenges.permutation_argument_additive_part,
-        external.permutation_argument_additive_part
     );
     (proof, circuit.compiled_circuit(&root))
 }
@@ -139,10 +127,15 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         pow_challenge: 0,
         num_it_circuits: None,
     };
+    // The inits proof is present even for a delegation-only stream. All
+    // circuits must share its Ext6 challenges, including zero-copy families.
+    let (inits, inits_circuit) = load(mode, CircuitId::InitsAndTeardowns);
+    let external = inits.external_challenges;
     let mut setups = Setups::new();
     let mut total_cycles = 0u64;
     for &family in riscv_order(program) {
         let (canonical, compiled) = load(mode, CircuitId::Riscv(family));
+        assert_eq!(canonical.external_challenges, external);
         total_cycles += riscv_copies as u64 * compiled.trace_len as u64;
         setups.insert(
             family,
@@ -162,14 +155,13 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         .keys()
         .copied()
         .eq(riscv_order(program).iter().copied()));
-    let (inits, compiled) = load(mode, CircuitId::InitsAndTeardowns);
     assert!(!inits.inits_and_teardowns_top_bits.is_empty());
     assert!(inits
         .inits_and_teardowns_top_bits
         .windows(2)
         .all(|pair| pair[0] < pair[1]));
     proof.inits_and_teardown_proofs.push(inits);
-    proof.inits_and_teardowns_circuit = Some(compiled);
+    proof.inits_and_teardowns_circuit = Some(inits_circuit);
     let mut permutation_elements = total_cycles << 2;
     for &delegation in DELEGATION_TYPES {
         if program == FsvProgram::UnrolledRecursionLayer
@@ -178,6 +170,7 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
             continue;
         }
         let (canonical, compiled) = load(mode, CircuitId::Delegation(delegation));
+        assert_eq!(canonical.external_challenges, external);
         let parameters = delegation_parameters(mode)
             .iter()
             .find(|entry| entry.delegation_type == delegation)
@@ -213,7 +206,7 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
     }
     let (low, high) = split_timestamp(proof.final_timestamp);
     stream.extend([proof.final_pc, low, high]);
-    hardcoded_external_challenges().flatten_into_buffer(&mut stream);
+    external.flatten_into_buffer(&mut stream);
     let mut regions = Vec::new();
     for &family in riscv_order(program) {
         append_region(

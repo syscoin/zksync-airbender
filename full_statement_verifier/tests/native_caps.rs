@@ -11,7 +11,7 @@ use std::alloc::Global;
 
 #[test]
 fn native_delegation_caps() {
-    assert!(!verifier_common::USE_REDUCED_BLAKE2_ROUNDS);
+    const { assert!(!verifier_common::USE_REDUCED_BLAKE2_ROUNDS) };
     assert_eq!(verifier_common::MEMORY_DELEGATION_POW_BITS, 19);
     let worker = Worker::new_with_num_threads(4);
     let mut caps = DELEGATION_CIRCUITS_SETUP_PARAMS.iter();

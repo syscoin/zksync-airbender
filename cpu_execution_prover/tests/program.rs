@@ -9,6 +9,7 @@ use cpu_execution_prover::{CpuExecutionProver, CpuExecutionProverConfiguration};
 use execution_prover::{ExecutionKind, MachineType};
 use execution_prover_model::circuit_type::DelegationCircuitType;
 use full_statement_verifier::program_proof::ProgramProof;
+use prover::definitions::SoundnessMode;
 use riscv_transpiler::abstractions::non_determinism::QuasiUARTSource;
 
 fn workload(directory: &str, stem: &str) -> (Vec<u32>, Vec<u32>) {
@@ -59,7 +60,7 @@ fn assert_verifies_unrolled(proof: &ProgramProof, setups: &setups::Setups) {
     let output = full_statement_verifier::host_utils::native_verify_unrolled_in_mode(
         stream,
         true,
-        prover::definitions::SoundnessMode::PessimisticConjecture,
+        SoundnessMode::EthproofsSoundnessCalc,
     )
     .expect("unrolled proof must verify");
     assert_ne!(
@@ -84,7 +85,7 @@ fn assert_delegated(proof: &ProgramProof, delegation: DelegationCircuitType) {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_blake2_with_compression_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::default(),
+        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("hashed_fibonacci", "app_blake2_with_compression"),
@@ -98,7 +99,7 @@ fn a_blake2_with_compression_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_bigint_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::default(),
+        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("bigint_with_control", "app"),
@@ -114,7 +115,7 @@ fn a_bigint_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_keccak_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::default(),
+        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("keccak", "app"),
@@ -146,11 +147,11 @@ fn legacy_prover_keccak_f1600_workload_delegates_and_verifies() {
         QuasiUARTSource::new_with_reads(vec![]),
         1 << 30,
         &worker,
-        prover::definitions::SecurityLevel::Sec100,
-        prover::definitions::SoundnessMode::PessimisticConjecture,
+        prover::definitions::SecurityLevel::Sec152,
+        SoundnessMode::EthproofsSoundnessCalc,
         verifier_common::MEMORY_DELEGATION_POW_BITS as u32,
-        &prover::gkr::prover::DefaultBabyBearBackend::default(),
-        &prover::gkr::prover::DefaultBabyBearGKRBackend::default(),
+        &prover::gkr::prover::WorkStealingBackend,
+        &prover::gkr::prover::NaiveGKRBackend,
     );
     assert_delegated(&proof, DelegationCircuitType::KeccakThetaRho);
     assert_delegated(&proof, DelegationCircuitType::KeccakColumnParity);
@@ -167,7 +168,7 @@ fn a_unified_execution_proves_and_natively_verifies() {
         CpuExecutionProverConfiguration {
             // multi_family_smoke feeds non-canonical inputs such as 0xDEAD_BEEF into field MOPs.
             assume_canonical_mop_inputs: false,
-            ..Default::default()
+            ..CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc)
         },
         ExecutionKind::Unified,
         MachineType::Reduced,
@@ -186,7 +187,7 @@ fn a_unified_execution_proves_and_natively_verifies() {
     let output = full_statement_verifier::host_utils::native_verify_unified_in_mode(
         stream,
         true,
-        prover::definitions::SoundnessMode::PessimisticConjecture,
+        SoundnessMode::EthproofsSoundnessCalc,
     )
     .expect("unified proof must verify");
     assert_ne!(
