@@ -59,6 +59,7 @@ impl BackendConfiguration for TestConfiguration {
 }
 
 pub(crate) struct TestBackend {
+    mode: SoundnessMode,
     batches: Mutex<Vec<JoinHandle<()>>>,
     active_batches: Arc<Mutex<std::collections::HashSet<u64>>>,
     allocated_partial_trees: Arc<AtomicBool>,
@@ -88,10 +89,11 @@ impl ExecutionBackend for TestBackend {
     type Precomputations = TestPrecomputations;
 
     fn initialize(
-        _config: &ExecutionProverConfiguration<TestConfiguration>,
+        config: &ExecutionProverConfiguration<TestConfiguration>,
         _worker: Arc<Worker>,
     ) -> Self {
         Self {
+            mode: config.soundness_mode,
             batches: Mutex::new(Vec::new()),
             active_batches: Default::default(),
             allocated_partial_trees: Default::default(),
@@ -135,6 +137,7 @@ impl ExecutionBackend for TestBackend {
             self.active_batches.lock().unwrap().insert(batch.batch_id),
             "test batch is already active"
         );
+        let mode = self.mode;
         let active_batches = self.active_batches.clone();
         let allocated_partial_trees = Arc::clone(&self.allocated_partial_trees);
         self.batches
@@ -167,15 +170,12 @@ impl ExecutionBackend for TestBackend {
                             })
                         }
                         WorkRequest::MemoryCommitment(request) => {
-                            let config = match request.profile {
-                                ProofProfile::Standard => request
-                                    .circuit_type
-                                    .prover_config(prover::definitions::SecurityLevel::Sec100),
-                                l1 => l1.prover_config(
-                                    request.circuit_type.get_domain_size_log2() as usize,
-                                    prover::definitions::SoundnessMode::PessimisticConjecture,
-                                ),
-                            };
+                            let config = crate::config::prover_config_in_mode(
+                                request.circuit_type,
+                                request.precomputations.compiled_circuit(),
+                                request.profile,
+                                mode,
+                            );
                             let memory_partial_trees =
                                 request.partial_tree_allocator.map(|allocator| {
                                     let mut nodes = Vec::with_capacity_in(1, allocator);

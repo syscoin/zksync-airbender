@@ -97,7 +97,7 @@ pub struct ExecutionProverConfiguration<C> {
 
 impl<C: BackendConfiguration> Default for ExecutionProverConfiguration<C> {
     fn default() -> Self {
-        Self::for_mode(SoundnessMode::DEFAULT)
+        Self::for_mode(SoundnessMode::EthproofsSoundnessCalc)
     }
 }
 

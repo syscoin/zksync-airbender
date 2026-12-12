@@ -690,7 +690,7 @@ mod cpu_partitioning_tests {
     #[test]
     fn cpu_unified_geometry_max_instances_bounds_any_partitioning() {
         let geometry = unified_geometry();
-        assert_eq!(geometry.max_instances(), 16);
+        assert_eq!(geometry.max_instances(), 8);
         let pages: Vec<_> = (0..geometry.windows_in_ram)
             .map(|w| page_in(&geometry, w, 0))
             .collect();
@@ -706,8 +706,8 @@ mod cpu_partitioning_tests {
         let geometry = unified_geometry();
         // Standalone i&t geometry must not leak into unified execution.
         assert_eq!(geometry.num_sets, 2);
-        assert_eq!(geometry.pages_per_set_log2, 23 - PAGE_SIZE_LOG2);
-        assert_eq!(geometry.windows_in_ram, 32);
+        assert_eq!(geometry.pages_per_set_log2, 24 - PAGE_SIZE_LOG2);
+        assert_eq!(geometry.windows_in_ram, 16);
     }
 
     #[test]

@@ -85,7 +85,7 @@ fn assert_delegated(proof: &ProgramProof, delegation: DelegationCircuitType) {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_blake2_with_compression_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("hashed_fibonacci", "app_blake2_with_compression"),
@@ -99,7 +99,7 @@ fn a_blake2_with_compression_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_bigint_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("bigint_with_control", "app"),
@@ -115,7 +115,7 @@ fn a_bigint_workload_delegates_and_verifies() {
 #[ignore = "production circuit dimensions: minutes and many GiB"]
 fn a_keccak_workload_delegates_and_verifies() {
     let (proof, setups) = prove(
-        CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
+        CpuExecutionProverConfiguration::default(),
         ExecutionKind::Unrolled,
         MachineType::FullUnsigned,
         workload("keccak", "app"),
@@ -168,7 +168,7 @@ fn a_unified_execution_proves_and_natively_verifies() {
         CpuExecutionProverConfiguration {
             // multi_family_smoke feeds non-canonical inputs such as 0xDEAD_BEEF into field MOPs.
             assume_canonical_mop_inputs: false,
-            ..CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc)
+            ..Default::default()
         },
         ExecutionKind::Unified,
         MachineType::Reduced,

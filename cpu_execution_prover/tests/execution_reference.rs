@@ -84,9 +84,8 @@ fn the_shared_path_agrees_with_the_legacy_cpu_prover() {
 
     // Scoped so the block pool and caches are released before the legacy leg.
     let (mine, my_setups) = {
-        let mut prover = CpuExecutionProver::with_configuration(
-            CpuExecutionProverConfiguration::for_mode(SoundnessMode::EthproofsSoundnessCalc),
-        );
+        let mut prover =
+            CpuExecutionProver::with_configuration(CpuExecutionProverConfiguration::default());
         let handle = prover.add_binary_variants(
             binary.clone(),
             text.clone(),
