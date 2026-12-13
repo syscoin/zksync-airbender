@@ -1,5 +1,5 @@
 //! The delegation-circuit verifier tables, one module per soundness mode:
-//! the FULL table (every delegation a user program can call) and the REDUCED
+//! the application table includes SHA, the unified table omits it, and the REDUCED
 //! table for the recursion layers, whose programs (the verifier guests) only
 //! ever call the blake2s delegation — the other entries are a stub, so that
 //! LTO drops the unused delegation verifiers from the recursion guests.
@@ -59,6 +59,25 @@ macro_rules! delegation_verifier_tables {
                     }
                     _ => unreachable!("unsupported delegation CSR {csr}"),
                 })
+            }
+
+            #[cfg(feature = "verifiers")]
+            pub fn base_delegation_circuit_verifiers<
+                I: NonDeterminismSource<BabyBearField>,
+                E: ErrorCreator,
+            >() -> [DelegationVerifierFn<I, E>; crate::definitions::BASE_DELEGATION_TYPES.len()]
+            {
+                let [blake, bigint, keccak, theta, parity, chi] =
+                    all_delegation_circuit_verifiers::<I, E>();
+                [
+                    blake,
+                    bigint,
+                    keccak,
+                    theta,
+                    parity,
+                    chi,
+                    crate::imports::$mode::sha256_group4::verify::<I, E> as _,
+                ]
             }
 
             /// The recursion-layer table: only the blake2s delegation (the one

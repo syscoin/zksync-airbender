@@ -14,7 +14,7 @@ use cs::gkr_circuits::{
     opcodes_for_full_machine_with_unsigned_mul_div_only_with_mem_word_access_specialization,
     opcodes_for_reduced_machine, process_binary_into_separate_tables_ext,
 };
-use execution_prover::setup::CanonicalCircuitSetup;
+use execution_prover::setup::{build_delegation_setup_with_cache_mode, CanonicalCircuitSetup};
 use execution_prover_model::circuit_type::{
     DelegationCircuitType as D, UnrolledCircuitType as U, UnrolledMemoryCircuitType as M,
     UnrolledNonMemoryCircuitType as N,
@@ -24,12 +24,6 @@ use field::baby_bear::base::BabyBearField as BF;
 use prover::gkr::prover::setup_artifact::SetupProgram;
 use riscv_transpiler::elf::{read_elf_from_path, ElfReadMode};
 use riscv_transpiler::ir::{FullUnsignedMachineDecoderConfig, ReducedMachineDecoderConfig};
-use setups::circuits::{
-    get_bigint_with_control_circuit_setup, get_blake2_g_function_circuit_setup,
-    get_blake2_with_compression_circuit_setup, get_keccak_chi5_circuit_setup,
-    get_keccak_column_parity_circuit_setup, get_keccak_special5_circuit_setup,
-    get_keccak_theta_rho_circuit_setup,
-};
 use setups::unrolled_circuits::{
     add_sub_lui_auipc_mop_circuit_setup, jump_branch_slt_circuit_setup,
     load_store_subword_only_circuit_setup, load_store_word_only_circuit_setup,
@@ -59,24 +53,6 @@ fn read_words(path: &str) -> io::Result<Vec<u32>> {
         .collect();
     setups::pad_bytecode_for_proving(&mut words);
     Ok(words)
-}
-
-/// Select the circuit representation when exporting materialized setup.
-fn build_delegation_setup_with_cache_mode(
-    delegation_type: D,
-    use_caches: bool,
-    worker: &Worker,
-) -> CanonicalCircuitSetup {
-    let setup = match delegation_type {
-        D::BigIntWithControl => get_bigint_with_control_circuit_setup(use_caches, worker),
-        D::Blake2WithCompression => get_blake2_with_compression_circuit_setup(use_caches, worker),
-        D::Blake2GFunction => get_blake2_g_function_circuit_setup(use_caches, worker),
-        D::KeccakSpecial5 => get_keccak_special5_circuit_setup(use_caches, worker),
-        D::KeccakColumnParity => get_keccak_column_parity_circuit_setup(use_caches, worker),
-        D::KeccakThetaRho => get_keccak_theta_rho_circuit_setup(use_caches, worker),
-        D::KeccakChi5 => get_keccak_chi5_circuit_setup(use_caches, worker),
-    };
-    CanonicalCircuitSetup::Delegation(setup)
 }
 
 /// Explicit cache mode local to this artifact export binary.
@@ -234,6 +210,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "keccak-column-parity" => Some(D::KeccakColumnParity),
         "keccak-theta-rho" => Some(D::KeccakThetaRho),
         "keccak-chi5" => Some(D::KeccakChi5),
+        "sha256-group4" => Some(D::Sha256Group4),
         _ => None,
     };
     let (setup, program) = if args[0] == "inits-and-teardowns" {

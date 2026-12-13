@@ -23,12 +23,13 @@ macro_rules! soundness_mode_statements {
                     E,
                     true,
                     REDUCED_ROUNDS,
+                    _,
                 >(
                     &circuits_setups_refs,
                     &crate::unrolled_circuit_params::$mode::unrolled_circuit_verifiers_for_base_layer::<I, E>(),
                     crate::unrolled_circuit_params::$mode::inits_and_teardowns_verifier::<I, E>(),
-                    &crate::delegation_circuits_setups::$mode::DELEGATION_CIRCUITS_SETUP_PARAMS,
-                    &crate::delegation_params::$mode::all_delegation_circuit_verifiers::<I, E>(),
+                    &crate::delegation_circuits_setups::$mode::BASE_DELEGATION_CIRCUITS_SETUP_PARAMS,
+                    &crate::delegation_params::$mode::base_delegation_circuit_verifiers::<I, E>(),
                     nd_source,
                 )
             }
@@ -52,6 +53,7 @@ macro_rules! soundness_mode_statements {
                     E,
                     false,
                     REDUCED_ROUNDS,
+                    _,
                 >(
                     &circuits_setups_refs,
                     &crate::unrolled_circuit_params::$mode::unrolled_circuit_verifiers_for_recursion_layer::<I, E>(),

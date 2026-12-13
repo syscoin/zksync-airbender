@@ -1,12 +1,13 @@
 //! Rust half of the forward VM descriptor ABI.
 // --- caps (mirror the FWD_VM_* constexprs in fwd_vm.cuh) ---------------------
-pub(crate) const PROGRAM_CAP: usize = 12288;
+// Four rounds need 9 layers, 476 specials and 13,869 encoded u16s.
+pub(crate) const PROGRAM_CAP: usize = 14_080;
 pub(crate) const CONST_CAP: usize = 64;
 pub(crate) const ARG_DERIVED_E4_CAP: usize = 12;
-pub(crate) const DESC_CAP: usize = 370;
+pub(crate) const DESC_CAP: usize = 480;
 pub(crate) const CONST_DERIVED_E4_CAP: usize = 8;
 pub(crate) const SOURCE_WINDOW_COUNT: usize = 16;
-pub(crate) const LAYER_CAP: usize = 8;
+pub(crate) const LAYER_CAP: usize = 10;
 pub(crate) const DST_SLOT_COUNT: usize = 16;
 pub(crate) const MAPPING_ARENA_COUNT: usize = 3;
 pub(crate) const FUSED_REDUCTION_ROUNDS: usize = 7;

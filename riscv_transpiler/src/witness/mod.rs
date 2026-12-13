@@ -172,6 +172,14 @@ impl<
     }
 }
 
+pub type Sha256Group4DelegationDestinationHolder<'a> = DelegationDestinationHolder<
+    'a,
+    { common_constants::SHA256_GROUP4_CSR_REGISTER as u16 },
+    3,
+    0,
+    24,
+    0,
+>;
 pub type BigintDelegationDestinationHolder<'a> = DelegationDestinationHolder<
     'a,
     { BIGINT_OPS_WITH_CONTROL_CSR_REGISTER as u16 },
@@ -853,6 +861,14 @@ impl<
     }
 }
 
+pub type Sha256Group4DelegationDestinationHolderConstructor =
+    DelegationDestinationHolderConstructor<
+        { common_constants::SHA256_GROUP4_CSR_REGISTER as u16 },
+        3,
+        0,
+        24,
+        0,
+    >;
 pub type BigintDelegationDestinationHolderConstructor = DelegationDestinationHolderConstructor<
     { BIGINT_OPS_WITH_CONTROL_CSR_REGISTER as u16 },
     NUM_BIGINT_REGISTER_ACCESSES,

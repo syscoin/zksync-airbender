@@ -22,6 +22,7 @@ use execution_prover_model::circuit_type::{
 use execution_prover_model::trace::{
     ChunkedTraceHolder, DelegationTracingDataHost, TracingDataHost, UnrolledTracingDataHost,
 };
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4AbiDescription;
 use std::alloc::Global;
 use worker::Worker;
 
@@ -290,6 +291,17 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
                     DelegationCircuitType::KeccakChi5,
                     DelegationTracingDataHost::KeccakChi5(trace),
                 ) => commit_delegation::<KeccakChi5AbiDescription, _, _, _, _, _>(
+                    &jobs.backend,
+                    &precomputations,
+                    trace,
+                    config,
+                    &twiddles,
+                    worker,
+                ),
+                (
+                    DelegationCircuitType::Sha256Group4,
+                    DelegationTracingDataHost::Sha256Group4(trace),
+                ) => commit_delegation::<Sha256Group4AbiDescription, _, _, _, _, _>(
                     &jobs.backend,
                     &precomputations,
                     trace,

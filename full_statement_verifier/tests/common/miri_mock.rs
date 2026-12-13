@@ -286,6 +286,7 @@ macro_rules! mode_statements {
                         DebugErrorCreator,
                         BASE,
                         USE_REDUCED_BLAKE2_ROUNDS,
+                        _,
                     >(
                         &setup_refs,
                         &table,

@@ -159,6 +159,10 @@ mod tests {
                 CircuitType::Delegation(BigIntWithControl),
             ),
             (
+                env!("SHA256_GROUP4_LAYOUT"),
+                CircuitType::Delegation(Sha256Group4),
+            ),
+            (
                 "circuit_defs/keccak_special5/generated/layout.json",
                 CircuitType::Delegation(KeccakSpecial5),
             ),

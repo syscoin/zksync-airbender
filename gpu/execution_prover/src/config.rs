@@ -14,34 +14,43 @@ pub struct GpuBackendConfiguration {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MemoryPreset {
-    /// Select the largest preset that fits after reserving context memory and slack.
+    /// Use the Ext6 arena after reserving context memory and slack.
     #[default]
     Auto,
     GiB30,
-    GiB21,
+}
+
+const EXT6_ARENA_BYTES: usize = 30 << 30;
+
+pub(super) fn ext6_arena_bytes(available: usize) -> usize {
+    assert!(
+        available >= EXT6_ARENA_BYTES,
+        "Ext6 requires at least a 30 GiB GPU arena"
+    );
+    EXT6_ARENA_BYTES
 }
 
 impl GpuBackendConfiguration {
     pub(super) fn context_config(self) -> ProverContextConfig {
         let mut config = self.prover_context_config;
         config.inputs_reserve_bytes = crate::memory_policy::INPUTS_RESERVE_BYTES;
-        let bytes: usize = match self.memory_preset {
-            MemoryPreset::Auto => return config,
-            MemoryPreset::GiB30 => 30 << 30,
-            MemoryPreset::GiB21 => 21 << 30,
-        };
-        assert!(
-            config.device_allocation_blocks_count.is_none(),
-            "select a memory preset or an explicit arena block count, not both"
-        );
         let block_size = 1usize
             .checked_shl(config.allocator_block_log_size)
             .expect("allocator_block_log_size must be less than usize::BITS");
-        assert!(
-            bytes.is_multiple_of(block_size),
-            "memory preset arena must be aligned to the allocator block size"
-        );
-        config.device_allocation_blocks_count = Some(bytes / block_size);
+        if let Some(blocks) = config.device_allocation_blocks_count {
+            assert_eq!(
+                self.memory_preset,
+                MemoryPreset::Auto,
+                "select a memory preset or an explicit arena block count, not both"
+            );
+            ext6_arena_bytes(blocks.checked_mul(block_size).expect("arena size overflow"));
+        } else if self.memory_preset == MemoryPreset::GiB30 {
+            assert!(
+                EXT6_ARENA_BYTES.is_multiple_of(block_size),
+                "memory preset arena must be aligned to the allocator block size"
+            );
+            config.device_allocation_blocks_count = Some(EXT6_ARENA_BYTES / block_size);
+        }
         config
     }
 
@@ -84,10 +93,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cpu_ext6_requires_a_full_arena_before_allocation() {
+        assert_eq!(ext6_arena_bytes(32 << 30), 30 << 30);
+        assert_eq!(ext6_arena_bytes(30 << 30), 30 << 30);
+        assert!(std::panic::catch_unwind(|| ext6_arena_bytes((30 << 30) - 1)).is_err());
+        let mut config = GpuBackendConfiguration::default();
+        config.prover_context_config.device_allocation_blocks_count = Some(21 << 10);
+        assert!(std::panic::catch_unwind(|| config.context_config()).is_err());
+    }
+
+    #[test]
     fn cpu_memory_preset_configures_exact_arena() {
         for (preset, bytes) in [
             (MemoryPreset::Auto, None),
-            (MemoryPreset::GiB21, Some(21usize << 30)),
             (MemoryPreset::GiB30, Some(30usize << 30)),
         ] {
             let config = GpuBackendConfiguration {
@@ -103,12 +121,12 @@ mod tests {
             );
         }
         let mut config = GpuBackendConfiguration::default();
-        config.prover_context_config.device_allocation_blocks_count = Some(22 << 10);
+        config.prover_context_config.device_allocation_blocks_count = Some(31 << 10);
         assert_eq!(
             config.context_config().device_allocation_blocks_count,
-            Some(22 << 10)
+            Some(31 << 10)
         );
-        config.memory_preset = MemoryPreset::GiB21;
+        config.memory_preset = MemoryPreset::GiB30;
         assert!(std::panic::catch_unwind(|| config.context_config()).is_err());
     }
 }

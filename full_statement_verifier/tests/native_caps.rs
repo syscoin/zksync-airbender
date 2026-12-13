@@ -1,7 +1,7 @@
 #![feature(allocator_api)]
 #![cfg(feature = "host_utils")]
 
-use full_statement_verifier::delegation_circuits_setups::ethproofs_soundcalc::DELEGATION_CIRCUITS_SETUP_PARAMS;
+use full_statement_verifier::delegation_circuits_setups::ethproofs_soundcalc::BASE_DELEGATION_CIRCUITS_SETUP_PARAMS;
 use prover::fft::Twiddles;
 use prover::gkr::prover_config::native140;
 use prover::merkle_trees::DefaultTreeConstructor;
@@ -14,7 +14,13 @@ fn native_delegation_caps() {
     const { assert!(!verifier_common::USE_REDUCED_BLAKE2_ROUNDS) };
     assert_eq!(verifier_common::MEMORY_DELEGATION_POW_BITS, 19);
     let worker = Worker::new_with_num_threads(4);
-    let mut caps = DELEGATION_CIRCUITS_SETUP_PARAMS.iter();
+    assert_eq!(
+        BASE_DELEGATION_CIRCUITS_SETUP_PARAMS
+            .each_ref()
+            .map(|cap| cap.delegation_type),
+        *full_statement_verifier::definitions::BASE_DELEGATION_TYPES,
+    );
+    let mut caps = BASE_DELEGATION_CIRCUITS_SETUP_PARAMS.iter();
     macro_rules! check {
         ($c:ty) => {{
             let expected = caps.next().unwrap();
@@ -43,5 +49,6 @@ fn native_delegation_caps() {
     check!(KeccakThetaRhoDelegationCircuit);
     check!(KeccakColumnParityDelegationCircuit);
     check!(KeccakChi5DelegationCircuit);
+    check!(Sha256Group4DelegationCircuit);
     assert!(caps.next().is_none());
 }

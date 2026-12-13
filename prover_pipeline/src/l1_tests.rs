@@ -226,13 +226,7 @@ fn only_registered_native_setups_are_required() {
 #[test]
 fn native_erc20_statement_and_counts() {
     use full_statement_verifier::native_count::Count;
-    let bytes =
-        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/native/erc20_3840.le32"))
-            .unwrap();
-    assert_eq!(bytes.len(), 1_403_572);
-    let (words, tail) = bytes.as_chunks::<4>();
-    assert!(tail.is_empty());
-    let mut words: Vec<_> = words.iter().copied().map(u32::from_le_bytes).collect();
+    let mut words = proof_fixtures::native_erc20();
     let verify = |stream| {
         native_verify_unified_in_mode(stream, false, SoundnessMode::EthproofsSoundnessCalc)
     };

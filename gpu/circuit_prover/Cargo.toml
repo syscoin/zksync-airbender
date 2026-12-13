@@ -52,6 +52,7 @@ itertools = "0.14"
 riscv_transpiler = { workspace = true }
 serde = { workspace = true }
 serde_json = "*"
+unified_reduced_machine = { workspace = true }
 worker = { workspace = true }
 
 [lints]
