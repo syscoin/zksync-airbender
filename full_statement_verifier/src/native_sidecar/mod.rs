@@ -1,6 +1,7 @@
 //! NC4 transports the native unified statement. Only words determined by the
 //! verifier's current transcript or an exact setup cap can be omitted.
 extern crate alloc;
+extern crate std;
 
 mod setup;
 mod sparse;
@@ -47,14 +48,21 @@ impl<'a, const ENCODE: bool> Stream<'a, ENCODE> {
         }
     }
 
-    fn verify(&mut self) -> Option<Verified> {
-        let result = crate::native140::verify_unified_circuit_recursion_layer::<
-            _,
-            DebugErrorCreator,
-            false,
-        >(self)
-        .ok()?;
-        (self.valid && self.input.len() == 0 && self.expanded <= MAX_WORDS).then_some(result)
+    fn replay(words: &'a [u32]) -> Option<(Verified, Vec<u32>)> {
+        // Generated checks can assert. Keep all partial verifier state inside
+        // the unwind boundary so neither public entry point can return it.
+        std::panic::catch_unwind(|| {
+            let mut stream = Self::new(words);
+            let result = crate::native140::verify_unified_circuit_recursion_layer::<
+                _,
+                DebugErrorCreator,
+                false,
+            >(&mut stream)
+            .ok()?;
+            (stream.valid && stream.input.len() == 0 && stream.expanded <= MAX_WORDS)
+                .then_some((result, stream.retained))
+        })
+        .ok()?
     }
 }
 
@@ -126,9 +134,8 @@ pub fn encode(words: &[u32]) -> Option<Vec<u8>> {
     if words.is_empty() || words.len() > MAX_WORDS {
         return None;
     }
-    let mut stream = Stream::<true>::new(words);
-    stream.verify()?;
-    let packed = sparse::pack(&stream.retained);
+    let (_, retained) = Stream::<true>::replay(words)?;
+    let packed = sparse::pack(&retained);
     if packed.is_empty() || packed.len() + HEADER.len() > MAX_WORDS * 4 {
         return None;
     }
@@ -145,7 +152,8 @@ pub fn verify(wire: &[u8]) -> Option<Verified> {
         return None;
     }
     let words = sparse::unpack(wire.strip_prefix(HEADER)?)?;
-    Stream::<false>::new(&words).verify()
+    let (verified, _) = Stream::<false>::replay(&words)?;
+    Some(verified)
 }
 
 #[test]
@@ -157,4 +165,13 @@ fn coefficient_recovery_preserves_zero_weight_rounds() {
         .is_none());
     assert_eq!(stream.input.len(), words.len());
     assert!(stream.retained.is_empty());
+}
+
+#[test]
+fn incomplete_statement_returns_failure() {
+    let words = [0; 32];
+    let mut wire = HEADER.to_vec();
+    wire.extend(sparse::pack(&words));
+    assert!(verify(&wire).is_none());
+    assert!(encode(&words).is_none());
 }
