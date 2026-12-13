@@ -165,7 +165,6 @@ fn alternate_case(case: WrapCase) {
         .arg("--proof")
         .arg(compression)
         .args(["--soundness-mode", mode.cli_name()])
-        .args(["--gpu-memory-preset", "21gib"])
         .env("AB_PESSIMISTIC_L1_WHIR_SCHEDULE", schedule_path)
         .arg("--output-dir")
         .arg(&data)
