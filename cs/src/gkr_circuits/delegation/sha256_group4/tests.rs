@@ -105,7 +105,7 @@ fn compiles_v33_gkr_and_resolves_its_witness_graph() {
     assert_eq!(compiled.num_generic_lookups, 416);
     assert_eq!(compiled.layers.len(), 9);
     assert_eq!(compiled.memory_layout.total_width, 159);
-    assert_eq!(compiled.witness_layout.total_width, 651);
+    assert_eq!(compiled.witness_layout.total_width, 627);
     let _ = dump_wintess_graph::<F>(&add_sha256_group4_tables, &define_sha256_group4);
 }
 

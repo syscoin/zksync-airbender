@@ -253,10 +253,10 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
                     q,
                     nd_source,
                 )?;
-                process_oracle_query_multiproof::<I, E, WHIR_HASH_BUF_SIZE, 1302usize, 16usize>(
+                process_oracle_query_multiproof::<I, E, WHIR_HASH_BUF_SIZE, 1254usize, 16usize>(
                     &mut ts.hasher,
                     hash_buf,
-                    651usize,
+                    627usize,
                     &mut multiproof_stack_1,
                     tree_index,
                     prev_index_equal,
@@ -281,7 +281,7 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
                     16usize,
                     initial_transcript.setup_caps_slice(),
                     &gamma_powers[..],
-                    810usize,
+                    786usize,
                     &mut acc0,
                     &mut acc1,
                     q,
@@ -302,10 +302,10 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
                     q,
                     nd_source,
                 )?;
-                process_oracle_query::<I, E, WHIR_HASH_BUF_SIZE, 1302usize>(
+                process_oracle_query::<I, E, WHIR_HASH_BUF_SIZE, 1254usize>(
                     &mut ts.hasher,
                     hash_buf,
-                    651usize,
+                    627usize,
                     tree_index,
                     16usize,
                     initial_transcript.witness_caps_slice(),
@@ -324,7 +324,7 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
                     16usize,
                     initial_transcript.setup_caps_slice(),
                     &gamma_powers[..],
-                    810usize,
+                    786usize,
                     &mut acc0,
                     &mut acc1,
                     q,
@@ -886,7 +886,7 @@ const _: () = assert!(
         .len(),
     "WHIR stats labels array is too small for NUM_INTERNAL_ROUNDS"
 );
-pub const WHIR_HASH_BUF_SIZE: usize = 1312usize;
+pub const WHIR_HASH_BUF_SIZE: usize = 1264usize;
 pub fn verify_whir<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
     initial_transcript: &ConcreteInitialTranscript,
     ts: &mut TranscriptState,

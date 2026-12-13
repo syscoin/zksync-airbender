@@ -291,6 +291,9 @@ pub fn define_sha256_group4<F: PrimeField, CS: Circuit<F>>(cs: &mut CS) {
         let small1 = sigma(cs, &y, [17, 19, 10], true);
         words.push(add_words(cs, [words[i - 16], small0, words[i - 7], small1]));
     }
+    // The state shift preserves these words and their constrained bytes across rounds.
+    let [mut bb, mut cc, mut ff, mut gg] =
+        [input[1], input[2], input[5], input[6]].map(|word| byte_word(cs, word));
     for pos in 0..N {
         let [a, b, c, d, e, f, g, h] = tmp;
         let w = words[pos];
@@ -304,7 +307,7 @@ pub fn define_sha256_group4<F: PrimeField, CS: Circuit<F>>(cs: &mut CS) {
                     .collect(),
             ))
         });
-        let [aa, bb, cc, ee, ff, gg] = [a, b, c, e, f, g].map(|word| byte_word(cs, word));
+        let [aa, ee] = [a, e].map(|word| byte_word(cs, word));
         let sigmaa = sigma(cs, &aa, [2, 13, 22], false);
         let sigmae = sigma(cs, &ee, [6, 11, 25], false);
         // CH = (e & f) + (g - (e & g)) and MAJ = (a & b) + ((a XOR b) & c).
@@ -322,6 +325,7 @@ pub fn define_sha256_group4<F: PrimeField, CS: Circuit<F>>(cs: &mut CS) {
         let part = bitwise(cs, &cc, &a_xor_b, TableType::And);
         let maj = word_from_bytes(cs, std::array::from_fn(|i| ab[i].clone() + part[i].clone()));
         let t1 = add_words(cs, [h, sigmae, ch, constant, w]);
+        [bb, cc, ff, gg] = [aa, bb, ee, ff];
         tmp = [
             add_words(cs, [t1, sigmaa, maj]),
             a,
