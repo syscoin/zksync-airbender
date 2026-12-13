@@ -9,6 +9,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 use riscv_transpiler::witness::{
     MemoryOpcodeTracingDataWithTimestamp, NonMemoryOpcodeTracingDataWithTimestamp,
     UnifiedOpcodeTracingDataWithTimestamp,
@@ -60,6 +61,7 @@ pub enum DelegationTracingDataHost<A: GoodAllocator> {
     Blake2GFunction(DelegationTraceHost<Blake2sGFunctionDelegationWitness, A>),
     KeccakSpecial5(DelegationTraceHost<KeccakSpecial5DelegationWitness, A>),
     KeccakChi5(DelegationTraceHost<KeccakChi5DelegationWitness, A>),
+    Sha256Group4(DelegationTraceHost<Sha256Group4DelegationWitness, A>),
     KeccakThetaRho(DelegationTraceHost<KeccakThetaRhoDelegationWitness, A>),
     KeccakColumnParity(DelegationTraceHost<KeccakColumnParityDelegationWitness, A>),
 }
@@ -72,6 +74,7 @@ impl<A: GoodAllocator> DelegationTracingDataHost<A> {
             DelegationTracingDataHost::Blake2GFunction(trace) => trace.into_allocators(),
             DelegationTracingDataHost::KeccakSpecial5(trace) => trace.into_allocators(),
             DelegationTracingDataHost::KeccakChi5(trace) => trace.into_allocators(),
+            DelegationTracingDataHost::Sha256Group4(trace) => trace.into_allocators(),
             DelegationTracingDataHost::KeccakThetaRho(trace) => trace.into_allocators(),
             DelegationTracingDataHost::KeccakColumnParity(trace) => trace.into_allocators(),
         }
@@ -150,6 +153,16 @@ impl DelegationTracingDataHostSource for KeccakChi5DelegationWitness {
     ) -> DelegationTracingDataHost<A> {
         assert_eq!(circuit_type, DelegationCircuitType::KeccakChi5);
         DelegationTracingDataHost::KeccakChi5(trace)
+    }
+}
+
+impl DelegationTracingDataHostSource for Sha256Group4DelegationWitness {
+    fn get<A: GoodAllocator>(
+        circuit_type: DelegationCircuitType,
+        trace: DelegationTraceHost<Self, A>,
+    ) -> DelegationTracingDataHost<A> {
+        assert_eq!(circuit_type, DelegationCircuitType::Sha256Group4);
+        DelegationTracingDataHost::Sha256Group4(trace)
     }
 }
 

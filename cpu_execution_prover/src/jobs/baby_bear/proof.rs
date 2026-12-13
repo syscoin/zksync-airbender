@@ -296,6 +296,15 @@ pub(super) fn build_witness<A: HostTraceAllocator>(
                 ) => {
                     delegation_witness(precomputations, trace, keccak_chi5_witness_eval_fn, worker)
                 }
+                (
+                    DelegationCircuitType::Sha256Group4,
+                    DelegationTracingDataHost::Sha256Group4(trace),
+                ) => delegation_witness(
+                    precomputations,
+                    trace,
+                    sha256_group4::witness_eval_fn,
+                    worker,
+                ),
                 _ => panic!("proof for {circuit_type:?} received a trace of a different shape"),
             };
             (witness, Vec::new())

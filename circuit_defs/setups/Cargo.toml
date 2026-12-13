@@ -24,6 +24,7 @@ keccak_chi5 = { workspace = true }
 keccak_column_parity = { workspace = true }
 keccak_special5 = { workspace = true }
 keccak_theta_rho = { workspace = true }
+sha256_group4.workspace = true
 
 add_sub_lui_auipc_mop = { workspace = true }
 inits_and_teardowns = { workspace = true }

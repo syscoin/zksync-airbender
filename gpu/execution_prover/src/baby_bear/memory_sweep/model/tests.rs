@@ -42,6 +42,9 @@ fn cpu_generation_requires_complete_coverage_at_each_budget() {
         .flat_map(|arena| all_circuits().into_iter().map(move |c| row(c, arena)))
         .collect();
     let generated = generate(&rows).unwrap();
+    let mut without_sha = rows.clone();
+    without_sha.retain(|row| row.circuit != "delegation_sha256_group4");
+    assert!(generate(&without_sha).is_err());
     for arena_bytes in [21usize << 30, 29usize << 30] {
         assert!(generated.contains(&format!("\n{arena_bytes} => match circuit {{")));
     }

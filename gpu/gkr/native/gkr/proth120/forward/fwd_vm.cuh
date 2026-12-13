@@ -35,13 +35,13 @@ struct fwd_vm_desc_pr {
   u32 temporary_source_mask;
   u32 temporary_dst_mask;
 };
-static_assert(sizeof(fwd_vm_desc_pr) == 28272, "Proth120 forward ABI drift");
+static_assert(sizeof(fwd_vm_desc_pr) == 32304, "Proth120 forward ABI drift");
 static_assert(alignof(fwd_vm_desc_pr) == 16, "Proth120 forward ABI drift");
 static_assert(__builtin_offsetof(fwd_vm_desc_pr, consts) == 448, "Proth120 forward ABI drift");
-static_assert(__builtin_offsetof(fwd_vm_desc_pr, reduction_pairs) == 3000, "Proth120 forward ABI drift");
-static_assert(__builtin_offsetof(fwd_vm_desc_pr, program) == 3680, "Proth120 forward ABI drift");
-static_assert(__builtin_offsetof(fwd_vm_desc_pr, temporary_source_mask) == 28256, "Proth120 forward ABI drift");
-static_assert(__builtin_offsetof(fwd_vm_desc_pr, temporary_dst_mask) == 28260, "Proth120 forward ABI drift");
+static_assert(__builtin_offsetof(fwd_vm_desc_pr, reduction_pairs) == 3448, "Proth120 forward ABI drift");
+static_assert(__builtin_offsetof(fwd_vm_desc_pr, program) == 4128, "Proth120 forward ABI drift");
+static_assert(__builtin_offsetof(fwd_vm_desc_pr, temporary_source_mask) == 32288, "Proth120 forward ABI drift");
+static_assert(__builtin_offsetof(fwd_vm_desc_pr, temporary_dst_mask) == 32292, "Proth120 forward ABI drift");
 static_assert(sizeof(fwd_vm_reduction_pair_pr) == 136, "Proth120 forward ABI drift");
 static_assert(sizeof(fwd_vm_desc_pr) <= 32764, "Proth120 forward launch arguments exceed 32764 bytes");
 } // namespace airbender::gkr::proth120::forward

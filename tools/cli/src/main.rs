@@ -73,7 +73,7 @@ struct BackendSettings {
     /// Replay threads; the backend's default when absent.
     #[arg(long)]
     replay_threads: Option<usize>,
-    /// GPU device arena size; auto selects according to available device memory.
+    /// Ext6 requires a 30 GiB arena plus device context and driver memory.
     #[cfg(feature = "gpu")]
     #[arg(long, value_enum, default_value = "auto")]
     gpu_memory_preset: GpuMemoryPreset,
@@ -85,8 +85,6 @@ enum GpuMemoryPreset {
     Auto,
     #[value(name = "30gib")]
     GiB30,
-    #[value(name = "21gib")]
-    GiB21,
 }
 
 #[cfg(feature = "gpu")]
@@ -95,7 +93,6 @@ impl From<GpuMemoryPreset> for prover_pipeline::MemoryPreset {
         match preset {
             GpuMemoryPreset::Auto => Self::Auto,
             GpuMemoryPreset::GiB30 => Self::GiB30,
-            GpuMemoryPreset::GiB21 => Self::GiB21,
         }
     }
 }

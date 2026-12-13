@@ -218,6 +218,21 @@ fn build_tracing_data(circuit: CircuitType, rows: usize) -> CudaResult<Option<Tr
                 KECCAK_THETA_RHO_NUM_VARIABLE_OFFSETS,
             >(KECCAK_THETA_RHO_PRECOMPILE),
         ),
+        CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => {
+            use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
+            let mut row = invoked_at(Sha256Group4DelegationWitness::empty(), INITIAL_TIMESTAMP);
+            let start = common_constants::ROM_BYTE_SIZE as u32;
+            for (slot, ptr) in row.reg_accesses.iter_mut().zip([start, start + 64]) {
+                slot.read_value = ptr;
+                slot.write_value = ptr;
+            }
+            let mut words = [0; 24];
+            riscv_transpiler::vm::delegations::sha256_group4::apply(&mut words, 0);
+            for (slot, value) in row.indirect_writes.iter_mut().zip(words) {
+                slot.write_value = value;
+            }
+            delegation(DelegationCircuitType::Sha256Group4, rows, row)
+        }
         CircuitType::Delegation(DelegationCircuitType::KeccakChi5) => delegation(
             DelegationCircuitType::KeccakChi5,
             rows,

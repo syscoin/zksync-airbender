@@ -10,6 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+sha256_group4 = { workspace = true }
 common_constants = { workspace = true }
 cs = { workspace = true, features = ["compiler"] }
 execution_prover_model = { workspace = true }
