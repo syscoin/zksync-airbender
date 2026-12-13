@@ -1671,6 +1671,7 @@ dependencies = [
  "riscv_transpiler",
  "serde",
  "serde_json",
+ "unified_reduced_machine",
  "worker",
 ]
 
