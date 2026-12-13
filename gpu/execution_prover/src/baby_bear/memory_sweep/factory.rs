@@ -218,7 +218,6 @@ fn build_tracing_data(circuit: CircuitType, rows: usize) -> CudaResult<Option<Tr
                 KECCAK_THETA_RHO_NUM_VARIABLE_OFFSETS,
             >(KECCAK_THETA_RHO_PRECOMPILE),
         ),
-        #[cfg(feature = "sha256-group4")]
         CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => {
             use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
             let mut row = invoked_at(Sha256Group4DelegationWitness::empty(), INITIAL_TIMESTAMP);

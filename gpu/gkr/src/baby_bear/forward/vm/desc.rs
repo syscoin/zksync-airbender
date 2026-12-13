@@ -38,11 +38,9 @@ const _: () = {
     assert!(core::mem::size_of::<FwdVmLayer>() == 4);
     assert!(core::mem::size_of::<FwdVmReductionPair<E4>>() == 136);
     assert!(core::mem::align_of::<FwdVmReductionPair<E4>>() == 8);
-    assert!(core::mem::size_of::<FwdVmDesc>() == 27_664 + ARG_DELTA + VM_DELTA);
-    assert!(
-        core::mem::offset_of!(FwdVmDesc, temporary_source_mask) == 27_656 + ARG_DELTA + VM_DELTA
-    );
-    assert!(core::mem::offset_of!(FwdVmDesc, temporary_dst_mask) == 27_660 + ARG_DELTA + VM_DELTA);
+    assert!(core::mem::size_of::<FwdVmDesc>() == 31_696 + ARG_DELTA);
+    assert!(core::mem::offset_of!(FwdVmDesc, temporary_source_mask) == 31_688 + ARG_DELTA);
+    assert!(core::mem::offset_of!(FwdVmDesc, temporary_dst_mask) == 31_692 + ARG_DELTA);
     assert!(core::mem::size_of::<FwdVmDesc>() <= 32_764);
     assert!(core::mem::align_of::<FwdVmDesc>() == align_of::<E4>());
 };
@@ -78,28 +76,16 @@ mod tests {
         assert_eq!(offset_of!(FwdVmDesc, consts), 616 + ARG_DELTA);
         assert_eq!(offset_of!(FwdVmDesc, table_len), 872 + ARG_DELTA);
         assert_eq!(offset_of!(FwdVmDesc, descs), 876 + ARG_DELTA);
-        assert_eq!(offset_of!(FwdVmDesc, count), 2_356 + ARG_DELTA + DESC_DELTA);
-        assert_eq!(
-            offset_of!(FwdVmDesc, layer_count),
-            2_360 + ARG_DELTA + DESC_DELTA
-        );
-        assert_eq!(
-            offset_of!(FwdVmDesc, layers),
-            2_364 + ARG_DELTA + DESC_DELTA
-        );
+        assert_eq!(offset_of!(FwdVmDesc, count), 2_796 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, layer_count), 2_800 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, layers), 2_804 + ARG_DELTA);
         assert_eq!(
             offset_of!(FwdVmDesc, reduction_pair_count),
-            2_396 + ARG_DELTA + HEADER_DELTA
+            2_844 + ARG_DELTA
         );
-        assert_eq!(
-            offset_of!(FwdVmDesc, reduction_pairs),
-            2_400 + ARG_DELTA + HEADER_DELTA
-        );
-        assert_eq!(
-            offset_of!(FwdVmDesc, program),
-            3_080 + ARG_DELTA + HEADER_DELTA
-        );
-        assert_eq!(size_of::<FwdVmDesc>(), 27_664 + ARG_DELTA + VM_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, reduction_pairs), 2_848 + ARG_DELTA);
+        assert_eq!(offset_of!(FwdVmDesc, program), 3_528 + ARG_DELTA);
+        assert_eq!(size_of::<FwdVmDesc>(), 31_696 + ARG_DELTA);
         assert_eq!(align_of::<FwdVmDesc>(), align_of::<E4>());
     }
 

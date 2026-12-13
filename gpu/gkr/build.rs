@@ -1,12 +1,10 @@
-#[cfg(feature = "sha256-group4")]
 fn sha256_group4_schedule() {
     use cs::gkr_compiler::GKRCircuitArtifact;
     use field::baby_bear::base::BabyBearField;
     use gpu_gkr_compiler::{search_forward, ForwardSearchRequest, SearchConfig};
     use std::path::PathBuf;
 
-    // Build a deterministic lab schedule from the exact synthesized layout.
-    // No search runs in the prover or in ordinary builds.
+    // Derive the schedule from the exact layout once at build time, never in the prover.
     let layout =
         PathBuf::from(std::env::var_os("DEP_SHA256_GROUP4_ARTIFACTS").unwrap()).join("layout.json");
     println!("cargo:rerun-if-changed={}", layout.display());
@@ -36,7 +34,6 @@ fn sha256_group4_schedule() {
 }
 
 fn main() {
-    #[cfg(feature = "sha256-group4")]
     sha256_group4_schedule();
     // export_include(true): whir's kernels (now in gpu_whir) include
     // this crate's `gkr/support/{eq_inline,kernel_helpers}.cuh` (which pull in
@@ -44,9 +41,7 @@ fn main() {
     // owns all 10 `__constant__` symbols; nothing device-side crosses the archive
     // boundary (whir reads only the pointer-based inline helpers + compile-time
     // constants, never a `__constant__` symbol).
-    let archive =
-        gpu_native_build::CudaArchive::new("gpu_gkr_native", "GPU_GKR").export_include(true);
-    #[cfg(feature = "sha256-group4")]
-    let archive = archive.define("AB_SHA256_GROUP4", "ON");
-    archive.build();
+    gpu_native_build::CudaArchive::new("gpu_gkr_native", "GPU_GKR")
+        .export_include(true)
+        .build();
 }

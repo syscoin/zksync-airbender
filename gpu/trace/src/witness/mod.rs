@@ -319,7 +319,6 @@ const _: () = DelegationAbi {
     base_register: 10,
 });
 
-#[cfg(feature = "sha256-group4")]
 const _: () = {
     use riscv_transpiler::witness::delegation::{
         sha256_group4::{Sha256Group4AbiDescription as Abi, Sha256Group4DelegationWitness as Row},

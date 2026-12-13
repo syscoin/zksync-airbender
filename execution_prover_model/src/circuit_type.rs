@@ -158,7 +158,6 @@ pub enum DelegationCircuitType {
     KeccakColumnParity = KECCAK_COLUMN_PARITY_CSR_REGISTER,
     KeccakThetaRho = KECCAK_THETA_RHO_CSR_REGISTER,
     KeccakChi5 = KECCAK_CHI5_CSR_REGISTER,
-    #[cfg(feature = "sha256-group4")]
     Sha256Group4 = common_constants::SHA256_GROUP4_CSR_REGISTER,
 }
 
@@ -183,7 +182,6 @@ impl DelegationCircuitType {
             Self::KeccakColumnParity => 22,
             Self::KeccakThetaRho => 22,
             Self::KeccakChi5 => 22,
-            #[cfg(feature = "sha256-group4")]
             Self::Sha256Group4 => <sha256_group4::Sha256Group4DelegationCircuit as DelegationCircuit<BabyBearField>>::TRACE_LEN_LOG2,
         }
     }
@@ -212,7 +210,6 @@ impl DelegationCircuitType {
             Self::KeccakChi5 => {
                 <KeccakChi5DelegationCircuit as DelegationCircuit<BabyBearField>>::geometry()
             }
-            #[cfg(feature = "sha256-group4")]
             Self::Sha256Group4 => <sha256_group4::Sha256Group4DelegationCircuit as DelegationCircuit<BabyBearField>>::geometry(),
         }
     }
@@ -225,7 +222,6 @@ impl DelegationCircuitType {
             DelegationCircuitType::KeccakThetaRho,
             DelegationCircuitType::KeccakColumnParity,
             DelegationCircuitType::KeccakChi5,
-            #[cfg(feature = "sha256-group4")]
             DelegationCircuitType::Sha256Group4,
         ]
     }
@@ -234,12 +230,9 @@ impl DelegationCircuitType {
         machine_type: MachineType,
     ) -> &'static [DelegationCircuitType] {
         match machine_type {
-            #[cfg(feature = "sha256-group4")]
             MachineType::Full => Self::get_all_delegation_types()
                 .strip_suffix(&[Self::Sha256Group4])
-                .expect("only FullUnsigned decodes the lab instruction"),
-            #[cfg(not(feature = "sha256-group4"))]
-            MachineType::Full => Self::get_all_delegation_types(),
+                .expect("only FullUnsigned decodes SHA-256"),
             MachineType::FullUnsigned => Self::get_all_delegation_types(),
             MachineType::Reduced => &[DelegationCircuitType::Blake2WithCompression],
         }
@@ -284,7 +277,6 @@ impl TryFrom<u16> for DelegationCircuitType {
             KECCAK_COLUMN_PARITY_CSR_REGISTER => Ok(Self::KeccakColumnParity),
             KECCAK_THETA_RHO_CSR_REGISTER => Ok(Self::KeccakThetaRho),
             KECCAK_CHI5_CSR_REGISTER => Ok(Self::KeccakChi5),
-            #[cfg(feature = "sha256-group4")]
             common_constants::SHA256_GROUP4_CSR_REGISTER => Ok(Self::Sha256Group4),
             _ => Err(InvalidDelegationCircuitType {
                 raw: delegation_type,
@@ -529,7 +521,6 @@ mod prover_config_tests {
             DelegationCircuitType::KeccakColumnParity,
             DelegationCircuitType::KeccakThetaRho,
             DelegationCircuitType::KeccakChi5,
-            #[cfg(feature = "sha256-group4")]
             DelegationCircuitType::Sha256Group4,
         ]
         .into_iter()

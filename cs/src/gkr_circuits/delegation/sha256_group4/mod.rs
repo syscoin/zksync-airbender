@@ -1,5 +1,4 @@
-//! Experimental four-round SHA-256 circuit at CSR 0x7d2, ported from Syscoin V7's SHA-256 round.
-//! This module does not admit the CSR into any production circuit or program.
+//! Four SHA-256 rounds per invocation of CSR 0x7d2, derived from Syscoin V7.
 use super::keccak_f1600_gadgets::split_bytes;
 use super::*;
 use crate::cs::circuit::{

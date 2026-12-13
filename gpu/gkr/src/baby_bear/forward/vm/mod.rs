@@ -48,7 +48,6 @@ const fn production_fwd_vm_kernel(circuit_type: CircuitType) -> GkrFwdVmReleaseS
             DelegationCircuitType::Blake2GFunction => ab_gkr_fwd_vm_b8_kernel,
             DelegationCircuitType::Blake2WithCompression => ab_gkr_fwd_vm_b8_kernel,
             DelegationCircuitType::KeccakChi5 => ab_gkr_fwd_vm_b8_kernel,
-            #[cfg(feature = "sha256-group4")]
             DelegationCircuitType::Sha256Group4 => ab_gkr_fwd_vm_b8_kernel,
             DelegationCircuitType::KeccakColumnParity => ab_gkr_fwd_vm_b8_kernel,
             DelegationCircuitType::KeccakSpecial5 => ab_gkr_fwd_vm_b8_kernel,

@@ -29,7 +29,6 @@ pub(crate) fn call_delegation<C: Counters, R: RAM>(
 
     // and then trigger delegation
     match instr.imm {
-        #[cfg(feature = "sha256-group4")]
         a if a == DelegationType::Sha256Group4 as u32 => {
             delegations::sha256_group4::call::<C, R>(state, ram, tracer)
         }

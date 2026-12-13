@@ -1212,7 +1212,6 @@ fn test_jit_keccak_f1600_matches_vm() {
     assert!(keccak_calls > 0);
 }
 
-#[cfg(feature = "sha256-group4")]
 #[test]
 fn test_jit_sha256_group4_matches_vm() {
     // x10 and x11 point to the first 32- and 64-byte aligned buffers above ROM.

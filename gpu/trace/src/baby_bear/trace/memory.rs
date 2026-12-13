@@ -228,7 +228,6 @@ fn commit_memory_inner<'a, A: GoodAllocator>(
                     { crate::witness::circuit_type::DelegationCircuitType::KeccakChi5 as u16 },
                 >(compiled_circuit, trace, memory, stream)?;
             }
-            #[cfg(feature = "sha256-group4")]
             (
                 CircuitType::Delegation(circuit_type),
                 Some(TracingDataDevice::Delegation(DelegationTracingDataDevice::Sha256Group4(

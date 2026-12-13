@@ -196,10 +196,6 @@ pub fn generate_policy(input: impl Read, output: impl Write) -> Result<(), Box<d
     )?;
     for (arena, policies) in selected {
         writeln!(output, "{arena} => match circuit {{")?;
-        writeln!(
-            output,
-            r#"#[cfg(feature = "sha256-group4")] CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => super::SHA256_GROUP4,"#
-        )?;
         writeln!(output, "CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => panic!(\"L1Wrap uses the hand-authored proth120::presets policy; generated presets do not cover it\"),")?;
         writeln!(output, "CircuitType::Unrolled(UnrolledCircuitType::Unified23 | UnrolledCircuitType::Unified22) => panic!(\"Unified22 uses the CompressionFinal profile and the hand-authored baby_bear::presets::compression policy\"),")?;
         let mut groups = BTreeMap::<String, Vec<&str>>::new();
@@ -232,6 +228,7 @@ pub fn all_circuits() -> Vec<CircuitType> {
         Delegation(DelegationCircuitType::KeccakColumnParity),
         Delegation(DelegationCircuitType::KeccakThetaRho),
         Delegation(DelegationCircuitType::KeccakChi5),
+        Delegation(DelegationCircuitType::Sha256Group4),
         Unrolled(InitsAndTeardowns),
         Unrolled(Memory(UnrolledMemoryCircuitType::LoadStoreSubwordOnly)),
         Unrolled(Memory(UnrolledMemoryCircuitType::LoadStoreWordOnly)),
@@ -330,7 +327,6 @@ pub fn circuit_stable_name(circuit: CircuitType) -> &'static str {
         CircuitType::Delegation(DelegationCircuitType::KeccakThetaRho) => {
             "delegation_keccak_theta_rho"
         }
-        #[cfg(feature = "sha256-group4")]
         CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => "delegation_sha256_group4",
         CircuitType::Delegation(DelegationCircuitType::KeccakChi5) => "delegation_keccak_chi5",
         CircuitType::Delegation(DelegationCircuitType::KeccakSpecial5) => {
@@ -376,7 +372,6 @@ fn circuit_pattern(circuit: CircuitType) -> &'static str {
         }
         CircuitType::Delegation(DelegationCircuitType::KeccakColumnParity) => "CircuitType::Delegation(DelegationCircuitType::KeccakColumnParity)",
         CircuitType::Delegation(DelegationCircuitType::KeccakThetaRho) => "CircuitType::Delegation(DelegationCircuitType::KeccakThetaRho)",
-        #[cfg(feature = "sha256-group4")]
         CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => "CircuitType::Delegation(DelegationCircuitType::Sha256Group4)",
         CircuitType::Delegation(DelegationCircuitType::KeccakChi5) => "CircuitType::Delegation(DelegationCircuitType::KeccakChi5)",
         CircuitType::Delegation(DelegationCircuitType::KeccakSpecial5) => {

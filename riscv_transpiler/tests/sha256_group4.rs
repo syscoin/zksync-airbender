@@ -6,15 +6,10 @@ use riscv_transpiler::ir::{
 const OP: u32 = 0x7d20_1073;
 
 #[test]
-fn only_canonical_group4_in_the_lab_guest() {
+fn only_canonical_group4_in_the_full_unsigned_guest() {
     let ops = [OP, OP | (1 << 7), OP | (1 << 15), OP ^ 0x3000];
     let guest = preprocess_bytecode::<Decoder, true>(&ops);
-    let expected = if cfg!(feature = "sha256-group4") {
-        InstructionName::ZicsrDelegation
-    } else {
-        InstructionName::Illegal
-    };
-    assert_eq!(guest[0].name, expected);
+    assert_eq!(guest[0].name, InstructionName::ZicsrDelegation);
     assert!(guest[1..]
         .iter()
         .all(|i| i.name == InstructionName::Illegal));
@@ -24,8 +19,7 @@ fn only_canonical_group4_in_the_lab_guest() {
     );
 }
 
-#[cfg(feature = "sha256-group4")]
-mod enabled {
+mod replay {
     use super::*;
     use common_constants::{
         ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX as FAMILY, INITIAL_TIMESTAMP,

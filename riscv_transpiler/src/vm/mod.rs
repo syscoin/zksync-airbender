@@ -24,7 +24,6 @@ pub use self::replay_snapshotter::*;
 pub use self::simple_tape::SimpleTape;
 
 pub trait Counters: 'static + Clone + Copy + Debug + PartialEq + Eq + Send + Sync {
-    #[cfg(feature = "sha256-group4")]
     fn bump_sha256_group4(&mut self, by: usize);
     fn bump_bigint(&mut self, by: usize);
     fn bump_blake2_round_function(&mut self, by: usize);
@@ -146,7 +145,6 @@ pub trait RAM: RamPeek {
     /// implementation overrides it with its own ROM bound.
     const ROM_BYTE_SIZE: usize = common_constants::ROM_BYTE_SIZE;
     /// The 5757 guest has a 1 GiB address space. A smaller backing must report its actual limit.
-    #[cfg(feature = "sha256-group4")]
     fn ram_byte_limit(&self) -> usize {
         1 << 30
     }

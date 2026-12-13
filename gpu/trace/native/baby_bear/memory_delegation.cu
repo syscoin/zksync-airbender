@@ -102,7 +102,6 @@ EXTERN __global__ void ab_generate_memory_and_witness_values_keccak_chi5_kernel(
   generate<true>(layout, aux_layout_data, oracle, memory, witness, count);
 }
 
-#ifdef AB_SHA256_GROUP4
 EXTERN __global__ void ab_generate_memory_values_sha256_group4_kernel(const __grid_constant__ DelegationMemoryLayout layout,
                                                                       const __grid_constant__ Sha256Group4Oracle oracle,
                                                                       const matrix_setter<bf, st_modifier::cg> memory, const unsigned count) {
@@ -116,7 +115,6 @@ EXTERN __global__ void ab_generate_memory_and_witness_values_sha256_group4_kerne
                                                                                   const matrix_setter<bf, st_modifier::cg> witness, const unsigned count) {
   generate<true>(layout, aux_layout_data, oracle, memory, witness, count);
 }
-#endif
 
 EXTERN __global__ void ab_generate_memory_values_blake2_g_function_kernel(const __grid_constant__ DelegationMemoryLayout layout,
                                                                           const __grid_constant__ Blake2GFunctionOracle oracle,

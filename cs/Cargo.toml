@@ -30,7 +30,6 @@ type-map = { version = "0.5", optional = true }
 test_utils = { workspace = true }
 
 [features]
-experimental_sha256_group4 = []
 compiler = ["blake2s_u32", "fft", "smallvec", "proc-macro2", "quote", "seq-macro", "serde_json", "rayon", "type-map", "serde_with", "arrayvec", "riscv_transpiler"]
 # Will perform witness evaluation in synthesis functions
 debug_evaluate_witness = []

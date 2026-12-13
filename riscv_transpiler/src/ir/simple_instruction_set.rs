@@ -8,7 +8,6 @@ use common_constants::CYCLE_CSR_INDEX;
 #[repr(u32)]
 #[non_exhaustive]
 pub enum DelegationType {
-    #[cfg(feature = "sha256-group4")]
     Sha256Group4 = common_constants::SHA256_GROUP4_CSR_REGISTER,
     Blake = common_constants::BLAKE2S_DELEGATION_CSR_REGISTER,
     BigInt = common_constants::BIGINT_OPS_WITH_CONTROL_CSR_REGISTER,
@@ -871,7 +870,6 @@ fn preprocess_bytecode_with_delegation_ranges<
                             // short-cut
                             continue;
                         }
-                        #[cfg(feature = "sha256-group4")]
                         common_constants::SHA256_GROUP4_CSR_REGISTER
                             if OPT::SUPPORT_SHA256_GROUP4 && formal_rs1 == 0 && rd == 0 =>
                         {

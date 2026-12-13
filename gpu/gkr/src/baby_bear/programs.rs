@@ -114,7 +114,6 @@ fn forward_artifact(circuit_type: CircuitType) -> (&'static [u8], &'static str) 
             (KECCAK_THETA_RHO, "keccak_theta_rho")
         }
         CircuitType::Delegation(DelegationCircuitType::KeccakChi5) => (KECCAK_CHI5, "keccak_chi5"),
-        #[cfg(feature = "sha256-group4")]
         CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => (
             include_bytes!(concat!(env!("OUT_DIR"), "/sha256_group4.json")),
             "sha256_group4",
@@ -337,7 +336,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("{layout}: {error}"))
     }
 
-    #[cfg(feature = "sha256-group4")]
     #[test]
     fn cpu_sha256_group4_programs_compile() {
         let programs = compile_embedded(

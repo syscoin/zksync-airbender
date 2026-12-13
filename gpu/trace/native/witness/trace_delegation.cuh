@@ -83,7 +83,6 @@ struct KeccakChi5AbiDescription {
   DEVICE_FORCEINLINE static constexpr bool use_read_indirects(const u16) { return false; }
 };
 
-#ifdef AB_SHA256_GROUP4
 struct Sha256Group4AbiDescription {
   static constexpr unsigned REG_ACCESSES = 3;
   static constexpr unsigned INDIRECT_READS = 0;
@@ -94,7 +93,6 @@ struct Sha256Group4AbiDescription {
   static constexpr unsigned X11_WRITE_OFFSET = 8;
   DEVICE_FORCEINLINE static constexpr bool use_read_indirects(const u16) { return false; }
 };
-#endif
 
 struct Blake2sGFunctionAbiDescription {
   static constexpr unsigned REG_ACCESSES = 3;     // 3 x 16B = 48B
@@ -236,9 +234,7 @@ typedef DelegationTrace<KeccakSpecial5AbiDescription> KeccakSpecial5Oracle;
 typedef DelegationTrace<KeccakColumnParityAbiDescription> KeccakColumnParityOracle;
 typedef DelegationTrace<KeccakThetaRhoAbiDescription> KeccakThetaRhoOracle;
 typedef DelegationTrace<KeccakChi5AbiDescription> KeccakChi5Oracle;
-#ifdef AB_SHA256_GROUP4
 typedef DelegationTrace<Sha256Group4AbiDescription> Sha256Group4Oracle;
 static_assert(sizeof(DelegationWitness<Sha256Group4AbiDescription>) == 440);
-#endif
 
 } // namespace airbender::trace::witness::trace::delegation

@@ -158,7 +158,6 @@ mod tests {
                 "circuit_defs/bigint_with_control/generated/layout.json",
                 CircuitType::Delegation(BigIntWithControl),
             ),
-            #[cfg(feature = "sha256-group4")]
             (
                 env!("SHA256_GROUP4_LAYOUT"),
                 CircuitType::Delegation(Sha256Group4),

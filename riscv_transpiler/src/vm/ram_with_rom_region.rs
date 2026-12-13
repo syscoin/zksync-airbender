@@ -149,7 +149,6 @@ impl<const ROM_BOUND_SECOND_WORD_BITS: usize> RamPeek
 impl<const ROM_BOUND_SECOND_WORD_BITS: usize> RAM for RamWithRomRegion<ROM_BOUND_SECOND_WORD_BITS> {
     const ROM_BYTE_SIZE: usize = 1 << (16 + ROM_BOUND_SECOND_WORD_BITS);
 
-    #[cfg(feature = "sha256-group4")]
     fn ram_byte_limit(&self) -> usize {
         self.backing.len() * 4
     }

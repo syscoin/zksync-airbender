@@ -38,15 +38,14 @@ pub(crate) struct FwdVmDesc {
 }
 
 const _: () = {
-    use crate::forward::vm::desc::{HEADER_DELTA, VM_DELTA};
     use core::mem::{align_of, offset_of, size_of};
-    assert!(size_of::<FwdVmDesc>() == 28_272 + VM_DELTA);
+    assert!(size_of::<FwdVmDesc>() == 32_304);
     assert!(align_of::<FwdVmDesc>() == 16);
     assert!(offset_of!(FwdVmDesc, consts) == 448);
-    assert!(offset_of!(FwdVmDesc, reduction_pairs) == 3000 + HEADER_DELTA);
-    assert!(offset_of!(FwdVmDesc, program) == 3680 + HEADER_DELTA);
-    assert!(offset_of!(FwdVmDesc, temporary_source_mask) == 28_256 + VM_DELTA);
-    assert!(offset_of!(FwdVmDesc, temporary_dst_mask) == 28_260 + VM_DELTA);
+    assert!(offset_of!(FwdVmDesc, reduction_pairs) == 3_448);
+    assert!(offset_of!(FwdVmDesc, program) == 4_128);
+    assert!(offset_of!(FwdVmDesc, temporary_source_mask) == 32_288);
+    assert!(offset_of!(FwdVmDesc, temporary_dst_mask) == 32_292);
     assert!(size_of::<FwdVmReductionPair>() == 136);
     assert!(size_of::<FwdVmDesc>() <= 32_764);
 };

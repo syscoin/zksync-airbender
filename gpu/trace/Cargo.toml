@@ -11,11 +11,8 @@ categories.workspace = true
 build = "build.rs"
 links = "gpu_trace_native"
 
-[features]
-sha256-group4 = ["dep:sha256_group4", "execution_prover_model/sha256-group4"]
-
 [dependencies]
-sha256_group4 = { workspace = true, optional = true }
+sha256_group4 = { workspace = true }
 gpu_core = { workspace = true }
 gpu_ntt = { workspace = true }
 gpu_ops = { workspace = true }

@@ -1,4 +1,4 @@
-/// Research ABI. Execution requires explicit sha256-group4 support.
+/// FullUnsigned dispatches groups of four SHA-256 rounds through this CSR.
 pub const SHA256_GROUP4_CSR_REGISTER: u32 = 0x7d2;
 
 // FIPS 180-4, section 4.2.2.

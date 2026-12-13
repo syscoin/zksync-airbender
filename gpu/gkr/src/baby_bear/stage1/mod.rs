@@ -149,7 +149,6 @@ const fn production_witness_strategy(circuit_type: CircuitType) -> WitnessGenera
             DelegationCircuitType::KeccakColumnParity => WitnessGenerationStrategy::Fused,
             DelegationCircuitType::KeccakThetaRho => WitnessGenerationStrategy::Split,
             DelegationCircuitType::KeccakChi5 => WitnessGenerationStrategy::Fused,
-            #[cfg(feature = "sha256-group4")]
             DelegationCircuitType::Sha256Group4 => WitnessGenerationStrategy::Fused,
         },
         CircuitType::Unrolled(circuit_type) => match circuit_type {
@@ -504,7 +503,6 @@ impl GpuGKRStage1Output {
                     witness_values_range.end(stream)?;
                     tracing_ranges.push(witness_values_range);
                 }
-                #[cfg(feature = "sha256-group4")]
                 (
                     CircuitType::Delegation(circuit_type),
                     Some(TracingDataDevice::Delegation(

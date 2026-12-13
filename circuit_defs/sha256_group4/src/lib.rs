@@ -1,4 +1,4 @@
-//! Standalone four-round SHA-256 delegation. The release machine does not register it.
+//! Four-round SHA-256 delegation for the FullUnsigned machine.
 use cs::cs::circuit_trait::Circuit;
 use cs::gkr_circuits::delegation::sha256_group4::*;
 use cs::tables::{TableDriver, TableType};

@@ -22,7 +22,6 @@ use execution_prover_model::circuit_type::{
 use execution_prover_model::trace::{
     ChunkedTraceHolder, DelegationTracingDataHost, TracingDataHost, UnrolledTracingDataHost,
 };
-#[cfg(feature = "sha256-group4")]
 use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4AbiDescription;
 use std::alloc::Global;
 use worker::Worker;
@@ -299,7 +298,6 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
                     &twiddles,
                     worker,
                 ),
-                #[cfg(feature = "sha256-group4")]
                 (
                     DelegationCircuitType::Sha256Group4,
                     DelegationTracingDataHost::Sha256Group4(trace),

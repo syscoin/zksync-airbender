@@ -147,7 +147,6 @@ mod cpu_tests {
             Delegation(KeccakColumnParity),
             Delegation(KeccakThetaRho),
             Delegation(KeccakChi5),
-            #[cfg(feature = "sha256-group4")]
             Delegation(Sha256Group4),
             Unrolled(InitsAndTeardowns),
             Unrolled(Memory(LoadStoreSubwordOnly)),

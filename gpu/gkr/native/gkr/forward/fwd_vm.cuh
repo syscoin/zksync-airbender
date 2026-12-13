@@ -5,17 +5,10 @@
 
 namespace airbender::gkr {
 
-#ifdef AB_SHA256_GROUP4
-constexpr u32 FWD_VM_SHA = 1;
-#else
-constexpr u32 FWD_VM_SHA = 0;
-#endif
-constexpr u32 FWD_VM_PROGRAM_CAP = 12288 + 1792 * FWD_VM_SHA;
-constexpr u32 FWD_VM_HEADER_EXTRA = 448 * FWD_VM_SHA;
-constexpr u32 FWD_VM_EXTRA = 4032 * FWD_VM_SHA;
+constexpr u32 FWD_VM_PROGRAM_CAP = 14080;
 constexpr u32 FWD_VM_CONST_CAP = 64;
 constexpr u32 FWD_VM_ARG_DERIVED_E4_CAP = 12;
-constexpr u32 FWD_VM_DESC_CAP = 370 + 110 * FWD_VM_SHA;
+constexpr u32 FWD_VM_DESC_CAP = 480;
 constexpr u32 FWD_VM_CONST_DERIVED_E4_CAP = 8;
 constexpr u32 FWD_VM_SOURCE_WINDOW_COUNT = 16;
 constexpr u32 FWD_VM_SOURCE_WINDOW_BITS = 4;
@@ -23,7 +16,7 @@ constexpr u32 FWD_VM_SOURCE_COLUMN_BITS = 9;
 constexpr u32 FWD_VM_SOURCE_COLUMN_SHIFT = FWD_VM_SOURCE_WINDOW_SHIFT + FWD_VM_SOURCE_WINDOW_BITS;
 constexpr u32 FWD_VM_SOURCE_WINDOW_MASK = (1u << FWD_VM_SOURCE_WINDOW_BITS) - 1;
 constexpr u32 FWD_VM_SOURCE_COLUMN_MASK = (1u << FWD_VM_SOURCE_COLUMN_BITS) - 1;
-constexpr u32 FWD_VM_LAYER_CAP = 8 + 2 * FWD_VM_SHA;
+constexpr u32 FWD_VM_LAYER_CAP = 10;
 constexpr u32 FWD_VM_DST_SLOT_COUNT = 16;
 constexpr u32 FWD_VM_MAPPING_ARENA_COUNT = 3;
 constexpr u32 FWD_VM_FUSED_REDUCTION_ROUNDS = 7;

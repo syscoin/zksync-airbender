@@ -17,7 +17,6 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
-#[cfg(feature = "sha256-group4")]
 use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 
 pub use execution_prover_model::trace::{
@@ -33,7 +32,6 @@ pub enum DelegationTracingDataDevice {
     Blake2GFunction(DelegationTraceDevice<Blake2sGFunctionDelegationWitness>),
     KeccakSpecial5(DelegationTraceDevice<KeccakSpecial5DelegationWitness>),
     KeccakChi5(DelegationTraceDevice<KeccakChi5DelegationWitness>),
-    #[cfg(feature = "sha256-group4")]
     Sha256Group4(DelegationTraceDevice<Sha256Group4DelegationWitness>),
     KeccakThetaRho(DelegationTraceDevice<KeccakThetaRhoDelegationWitness>),
     KeccakColumnParity(DelegationTraceDevice<KeccakColumnParityDelegationWitness>),
@@ -97,7 +95,6 @@ impl<'a, A: GoodAllocator + 'a> TracingDataTransfer<'a, A> {
                         let trace = DelegationTraceDevice { tracing_data };
                         DelegationTracingDataDevice::KeccakChi5(trace)
                     }
-                    #[cfg(feature = "sha256-group4")]
                     DelegationTracingDataHost::Sha256Group4(data) => {
                         let tracing_data = alloc_input(data.len(), capacity, context)?;
                         let trace = DelegationTraceDevice { tracing_data };
@@ -206,7 +203,6 @@ impl<'a, A: GoodAllocator + 'a> TracingDataTransfer<'a, A> {
                     )?,
                     _ => panic!("expected keccak_chi5 trace"),
                 },
-                #[cfg(feature = "sha256-group4")]
                 DelegationTracingDataHost::Sha256Group4(h_trace) => match &mut self.data_device {
                     TracingDataDevice::Delegation(DelegationTracingDataDevice::Sha256Group4(
                         d_trace,

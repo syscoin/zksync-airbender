@@ -21,11 +21,7 @@ pub(crate) mod bigint_asm;
 mod blake;
 mod keccak;
 mod keccak_f1600;
-#[cfg(all(
-    target_arch = "x86_64",
-    feature = "auto-jit",
-    feature = "sha256-group4"
-))]
+#[cfg(all(target_arch = "x86_64", feature = "auto-jit"))]
 mod sha256_group4;
 
 pub use self::bigint::*;
@@ -33,9 +29,5 @@ pub use self::bigint::*;
 pub(crate) use self::blake::*;
 pub use self::keccak::*;
 pub use self::keccak_f1600::*;
-#[cfg(all(
-    target_arch = "x86_64",
-    feature = "auto-jit",
-    feature = "sha256-group4"
-))]
+#[cfg(all(target_arch = "x86_64", feature = "auto-jit"))]
 pub(crate) use self::sha256_group4::sha256_group4_implementation;

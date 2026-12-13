@@ -23,7 +23,6 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
-#[cfg(feature = "sha256-group4")]
 use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 
 const MAX_DELEGATION_RAM_ACCESS_SETS_COUNT: usize = 64;
@@ -311,7 +310,6 @@ generate_memory_values_impl!(
     Blake2WithCompression
 );
 generate_memory_values_impl!(keccak_chi5, KeccakChi5DelegationWitness, KeccakChi5);
-#[cfg(feature = "sha256-group4")]
 generate_memory_values_impl!(sha256_group4, Sha256Group4DelegationWitness, Sha256Group4);
 generate_memory_values_impl!(
     keccak_column_parity,
@@ -392,7 +390,7 @@ pub fn generate_memory_and_witness_values_delegation<
     GenerateMemoryAndWitnessValuesFunction(T::MEMORY_AND_WITNESS_SIGNATURE).launch(&config, &args)
 }
 
-#[cfg(all(test, feature = "sha256-group4"))]
+#[cfg(test)]
 #[test]
 fn cpu_sha256_group4_memory_layout() {
     use super::multiplicities::LookupExpressions;

@@ -227,7 +227,7 @@ pub fn build_unrolled_setup_with_preprocessing(
     CanonicalCircuitSetup::Riscv(setup)
 }
 
-#[cfg(all(test, feature = "sha256-group4"))]
+#[cfg(test)]
 #[test]
 fn sha256_group4_is_a_base_machine_delegation() {
     let sha = DelegationCircuitType::Sha256Group4;

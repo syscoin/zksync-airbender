@@ -29,13 +29,10 @@ fn main() {
             println!("cargo:rerun-if-changed={}", header.display());
         }
     }
-    let archive = gpu_native_build::CudaArchive::new("gpu_trace_native", "GPU_TRACE");
-    #[cfg(feature = "sha256-group4")]
-    let archive = {
-        let dir = std::env::var("DEP_SHA256_GROUP4_ARTIFACTS").unwrap();
-        println!("cargo:rerun-if-changed={dir}/witness_generation_fn.cuh");
-        println!("cargo:rustc-env=SHA256_GROUP4_LAYOUT={dir}/layout.json");
-        archive.define("SHA256_GROUP4_DIR", dir)
-    };
-    archive.build();
+    let dir = std::env::var("DEP_SHA256_GROUP4_ARTIFACTS").unwrap();
+    println!("cargo:rerun-if-changed={dir}/witness_generation_fn.cuh");
+    println!("cargo:rustc-env=SHA256_GROUP4_LAYOUT={dir}/layout.json");
+    gpu_native_build::CudaArchive::new("gpu_trace_native", "GPU_TRACE")
+        .define("SHA256_GROUP4_DIR", dir)
+        .build();
 }

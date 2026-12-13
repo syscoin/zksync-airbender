@@ -10,7 +10,6 @@ use gpu_trace::witness::circuit_type::{
 pub(crate) const fn policy(circuit: CircuitType, arena_bytes: usize) -> ProofMemoryPolicy {
     match arena_bytes {
         22548578304 => match circuit {
-            #[cfg(feature = "sha256-group4")]
             CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => super::SHA256_GROUP4,
             CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => panic!("L1Wrap uses the hand-authored proth120::presets policy; generated presets do not cover it"),
             CircuitType::Unrolled(UnrolledCircuitType::Unified23 | UnrolledCircuitType::Unified22) => panic!("Unified22 uses the CompressionFinal profile and the hand-authored baby_bear::presets::compression policy"),
@@ -135,7 +134,6 @@ pub(crate) const fn policy(circuit: CircuitType, arena_bytes: usize) -> ProofMem
             },
         },
         32212254720 => match circuit {
-            #[cfg(feature = "sha256-group4")]
             CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => super::SHA256_GROUP4,
             CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => panic!("L1Wrap uses the hand-authored proth120::presets policy; generated presets do not cover it"),
             CircuitType::Unrolled(UnrolledCircuitType::Unified23 | UnrolledCircuitType::Unified22) => panic!("Unified22 uses the CompressionFinal profile and the hand-authored baby_bear::presets::compression policy"),

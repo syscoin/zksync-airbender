@@ -296,7 +296,6 @@ pub(super) fn build_witness<A: HostTraceAllocator>(
                 ) => {
                     delegation_witness(precomputations, trace, keccak_chi5_witness_eval_fn, worker)
                 }
-                #[cfg(feature = "sha256-group4")]
                 (
                     DelegationCircuitType::Sha256Group4,
                     DelegationTracingDataHost::Sha256Group4(trace),
