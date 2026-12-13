@@ -19,6 +19,8 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+#[cfg(feature = "sha256-group4")]
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 
 cuda_kernel_signature_arguments_and_function!(
     GenerateWitnessValues<T>,
@@ -134,6 +136,8 @@ generate_witness_values_impl!(
     Blake2WithCompression
 );
 generate_witness_values_impl!(keccak_chi5, KeccakChi5DelegationWitness, KeccakChi5);
+#[cfg(feature = "sha256-group4")]
+generate_witness_values_impl!(sha256_group4, Sha256Group4DelegationWitness, Sha256Group4);
 generate_witness_values_impl!(
     keccak_column_parity,
     KeccakColumnParityDelegationWitness,

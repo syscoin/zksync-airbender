@@ -9,7 +9,11 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+sha256-group4 = ["dep:sha256_group4", "execution_prover_model/sha256-group4"]
+
 [dependencies]
+sha256_group4 = { workspace = true, optional = true }
 common_constants = { workspace = true }
 cs = { workspace = true, features = ["compiler"] }
 execution_prover_model = { workspace = true }

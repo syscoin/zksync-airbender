@@ -16,3 +16,9 @@ target_sources(gpu_trace_native PRIVATE
         template_unrolled.cuh
         unified_reduced_machine.cu
 )
+
+if (SHA256_GROUP4_DIR)
+    target_compile_definitions(gpu_trace_native PRIVATE AB_SHA256_GROUP4=1)
+    target_sources(gpu_trace_native PRIVATE sha256_group4.cu)
+    target_include_directories(gpu_trace_native PRIVATE "${SHA256_GROUP4_DIR}")
+endif ()

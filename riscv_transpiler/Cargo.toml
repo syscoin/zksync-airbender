@@ -36,6 +36,8 @@ name = "recursion_profiling"
 required-features = ["auto-jit"]
 
 [features]
+# Experimental VM, JIT and replay support for the 5757 guest.
+sha256-group4 = []
 # Defaults enable code generation on x86-64. Explicit jit requires x86-64.
 default = ["auto-jit"]
 jit = ["auto-jit"]

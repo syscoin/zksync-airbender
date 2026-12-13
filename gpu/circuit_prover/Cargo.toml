@@ -30,6 +30,7 @@ gpu_whir = { workspace = true }
 era_cudart = "=0.156.0"
 
 [features]
+sha256-group4 = ["gpu_gkr/sha256-group4", "execution_prover/sha256-group4"]
 default = ["deterministic_pow"]
 # gpu_whir owns both PoW-determinism legs: gpu_whir/deterministic_pow enables
 # prover/deterministic_pow (host) + gpu_hash/deterministic_pow (GPU search

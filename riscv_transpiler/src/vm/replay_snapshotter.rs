@@ -13,9 +13,16 @@ pub struct DelegationsCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    #[cfg(feature = "sha256-group4")]
+    pub sha256_group4_calls: usize,
 }
 
 impl Counters for DelegationsCounters {
+    #[inline(always)]
+    #[cfg(feature = "sha256-group4")]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -59,9 +66,16 @@ pub struct DelegationsAndFamiliesCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    #[cfg(feature = "sha256-group4")]
+    pub sha256_group4_calls: usize,
 }
 
 impl Counters for DelegationsAndFamiliesCounters {
+    #[inline(always)]
+    #[cfg(feature = "sha256-group4")]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -151,6 +165,8 @@ impl From<MachineCounters> for DelegationsAndFamiliesCounters {
             keccak_calls: counters[CounterType::KeccakDelegation as u8 as usize] as usize,
             keccak_f1600_calls: counters[CounterType::KeccakF1600Delegation as u8 as usize]
                 as usize,
+            #[cfg(feature = "sha256-group4")]
+            sha256_group4_calls: counters[CounterType::Sha256Group4Delegation as usize] as usize,
             blake_g_function_calls: counters[CounterType::BlakeGFunctionDelegation as u8 as usize]
                 as usize,
         }
@@ -166,10 +182,17 @@ pub struct DelegationsAndUnifiedCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    #[cfg(feature = "sha256-group4")]
+    pub sha256_group4_calls: usize,
     pub cycles: usize,
 }
 
 impl Counters for DelegationsAndUnifiedCounters {
+    #[inline(always)]
+    #[cfg(feature = "sha256-group4")]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -250,6 +273,8 @@ impl From<MachineCounters> for DelegationsAndUnifiedCounters {
             keccak_calls: counters[CounterType::KeccakDelegation as u8 as usize] as usize,
             keccak_f1600_calls: counters[CounterType::KeccakF1600Delegation as u8 as usize]
                 as usize,
+            #[cfg(feature = "sha256-group4")]
+            sha256_group4_calls: counters[CounterType::Sha256Group4Delegation as usize] as usize,
             blake_g_function_calls: counters[CounterType::BlakeGFunctionDelegation as u8 as usize]
                 as usize,
             cycles,
@@ -271,6 +296,10 @@ pub struct PartialSnapshot {
 
 pub trait ReplayBuffer<T: Sized> {
     fn new_with_snapshots_bound(bound: usize) -> Self;
+    // Grouped SHA can record 24 words per instruction, so the cycle bound is
+    // only an initial capacity for a scalar lab run.
+    #[cfg(feature = "sha256-group4")]
+    fn push_record(&mut self, value: T);
     /// # Safety
     ///
     /// `self.len()` must be less than the `bound` the buffer was created with by
@@ -288,6 +317,10 @@ pub trait ReplayBuffer<T: Sized> {
 impl<T: Sized, A: Allocator + Default> ReplayBuffer<T> for Vec<T, A> {
     fn new_with_snapshots_bound(bound: usize) -> Self {
         Vec::<T, A>::with_capacity_in(bound, A::default())
+    }
+    #[cfg(feature = "sha256-group4")]
+    fn push_record(&mut self, value: T) {
+        self.push(value)
     }
     #[inline(always)]
     unsafe fn push_within_capacity_unchecked(&mut self, value: T) {
@@ -374,6 +407,11 @@ impl<T: Sized, const I: usize, const O: usize> ReplayBuffer<T> for SpecBiVec<T, 
         assert!(bound <= I * O);
         Self::new()
     }
+    #[cfg(feature = "sha256-group4")]
+    fn push_record(&mut self, value: T) {
+        assert!(self.total_len < I * O);
+        self.push_unchecked_impl(value)
+    }
     #[inline(always)]
     unsafe fn push_within_capacity_unchecked(&mut self, value: T) {
         Self::push_unchecked_impl(self, value);
@@ -422,6 +460,16 @@ impl<C: Counters, const ROM_BOUND_SECOND_WORD_BITS: usize, MB: ReplayBuffer<(u32
         }
     }
 
+    #[inline(always)]
+    fn append(&mut self, record: (u32, (u32, u32))) {
+        #[cfg(feature = "sha256-group4")]
+        self.reads_buffer.push_record(record);
+        #[cfg(not(feature = "sha256-group4"))]
+        unsafe {
+            self.reads_buffer.push_within_capacity_unchecked(record);
+        }
+    }
+
     fn snapshot_impl(&mut self, state: &State<C>) {
         let new_snapshot = SimpleSnapshot {
             state: *state,
@@ -456,10 +504,7 @@ impl<C: Counters, const ROM_BOUND_SECOND_WORD_BITS: usize, MB: ReplayBuffer<(u32
 
     #[inline(always)]
     fn append_arbitrary_value(&mut self, value: u32) {
-        unsafe {
-            self.reads_buffer
-                .push_within_capacity_unchecked((value, (0u32, 0u32)));
-        }
+        self.append((value, (0, 0)));
     }
 
     #[inline(always)]
@@ -470,11 +515,9 @@ impl<C: Counters, const ROM_BOUND_SECOND_WORD_BITS: usize, MB: ReplayBuffer<(u32
         read_timestamp: TimestampScalar,
         _write_timestamp: TimestampScalar,
     ) {
-        unsafe {
-            self.reads_buffer.push_within_capacity_unchecked((
-                read_value,
-                (read_timestamp as u32, (read_timestamp >> 32) as u32),
-            ));
-        }
+        self.append((
+            read_value,
+            (read_timestamp as u32, (read_timestamp >> 32) as u32),
+        ));
     }
 }

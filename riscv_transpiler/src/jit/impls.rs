@@ -2374,6 +2374,12 @@ impl<I: ContextImpl> JittedCode<I> {
                             cycles_taken = num_calls;
                             process_csr::<KECCAK_COLUMN_PARITY_CSR_REGISTER> as *const ()
                         }
+                        #[cfg(feature = "sha256-group4")]
+                        SHA256_GROUP4_CSR_REGISTER => {
+                            i += 1;
+                            cycles_taken = 1;
+                            process_csr::<SHA256_GROUP4_CSR_REGISTER> as *const ()
+                        }
                         other_csrs => {
                             panic!("Unknown CSR {}", other_csrs);
                         }
@@ -2408,6 +2414,9 @@ impl<I: ContextImpl> JittedCode<I> {
                         dynasm!(ops
                             ; .arch x64
                             ;; before_call!(ops) // will save rsi and rdi
+                            // SHA uses caller-saved xmm8..=xmm12. Resolve the guard at JIT compilation.
+                            ;; #[cfg(feature = "sha256-group4")]
+                            if instr.imm == SHA256_GROUP4_CSR_REGISTER { spill_counters!(ops) }
                             ; push rdx
                             // NOTE: we should write r9 into structure, so snapshotter is consistent as a structure
                             ; mov [rdi + (TraceChunk::LEN_OFFSET as i32)], r9
@@ -2420,6 +2429,8 @@ impl<I: ContextImpl> JittedCode<I> {
                             ; call rax
                             ; add rsp, 8
                             ; pop rdx
+                            ;; #[cfg(feature = "sha256-group4")]
+                            if instr.imm == SHA256_GROUP4_CSR_REGISTER { reload_counters!(ops) }
                             ;; after_call!(ops) // restore rsi and rdi
                             // read snapshot length back into register
                             ; mov r9, [rdi + (TraceChunk::LEN_OFFSET as i32)]
@@ -2889,6 +2900,10 @@ extern "sysv64" fn process_csr<const CSR_NUMBER: u32>(
             num_u64_word,
         ))
     };
+    #[cfg(feature = "sha256-group4")]
+    if CSR_NUMBER == SHA256_GROUP4_CSR_REGISTER {
+        return sha256_group4_implementation(trace_piece, memory_holder, machine_state);
+    }
     if CSR_NUMBER == KECCAK_SPECIAL5_CSR_REGISTER {
         keccak_unrolled_implementation(trace_piece, memory_holder, machine_state)
     } else if CSR_NUMBER == KECCAK_COLUMN_PARITY_CSR_REGISTER {

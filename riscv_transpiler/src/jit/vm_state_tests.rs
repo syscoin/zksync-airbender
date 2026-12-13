@@ -47,6 +47,8 @@ fn machine_counters_match_replay_counters() {
     counters.bump_keccak_special5(10);
     counters.bump_keccak_f1600(11);
     counters.bump_blake2_g_function(12);
+    #[cfg(feature = "sha256-group4")]
+    counters.bump_sha256_group4(13);
 
     assert_eq!(counters.values[..6].iter().sum::<u64>(), 27);
     assert_eq!(
@@ -63,6 +65,8 @@ fn machine_counters_match_replay_counters() {
             keccak_calls: 10,
             keccak_f1600_calls: 11,
             blake_g_function_calls: 12,
+            #[cfg(feature = "sha256-group4")]
+            sha256_group4_calls: 13,
         }
     );
     assert_eq!(
@@ -74,6 +78,8 @@ fn machine_counters_match_replay_counters() {
             keccak_calls: 10,
             keccak_f1600_calls: 11,
             blake_g_function_calls: 12,
+            #[cfg(feature = "sha256-group4")]
+            sha256_group4_calls: 13,
             ..Default::default()
         }
     );

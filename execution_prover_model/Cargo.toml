@@ -9,7 +9,11 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+sha256-group4 = ["dep:sha256_group4", "riscv_transpiler/sha256-group4"]
+
 [dependencies]
+sha256_group4 = { workspace = true, optional = true }
 circuit_common = { workspace = true }
 common_constants = { workspace = true }
 fft = { workspace = true }

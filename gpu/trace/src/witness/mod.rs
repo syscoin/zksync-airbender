@@ -318,3 +318,21 @@ const _: () = DelegationAbi {
     variable_offsets: 5,
     base_register: 10,
 });
+
+#[cfg(feature = "sha256-group4")]
+const _: () = {
+    use riscv_transpiler::witness::delegation::{
+        sha256_group4::{Sha256Group4AbiDescription as Abi, Sha256Group4DelegationWitness as Row},
+        DelegationAbiDescription, DelegationWitness,
+    };
+
+    // Guard native row stride and the split between the x10 state and x11 rolling schedule.
+    const fn check_shape(_: &Row) {}
+    let _: fn(&DelegationWitness<3, 0, 24, 0>) = check_shape;
+    assert!(size_of::<Row>() == 440);
+    assert!(Abi::DELEGATION_TYPE as u32 == crate::upstream::NON_DETERMINISM_CSR + 18);
+    assert!(Abi::BASE_REGISTER == 10);
+    let writes = Abi::INDIRECT_WRITES_DESCRIPTION;
+    assert!(writes[10].start == 0 && writes[10].end == 8);
+    assert!(writes[11].start == 8 && writes[11].end == 24);
+};

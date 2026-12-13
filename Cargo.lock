@@ -889,6 +889,7 @@ dependencies = [
  "prover",
  "riscv_transpiler",
  "setups",
+ "sha256_group4",
  "trace_and_split",
  "verifier_common",
  "worker",
@@ -1362,6 +1363,7 @@ dependencies = [
  "prover",
  "riscv_transpiler",
  "setups",
+ "sha256_group4",
  "trace_and_split",
  "type-map",
  "verifier_common",
@@ -1378,6 +1380,7 @@ dependencies = [
  "field",
  "riscv_transpiler",
  "setups",
+ "sha256_group4",
 ]
 
 [[package]]
@@ -1749,6 +1752,7 @@ dependencies = [
  "prover",
  "rand 0.9.5",
  "serde_json",
+ "sha256_group4",
  "worker",
 ]
 
@@ -1865,6 +1869,7 @@ dependencies = [
  "riscv_transpiler",
  "serde_json",
  "setups",
+ "sha256_group4",
  "worker",
 ]
 
@@ -3949,6 +3954,24 @@ dependencies = [
  "unified_reduced_machine_proth120_2_21",
  "unified_reduced_machine_proth120_2_22",
  "verifier_common",
+]
+
+[[package]]
+name = "sha256_group4"
+version = "0.1.0"
+dependencies = [
+ "circuit_common",
+ "common_constants",
+ "cs",
+ "field",
+ "gpu_witness_eval_generator",
+ "prover",
+ "riscv_transpiler",
+ "serde_json",
+ "trace_and_split",
+ "verifier_common",
+ "verifier_generator",
+ "witness_eval_generator",
 ]
 
 [[package]]

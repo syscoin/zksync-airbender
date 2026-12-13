@@ -52,6 +52,7 @@ serde = { workspace = true, features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [features]
+sha256-group4 = ["execution_prover/sha256-group4", "gpu_circuit_prover/sha256-group4"]
 memory_sweep = ["dep:clap", "dep:csv", "dep:serde", "dep:serde_json"]
 default = ["deterministic_pow"]
 deterministic_pow = ["gpu_circuit_prover/deterministic_pow"]

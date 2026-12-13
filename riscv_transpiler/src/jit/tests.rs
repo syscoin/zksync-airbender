@@ -1211,3 +1211,41 @@ fn test_jit_keccak_f1600_matches_vm() {
     assert_eq!(keccak_calls as usize, state.counters.keccak_f1600_calls);
     assert!(keccak_calls > 0);
 }
+
+#[cfg(feature = "sha256-group4")]
+#[test]
+fn test_jit_sha256_group4_matches_vm() {
+    // x10 and x11 point to the first 32- and 64-byte aligned buffers above ROM.
+    let mut text = vec![0x0040_0537, 0x0040_05b7, 0x0405_8593];
+    for group in 0..16 {
+        text.extend([(group << 20) | 0x613, 0x7d20_1073]);
+    }
+    text.push(0x0000_006f);
+    let (jit, memory, trace) = JittedCode::<_>::run_alternative_simulator_with_last_snapshot(
+        &text,
+        &mut (),
+        &text,
+        None,
+        MopField::BabyBear,
+        JitRunnerRam::Tiny,
+    );
+    let (state, ram, snapshots) = run_reference_for_num_cycles_with_snapshots(
+        &text,
+        &text,
+        (),
+        jit.timestamp,
+        false,
+        JitRunnerRam::Tiny.ram_size(),
+    );
+    assert_jit_matches_reference(&jit, &memory, &state, &ram);
+    assert_eq!(jit.as_replayer_state().counters, state.counters);
+    assert_eq!(state.counters.sha256_group4_calls, 16);
+    let (words, timestamps) = trace.data();
+    assert_eq!(words.len(), 16 * 24);
+    assert_eq!(words.len(), snapshots.reads_buffer.len());
+    for ((&word, &ts), &(old, (lo, hi))) in
+        words.iter().zip(timestamps).zip(&snapshots.reads_buffer)
+    {
+        assert_eq!((word, ts), (old, lo as u64 | (hi as u64) << 32));
+    }
+}

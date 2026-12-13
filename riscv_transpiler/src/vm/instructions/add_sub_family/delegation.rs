@@ -16,6 +16,10 @@ pub(crate) fn call_delegation<C: Counters, S: Snapshotter<C>, R: RAM, E: Executi
     // and then trigger delegation - internals are responsible to move machine state in full,
     // especially in case of multiple delegation calls batched together
     match instr.imm {
+        #[cfg(feature = "sha256-group4")]
+        a if a == DelegationType::Sha256Group4 as u32 => {
+            delegations::sha256_group4::call::<C, S, R, E>(state, ram, snapshotter)
+        }
         a if a == DelegationType::BigInt as u32 => {
             delegations::bigint::bigint_call::<C, S, R, E>(state, ram, snapshotter)
         }

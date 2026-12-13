@@ -11,7 +11,11 @@ categories.workspace = true
 build = "build.rs"
 links = "gpu_gkr_native"
 
+[features]
+sha256-group4 = ["gpu_trace/sha256-group4", "dep:sha256_group4", "dep:serde_json", "dep:cs", "dep:field", "dep:gkr_eval_ir", "dep:gpu_gkr_compiler"]
+
 [dependencies]
+sha256_group4 = { workspace = true, optional = true }
 gpu_core = { workspace = true }
 gpu_ntt = { workspace = true }
 gpu_ops = { workspace = true }
@@ -31,6 +35,11 @@ prover = { workspace = true, features = ["prover"] }
 field = { workspace = true }
 
 [build-dependencies]
+cs = { workspace = true, features = ["compiler"], optional = true }
+field = { workspace = true, optional = true }
+gkr_eval_ir = { workspace = true, optional = true }
+gpu_gkr_compiler = { workspace = true, features = ["search"], optional = true }
+serde_json = { version = "1", optional = true }
 gpu_native_build = { workspace = true }
 
 [dev-dependencies]

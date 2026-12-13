@@ -13,3 +13,14 @@ pub fn merged_commit_strategy(circuit: CircuitType, profile: ProofProfile) -> Me
         MergedCommitStrategy::AllCosets
     }
 }
+
+// First measurements use per-coset recomputation until the sweep has SHA data.
+#[cfg(feature = "sha256-group4")]
+const SHA256_GROUP4: crate::proof::memory_policy::ProofMemoryPolicy =
+    crate::proof::memory_policy::ProofMemoryPolicy {
+        gkr: crate::proof::memory_policy::GkrMemoryPolicy::Recompute {
+            value_layers: 1,
+            cache_layers: 2,
+        },
+        ..compression::POLICY
+    };

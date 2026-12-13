@@ -30,6 +30,12 @@ pub fn build_delegation_setup(
         }
         DelegationCircuitType::KeccakThetaRho => get_keccak_theta_rho_circuit_setup(true, worker),
         DelegationCircuitType::KeccakChi5 => get_keccak_chi5_circuit_setup(true, worker),
+        #[cfg(feature = "sha256-group4")]
+        DelegationCircuitType::Sha256Group4 => {
+            setups::circuits::make_setup_for_delegation_circuit::<
+                sha256_group4::Sha256Group4DelegationCircuit,
+            >(true, worker)
+        }
     };
     CanonicalCircuitSetup::Delegation(setup)
 }

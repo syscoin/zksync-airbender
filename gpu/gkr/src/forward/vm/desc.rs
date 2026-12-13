@@ -1,12 +1,19 @@
 //! Rust half of the forward VM descriptor ABI.
 // --- caps (mirror the FWD_VM_* constexprs in fwd_vm.cuh) ---------------------
-pub(crate) const PROGRAM_CAP: usize = 12288;
+// Four rounds need 9 layers, 476 specials and 13,869 encoded u16s.
+// Preserve the stock by-value kernel ABI when the lab feature is off.
+const SHA: usize = cfg!(feature = "sha256-group4") as usize;
+pub(crate) const PROGRAM_CAP: usize = 12288 + 1792 * SHA;
+#[cfg(test)]
+pub(crate) const DESC_DELTA: usize = 440 * SHA;
+pub(crate) const HEADER_DELTA: usize = 448 * SHA;
+pub(crate) const VM_DELTA: usize = 4032 * SHA;
 pub(crate) const CONST_CAP: usize = 64;
 pub(crate) const ARG_DERIVED_E4_CAP: usize = 12;
-pub(crate) const DESC_CAP: usize = 370;
+pub(crate) const DESC_CAP: usize = 370 + 110 * SHA;
 pub(crate) const CONST_DERIVED_E4_CAP: usize = 8;
 pub(crate) const SOURCE_WINDOW_COUNT: usize = 16;
-pub(crate) const LAYER_CAP: usize = 8;
+pub(crate) const LAYER_CAP: usize = 8 + 2 * SHA;
 pub(crate) const DST_SLOT_COUNT: usize = 16;
 pub(crate) const MAPPING_ARENA_COUNT: usize = 3;
 pub(crate) const FUSED_REDUCTION_ROUNDS: usize = 7;

@@ -1,7 +1,7 @@
 //! Per-circuit symbolic programs used by the GPU GKR interpreters.
 //!
 //! Forward search is deliberately absent from this module. The searched
-//! schedules are committed artifacts embedded in the binary; initialization
+//! schedules are embedded at build time; initialization
 //! only lowers the circuit, rejects an artifact mismatch, and compiles the
 //! forward, R0, and continuation programs once.
 use std::{
@@ -114,6 +114,11 @@ fn forward_artifact(circuit_type: CircuitType) -> (&'static [u8], &'static str) 
             (KECCAK_THETA_RHO, "keccak_theta_rho")
         }
         CircuitType::Delegation(DelegationCircuitType::KeccakChi5) => (KECCAK_CHI5, "keccak_chi5"),
+        #[cfg(feature = "sha256-group4")]
+        CircuitType::Delegation(DelegationCircuitType::Sha256Group4) => (
+            include_bytes!(concat!(env!("OUT_DIR"), "/sha256_group4.json")),
+            "sha256_group4",
+        ),
     }
 }
 
@@ -330,6 +335,24 @@ mod tests {
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         GkrPrograms::compile(circuit_type, Arc::new(artifact))
             .unwrap_or_else(|error| panic!("{layout}: {error}"))
+    }
+
+    #[cfg(feature = "sha256-group4")]
+    #[test]
+    fn cpu_sha256_group4_programs_compile() {
+        let programs = compile_embedded(
+            env!("SHA256_GROUP4_LAYOUT"),
+            CircuitType::Delegation(DelegationCircuitType::Sha256Group4),
+        );
+        let circuit = programs.runtime_circuit();
+        assert_eq!(circuit.trace_len, 1 << 20);
+        assert_eq!(programs.forward.layers.len(), circuit.layers.len());
+        assert_eq!(
+            programs.main_continuation_window.len(),
+            circuit.layers.len()
+        );
+        crate::baby_bear::forward::recompute_plan::check_recompute_bindings(&programs);
+        assert_eq!(programs.compile_dr_window_programs(4).layers.len(), 16);
     }
 
     #[test]

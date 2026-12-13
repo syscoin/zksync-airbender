@@ -83,6 +83,19 @@ struct KeccakChi5AbiDescription {
   DEVICE_FORCEINLINE static constexpr bool use_read_indirects(const u16) { return false; }
 };
 
+#ifdef AB_SHA256_GROUP4
+struct Sha256Group4AbiDescription {
+  static constexpr unsigned REG_ACCESSES = 3;
+  static constexpr unsigned INDIRECT_READS = 0;
+  static constexpr unsigned INDIRECT_WRITES = 24;
+  static constexpr unsigned VARIABLE_OFFSETS = 0;
+  static constexpr u16 DELEGATION_TYPE = NON_DETERMINISM_CSR + 18;
+  static constexpr unsigned BASE_REGISTER = 10;
+  static constexpr unsigned X11_WRITE_OFFSET = 8;
+  DEVICE_FORCEINLINE static constexpr bool use_read_indirects(const u16) { return false; }
+};
+#endif
+
 struct Blake2sGFunctionAbiDescription {
   static constexpr unsigned REG_ACCESSES = 3;     // 3 x 16B = 48B
   static constexpr unsigned INDIRECT_READS = 2;   // 2 x 12B = 24B
@@ -117,6 +130,13 @@ template <typename DESCRIPTION> struct DelegationWitness {
     return reinterpret_cast<const RegisterOrIndirectReadWriteData *>(contents + offset);
   }
 
+  // The layout numbers words per register, but a row stores both writable regions consecutively.
+  DEVICE_FORCEINLINE const RegisterOrIndirectReadWriteData &indirect_write(const u32 reg, const u32 word) const {
+    if constexpr (requires { DESCRIPTION::X11_WRITE_OFFSET; })
+      return indirect_writes()[word + (reg == 11 ? DESCRIPTION::X11_WRITE_OFFSET : 0)];
+    return indirect_writes()[word];
+  }
+
   DEVICE_FORCEINLINE const u16 *variables_offsets() const {
     constexpr size_t offset = DESCRIPTION::REG_ACCESSES * sizeof(RegisterOrIndirectReadWriteData) +
                               DESCRIPTION::INDIRECT_READS * sizeof(RegisterOrIndirectReadData) +
@@ -144,13 +164,13 @@ template <typename DESCRIPTION> struct DelegationTrace {
     }
     case DelegationIndirectReadValue: {
       return DESCRIPTION::use_read_indirects(register_index) ? cycle_data->indirect_reads()[word_index].read_value
-                                                             : cycle_data->indirect_writes()[word_index].read_value;
+                                                             : cycle_data->indirect_write(register_index, word_index).read_value;
     }
     case DelegationIndirectWriteValue: {
       if (DESCRIPTION::use_read_indirects(register_index)) {
         __trap();
       }
-      return cycle_data->indirect_writes()[word_index].write_value;
+      return cycle_data->indirect_write(register_index, word_index).write_value;
     }
     default:
       __trap();
@@ -200,7 +220,7 @@ template <typename DESCRIPTION> struct DelegationTrace {
     }
     case DelegationIndirectReadTimestamp: {
       return DESCRIPTION::use_read_indirects(register_index) ? cycle_data->indirect_reads()[word_index].timestamp
-                                                             : cycle_data->indirect_writes()[word_index].timestamp;
+                                                             : cycle_data->indirect_write(register_index, word_index).timestamp;
     }
     default:
       __trap();
@@ -216,5 +236,9 @@ typedef DelegationTrace<KeccakSpecial5AbiDescription> KeccakSpecial5Oracle;
 typedef DelegationTrace<KeccakColumnParityAbiDescription> KeccakColumnParityOracle;
 typedef DelegationTrace<KeccakThetaRhoAbiDescription> KeccakThetaRhoOracle;
 typedef DelegationTrace<KeccakChi5AbiDescription> KeccakChi5Oracle;
+#ifdef AB_SHA256_GROUP4
+typedef DelegationTrace<Sha256Group4AbiDescription> Sha256Group4Oracle;
+static_assert(sizeof(DelegationWitness<Sha256Group4AbiDescription>) == 440);
+#endif
 
 } // namespace airbender::trace::witness::trace::delegation

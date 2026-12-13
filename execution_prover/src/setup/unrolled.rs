@@ -226,3 +226,24 @@ pub fn build_unrolled_setup_with_preprocessing(
     };
     CanonicalCircuitSetup::Riscv(setup)
 }
+
+#[cfg(all(test, feature = "sha256-group4"))]
+#[test]
+fn sha256_group4_is_a_base_machine_delegation() {
+    let sha = DelegationCircuitType::Sha256Group4;
+    let csr = sha.get_delegation_type_id();
+    assert_eq!(DelegationCircuitType::try_from(csr), Ok(sha));
+    for machine in [MachineType::Full, MachineType::Reduced] {
+        assert!(
+            !DelegationCircuitType::get_delegation_types_for_machine_type(machine).contains(&sha)
+        );
+    }
+    let program = preprocess_binary(
+        MachineType::FullUnsigned,
+        &[ExecutionKind::Unrolled],
+        &[u32::from(csr) << 20 | 0x1073],
+    );
+    assert_eq!(program.execution_instructions[0].imm, u32::from(csr));
+    let family = common_constants::circuit_families::ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX;
+    assert!(program.decoder_tables[&family][0].is_some());
+}

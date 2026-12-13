@@ -149,6 +149,8 @@ const fn production_witness_strategy(circuit_type: CircuitType) -> WitnessGenera
             DelegationCircuitType::KeccakColumnParity => WitnessGenerationStrategy::Fused,
             DelegationCircuitType::KeccakThetaRho => WitnessGenerationStrategy::Split,
             DelegationCircuitType::KeccakChi5 => WitnessGenerationStrategy::Fused,
+            #[cfg(feature = "sha256-group4")]
+            DelegationCircuitType::Sha256Group4 => WitnessGenerationStrategy::Fused,
         },
         CircuitType::Unrolled(circuit_type) => match circuit_type {
             UnrolledCircuitType::InitsAndTeardowns => WitnessGenerationStrategy::Split,
@@ -499,6 +501,21 @@ impl GpuGKRStage1Output {
                         Range::new("gkr.stage1.generate.memory_and_witness_values")?;
                     witness_values_range.start(stream)?;
                     generate_delegation_row_data!(trace, KeccakChi5);
+                    witness_values_range.end(stream)?;
+                    tracing_ranges.push(witness_values_range);
+                }
+                #[cfg(feature = "sha256-group4")]
+                (
+                    CircuitType::Delegation(circuit_type),
+                    Some(TracingDataDevice::Delegation(
+                        DelegationTracingDataDevice::Sha256Group4(trace),
+                    )),
+                ) => {
+                    assert_eq!(circuit_type, DelegationCircuitType::Sha256Group4);
+                    let witness_values_range =
+                        Range::new("gkr.stage1.generate.memory_and_witness_values")?;
+                    witness_values_range.start(stream)?;
+                    generate_delegation_row_data!(trace, Sha256Group4);
                     witness_values_range.end(stream)?;
                     tracing_ranges.push(witness_values_range);
                 }

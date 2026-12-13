@@ -23,6 +23,8 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+#[cfg(feature = "sha256-group4")]
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 
 const MAX_DELEGATION_RAM_ACCESS_SETS_COUNT: usize = 64;
 const MAX_DELEGATION_VARIABLE_OFFSETS_COUNT: usize = 16;
@@ -309,6 +311,8 @@ generate_memory_values_impl!(
     Blake2WithCompression
 );
 generate_memory_values_impl!(keccak_chi5, KeccakChi5DelegationWitness, KeccakChi5);
+#[cfg(feature = "sha256-group4")]
+generate_memory_values_impl!(sha256_group4, Sha256Group4DelegationWitness, Sha256Group4);
 generate_memory_values_impl!(
     keccak_column_parity,
     KeccakColumnParityDelegationWitness,
@@ -386,4 +390,33 @@ pub fn generate_memory_and_witness_values_delegation<
         count,
     );
     GenerateMemoryAndWitnessValuesFunction(T::MEMORY_AND_WITNESS_SIGNATURE).launch(&config, &args)
+}
+
+#[cfg(all(test, feature = "sha256-group4"))]
+#[test]
+fn cpu_sha256_group4_memory_layout() {
+    use super::multiplicities::LookupExpressions;
+    use crate::witness::ram_access::RamAddress;
+
+    let circuit: GKRCircuitArtifact<BF> =
+        serde_json::from_slice(&std::fs::read(env!("SHA256_GROUP4_LAYOUT")).unwrap()).unwrap();
+    let memory = DelegationMemoryLayout::from(&circuit.memory_layout);
+    let _ = DelegationAuxLayoutData::from(&circuit.aux_layout_data);
+    let _ = LookupExpressions::from(&circuit.range_check_16_lookup_expressions);
+    let _ = LookupExpressions::from(&circuit.timestamp_range_check_lookup_expressions);
+    assert_eq!(memory.ram_access_sets_count, 27);
+    // The CUDA oracle flattens register-local x10[0..8] and x11[0..16] into one write array.
+    for (reg, first, words) in [(10, 1, 8), (11, 10, 16)] {
+        for i in 0..words {
+            let RamQuery::Write(query) = memory.ram_access_sets[first + i] else {
+                panic!("expected write")
+            };
+            let RamAddress::IndirectRam(addr) = query.address else {
+                panic!("expected indirect RAM")
+            };
+            assert_eq!(addr.base_register_index, reg);
+            assert_eq!(addr.indirect_access_idx_for_register, i as u32);
+            assert_eq!(addr.constant_offset, 4 * i as u32);
+        }
+    }
 }

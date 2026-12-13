@@ -10,6 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+sha256_group4 = { workspace = true, optional = true }
 cs = { workspace = true, features = ["compiler"] }
 execution_prover = { workspace = true }
 execution_prover_model = { workspace = true }
@@ -34,6 +35,7 @@ program_prover = { workspace = true }
 verifier_common = { workspace = true }
 
 [features]
+sha256-group4 = ["dep:sha256_group4", "execution_prover/sha256-group4"]
 default = ["deterministic_pow"]
 deterministic_pow = ["prover/deterministic_pow"]
 test-support = []

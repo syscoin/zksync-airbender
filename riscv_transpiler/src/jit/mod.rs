@@ -194,6 +194,11 @@ impl MachineCounters {
 }
 
 impl Counters for MachineCounters {
+    #[cfg(feature = "sha256-group4")]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self[CounterType::Sha256Group4Delegation as usize] += by as u64;
+    }
+
     fn bump_bigint(&mut self, by: usize) {
         self[CounterType::BigintDelegation as usize] += by as u64;
     }
@@ -264,6 +269,8 @@ pub enum CounterType {
     BlakeGFunctionDelegation,
     // Not held in xmm8..=xmm12: the keccak_f1600 native call bumps it in `MachineState::counters`.
     KeccakF1600Delegation,
+    #[cfg(feature = "sha256-group4")]
+    Sha256Group4Delegation,
     FormalEnd, // must always be the last
 }
 
@@ -511,6 +518,9 @@ impl MachineState {
                 bigint_calls: self.counters[CounterType::BigintDelegation as u8 as usize] as usize,
                 keccak_calls: self.counters[CounterType::KeccakDelegation as u8 as usize] as usize,
                 keccak_f1600_calls: self.counters[CounterType::KeccakF1600Delegation as u8 as usize]
+                    as usize,
+                #[cfg(feature = "sha256-group4")]
+                sha256_group4_calls: self.counters[CounterType::Sha256Group4Delegation as usize]
                     as usize,
                 blake_g_function_calls: self.counters
                     [CounterType::BlakeGFunctionDelegation as u8 as usize]

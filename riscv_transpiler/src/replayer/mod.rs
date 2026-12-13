@@ -37,6 +37,8 @@ impl<'a, const ROM_BOUND_SECOND_WORD_BITS: usize> RamPeek
 impl<'a, const ROM_BOUND_SECOND_WORD_BITS: usize> RAM
     for ReplayerRam<'a, ROM_BOUND_SECOND_WORD_BITS>
 {
+    #[cfg(feature = "sha256-group4")]
+    const ROM_BYTE_SIZE: usize = 1 << (16 + ROM_BOUND_SECOND_WORD_BITS);
     const REPLAY_NON_DETERMINISM_VIA_RAM_STUB: bool = true;
 
     #[track_caller]
