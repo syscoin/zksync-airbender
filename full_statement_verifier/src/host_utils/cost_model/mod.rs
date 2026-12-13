@@ -12,6 +12,7 @@ pub enum CircuitId {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EstimateError {
+    UncalibratedGuest,
     UnpricedCircuit { circuit: CircuitId },
     UnexpectedInitsAndTeardowns { found: usize },
 }
@@ -19,6 +20,7 @@ pub enum EstimateError {
 impl core::fmt::Display for EstimateError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::UncalibratedGuest => f.write_str("no calibration for this verifier image"),
             Self::UnpricedCircuit { circuit } => write!(
                 f,
                 "no per-proof cost for {circuit:?}; it was absent from every calibration \
@@ -39,7 +41,7 @@ impl core::fmt::Display for EstimateError {
 /// Estimated cycles for verifying `proof` with the guest of `descriptor`, from that
 /// guest's own table. Valid canonical proofs only (the verifier returns early on
 /// content checks). Held to the calibrated acceptance budget on every calibration
-/// fixture. A descriptor without a table panics.
+/// fixture. A different verifier image requires fresh calibration.
 pub fn estimate_verifier_cycles_for(
     proof: &ProgramProof,
     descriptor: &FsvDescriptor,
@@ -78,7 +80,11 @@ pub fn compiled_circuits(program: FsvProgram) -> Vec<CircuitId> {
         .iter()
         .map(|k| CircuitId::Riscv(*k))
         .chain(std::iter::once(CircuitId::InitsAndTeardowns))
-        .chain(DELEGATION_TYPES.iter().map(|k| CircuitId::Delegation(*k)))
+        .chain(
+            crate::program_proof::delegation_order(program)
+                .iter()
+                .map(|k| CircuitId::Delegation(*k)),
+        )
         .collect()
 }
 

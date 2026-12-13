@@ -202,7 +202,7 @@ fn acceptance_budget(
 ) -> u64 {
     use full_statement_verifier::host_utils::cost_model::{census::census_table, proof_counts};
     let proofs = proof_counts(proof).iter().map(|(_, n)| *n as u64).sum();
-    let table = census_table(descriptor);
+    let table = census_table(descriptor).unwrap();
     trace::calibrate::gate_budget(row, measured, proofs, table.per_proof_spread[row])
 }
 
@@ -282,7 +282,7 @@ fn canonical_prefix_counts_match_the_census() {
             let tail = core::array::from_fn(|d| {
                 chain.total_census[d] - chain.census_marks[plan.pow_word][d]
             });
-            let table = census_table(&fixture.descriptor);
+            let table = census_table(&fixture.descriptor).unwrap();
             for counts in [Counts::One, Counts::RiscvOnly, Counts::DelegationsOnly] {
                 let mut cal = trace::canonical::calibration(&fixture.descriptor, counts);
                 trace::canonical::add_tail(&mut cal, &tail);
