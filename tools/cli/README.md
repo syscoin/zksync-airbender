@@ -289,6 +289,15 @@ cargo run --release -p cli -- prove-batch \
   --output-dir output
 ```
 
+For a local picker, use `prove-batch --stream --input-type prover-input-json`
+with the same guest and prover options. Send one JSON line such as
+`[21,"/path/to/job"]` on stdin for each claimed batch. The directory must
+contain the pinned `witness.json`. Wait for the exact stdout line
+`proof-ready 21` after `proof.zlib` is written, then verify and export the
+artifact before sending another request. Other lines are progress messages.
+IDs may have gaps. Closing stdin finishes the scan. A failed request ends
+the process. Only pass directories controlled by the local worker.
+
 ## Run
 
 ```bash
