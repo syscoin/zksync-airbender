@@ -34,6 +34,21 @@ fn unified_recursion_layer_accepts_valid_proof() {
 }
 
 #[test]
+fn packed_sidecar_preserves_native_outputs_and_recursion_counts() {
+    use full_statement_verifier::native_sidecar::{encode, verify};
+
+    let words = native_erc20();
+    let wire = encode(&words).unwrap();
+    assert!(wire.len() < words.len() * 4);
+    assert_eq!(
+        verify(&wire).unwrap(),
+        native_verify_unified_in_mode(words, false, MODE).unwrap()
+    );
+    assert!(verify(&wire[..wire.len() - 1]).is_none());
+    assert!(verify(&[wire.as_slice(), &[0]].concat()).is_none());
+}
+
+#[test]
 fn unified_recursion_layer_rejects_corrupted_stream() {
     let mut words = native_erc20();
     let i = CAP + (words.len() - CAP) / 2;

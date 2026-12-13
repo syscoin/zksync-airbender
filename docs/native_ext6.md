@@ -41,13 +41,30 @@ cli=target/release-thin/cli
     --expected-recursion "$APPROVED_RECURSION"
 "$cli" export-native-proof --proof proof.zlib --bin app.bin --text app.text \
     --trusted-params trusted.json --expected-recursion "$APPROVED_RECURSION" \
-    --expected-statement "$BATCH_STATEMENT" --output proof.le32
+    --expected-statement "$BATCH_STATEMENT" --output proof.nc4
 ```
 
 Before proving, compare the approved recursion identity with the one derived
 from the trusted parameters and the compiled guests. Export verifies the NC1
-artifact and both independent digests before writing the raw little-endian
-word stream. Core recovers the statement from that stream.
+artifact and both independent digests before writing the NC4 sidecar. Core
+decodes it in the native verifier and recovers the statement. The worker
+and publisher hash the complete file. Upgrade all four together and re-export
+any pending development artifacts from the original proofs.
+
+NC4 starts with `4e 43 0c 04` and a little-endian u32 giving the retained
+word stream length in bytes. Each full group of 32 words has a two-bit tag
+in a leading tag array, low bits first. The modes are raw, 31-bit packed,
+nonzero bitmap and all zero. Partial groups stay raw. The file, retained
+stream and reconstructed proof are each limited to 2 MiB.
+
+The encoder checks every omitted word during verifier replay. The reader
+reconstructs a final Ext6 coefficient from the current sumcheck claim when
+the weight is nonzero. It obtains upper siblings for two exact setup caps
+from 4 MiB of built-in anchors and 4 MiB of shared derived nodes. Paths use
+the ordinary BLAKE2s checks. Neither operation changes the transcript, NC1
+counts, query schedule or receipt key. The anchors are generated from the
+two setup trees as described in `native_sidecar/setup.rs` and checked against
+the pinned cap digests.
 
 The pipeline suite replays the raw 3,840-transfer proof from
 `fixtures/native/erc20_3840.le32` and checks the statement, recursion digest

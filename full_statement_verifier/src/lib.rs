@@ -30,6 +30,11 @@ pub mod program_proof;
 #[cfg(feature = "host_utils")]
 pub mod host_utils;
 pub mod native_count;
+#[cfg(all(
+    any(feature = "unified_verifier_only", feature = "host_utils"),
+    not(any(target_arch = "riscv32", target_arch = "wasm32", target_os = "none"))
+))]
+pub mod native_sidecar;
 pub mod recursion_chain;
 
 #[cfg(any(feature = "verifiers", feature = "unified_verifier_only"))]

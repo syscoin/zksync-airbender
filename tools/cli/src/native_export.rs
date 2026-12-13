@@ -26,7 +26,7 @@ pub(super) struct ExportArgs {
     expected_statement: [u8; 32],
     #[command(flatten)]
     profile: Profile,
-    /// New file for the raw little-endian verifier stream.
+    /// New file for the packed NC4 sidecar.
     #[arg(long)]
     output: PathBuf,
 }
@@ -77,28 +77,27 @@ pub(super) fn run(args: ExportArgs) -> Result<(), Box<dyn Error>> {
         return Err("native statement or recursion differs from the approved batch".into());
     }
     // Core derives both digests from the stream. There is no caller-supplied header.
-    let raw: Vec<u8> = build_unified_stream(
+    let words = build_unified_stream(
         &artifact.setups,
         &artifact.proof,
         verifier_common::BLAKE_MODE,
-    )
-    .into_iter()
-    .flat_map(u32::to_le_bytes)
-    .collect();
+    );
+    let wire = full_statement_verifier::native_sidecar::encode(&words)
+        .ok_or("native sidecar encoding failed")?;
     let dir = args
         .output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(&raw)?;
+    file.write_all(&wire)?;
     file.as_file().sync_all()?;
     // PersistError owns the temporary file. Release it before the CLI exits on error.
     file.persist_noclobber(&args.output)
         .map_err(std::io::Error::from)?;
     #[cfg(unix)]
     fs::File::open(dir)?.sync_all()?;
-    println!("Wrote {} bytes of native proof data", raw.len());
+    println!("Wrote {} bytes of native proof data", wire.len());
     Ok(())
 }
 
@@ -127,7 +126,7 @@ mod tests {
                 "--trusted-params",
                 "params.json",
                 "--output",
-                "proof.le32",
+                "proof.nc4",
                 "--expected-statement",
                 value,
                 "--expected-recursion",
