@@ -6,7 +6,7 @@ use verifier_common::cs::definitions::split_timestamp;
 use verifier_common::cs::definitions::NUM_REGISTERS;
 
 use super::*;
-use crate::delegation_params::*;
+use crate::delegation_params::DelegationVerifierFn;
 use crate::unrolled_circuit_params::*;
 
 /// If we recurse over user's program -> we must provide expected final PC,
@@ -25,6 +25,7 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     E: ErrorCreator,
     const BASE_LAYER: bool,
     const REDUCED_ROUNDS: bool,
+    const N: usize,
 >(
     circuits_families_setups: &[&MerkleTreeCap<{ prover::definitions::DEFAULT_CAP_SIZE }>],
     // circuit type/delegation type, verifier function
@@ -45,12 +46,8 @@ pub unsafe fn verify_full_statement_for_unrolled_circuits<
     >,
     // circuit type/delegation type, capacity, setup, verifier function
     delegation_circuits_params: &[DelegationCircuitSetupData<{ prover::definitions::DEFAULT_CAP_SIZE }>;
-         NUM_DELEGATION_CIRCUIT_TYPES],
-    delegation_circuits_verifiers: &[fn(
-        &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
-        &mut I,
-    ) -> Result<crate::imports::DelegationCircuitOutput, E::Error>;
-         NUM_DELEGATION_CIRCUIT_TYPES],
+         N],
+    delegation_circuits_verifiers: &[DelegationVerifierFn<I, E>; N],
     nd_source: &mut I,
 ) -> Result<([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]), E::Error> {
     // A program that verifies unrolled proofs always hashes via the Blake2s delegation: the

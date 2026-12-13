@@ -1,5 +1,5 @@
-use full_statement_verifier::host_utils::cost_model::{riscv_order, CircuitId, DELEGATION_TYPES};
-use full_statement_verifier::program_proof::ProgramProof;
+use full_statement_verifier::host_utils::cost_model::{riscv_order, CircuitId};
+use full_statement_verifier::program_proof::{delegation_order, ProgramProof};
 use full_statement_verifier::recursion_chain::RECURSION_CHAIN_PREIMAGE_U32_WORDS;
 use setups::Setups;
 use verifier_common::fsv_binaries::FsvProgram;
@@ -92,7 +92,7 @@ pub fn plan_unrolled_stream(
         closes_at_epilogue: false,
     });
 
-    for k in DELEGATION_TYPES {
+    for k in delegation_order(program) {
         let count_word = w;
         w += 1;
         let mut proof_first_words = Vec::new();

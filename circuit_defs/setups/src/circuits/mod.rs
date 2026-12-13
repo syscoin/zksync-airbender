@@ -30,6 +30,8 @@ pub use ::keccak_column_parity::witness_eval_fn as keccak_column_parity_witness_
 pub use ::keccak_special5::witness_eval_fn as keccak_special5_witness_eval_fn;
 #[cfg(feature = "witness_eval_fn")]
 pub use ::keccak_theta_rho::witness_eval_fn as keccak_theta_rho_witness_eval_fn;
+#[cfg(feature = "witness_eval_fn")]
+pub use ::sha256_group4::witness_eval_fn as sha256_group4_witness_eval_fn;
 use prover::definitions::SecurityLevel;
 
 pub struct DelegationCircuitSetup {
@@ -142,7 +144,15 @@ fn produce_verifier_setup_for_circuit(
     worker: &Worker,
 ) -> verifier_common::DelegationCircuitSetupData<{ prover::definitions::DEFAULT_CAP_SIZE }> {
     // the circuit's own config under `mode`: the geometry the prover commits the setup with
-    let prover_config = &circuit.prover_config_in_mode(security_level, mode);
+    let cfg = circuit.prover_config_in_mode(security_level, mode);
+    verifier_setup_with_config(circuit, &cfg, worker)
+}
+
+fn verifier_setup_with_config(
+    circuit: &DelegationCircuitSetup,
+    prover_config: &ProverConfig,
+    worker: &Worker,
+) -> verifier_common::DelegationCircuitSetupData<{ prover::definitions::DEFAULT_CAP_SIZE }> {
     let twiddles: Twiddles<BabyBearField, Global> =
         Twiddles::new(circuit.trace_len << prover_config.pack_log2(), worker);
     let setup_commitment =
@@ -225,6 +235,26 @@ fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
 mod test {
     use super::*;
     use test_utils::skip_if_ci;
+
+    #[test]
+    fn generate_delegation_circuits_artifacts_sha256_group4() {
+        skip_if_ci!();
+
+        // The native base stream appends SHA without changing either six-slot table.
+        let worker = Worker::new();
+        let sha = make_setup_for_delegation_circuit::<Sha256Group4DelegationCircuit>(true, &worker);
+        let cfg = prover::gkr::prover_config::native140::config_for(
+            &sha.compiled_circuit,
+            sha.geometry.base_packing,
+            false,
+        );
+        let data = verifier_setup_with_config(&sha, &cfg, &worker);
+        std::fs::write(
+            "generated/sha256_group4_native140.rs",
+            quote::quote!(#data).to_string(),
+        )
+        .unwrap();
+    }
 
     #[test]
     fn generate_delegation_circuits_artifacts() {

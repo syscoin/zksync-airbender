@@ -36,7 +36,7 @@ use execution_prover::{BinaryHandle, ProofProfile};
 mod l1_wrap;
 use execution_prover_model::circuit_type::{CircuitType, UnrolledCircuitType};
 use full_statement_verifier::host_utils::{
-    build_unified_stream, build_unrolled_stream, compute_end_params, fsv_digest, load_fsv,
+    build_unified_stream, compute_end_params, fsv_digest, fsv_stream, load_fsv,
     native_verify_unified_compression_in_mode, native_verify_unified_in_mode,
     native_verify_unrolled_in_mode, FsvRecursionChain,
 };
@@ -1672,15 +1672,19 @@ fn verify_against_chain(
     // base-layer statement (no recursion chain in the stream).
     let is_base = expected.len() == 1;
     let (output, chain_state) = match artifact.target {
-        ProofTarget::Base | ProofTarget::RecursionUnrolled => native_verify_unrolled_in_mode(
-            build_unrolled_stream(
-                &artifact.setups,
-                &artifact.proof,
-                verifier_common::BLAKE_MODE,
-            ),
-            is_base,
-            expected_mode,
-        ),
+        ProofTarget::Base | ProofTarget::RecursionUnrolled => {
+            let program = if is_base {
+                FsvProgram::UnrolledBaseLayer
+            } else {
+                FsvProgram::UnrolledRecursionLayer
+            };
+            let guest = FsvDescriptor::new(expected_mode, program, verifier_common::BLAKE_MODE);
+            native_verify_unrolled_in_mode(
+                fsv_stream(&artifact.setups, &artifact.proof, &guest),
+                is_base,
+                expected_mode,
+            )
+        }
         ProofTarget::RecursionUnified => native_verify_unified_in_mode(
             build_unified_stream(
                 &artifact.setups,

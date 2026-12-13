@@ -42,6 +42,7 @@ catalogue! {
     keccak_theta_rho => "../../verifier/src/generated/keccak_theta_rho/native140/mod.rs",
     mem_subword_only => "../../verifier/src/generated/mem_subword_only/native140/mod.rs",
     mem_word_only => "../../verifier/src/generated/mem_word_only/native140/mod.rs",
+    sha256_group4 => "../../verifier/src/generated/sha256_group4/native140/mod.rs",
     shift_binop => "../../verifier/src/generated/shift_binop/native140/mod.rs",
     unified_reduced_machine => "../../verifier/src/generated/unified_reduced_machine/native140/mod.rs",
     unsigned_mul_div => "../../verifier/src/generated/unsigned_mul_div/native140/mod.rs",

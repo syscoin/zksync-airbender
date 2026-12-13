@@ -3,7 +3,7 @@ use super::plan::{plan_unrolled_stream, RegionPlan, Section, StreamPlan};
 use super::{trace_verifier_prefix, Trace};
 use full_statement_verifier::host_utils::build_unrolled_stream;
 use full_statement_verifier::host_utils::cost_model::{riscv_order, CircuitId, DELEGATION_TYPES};
-use full_statement_verifier::program_proof::ProgramProof;
+use full_statement_verifier::program_proof::{delegation_order, ProgramProof};
 use prover::gkr::prover::GKRProof;
 use prover::merkle_trees::DefaultTreeConstructor;
 use prover::tests::gkr::orchestration::canonical_fixtures::CanonicalCircuit;
@@ -227,7 +227,7 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         &proof.inits_and_teardown_proofs,
         proof.inits_and_teardowns_circuit.as_ref(),
     );
-    for &delegation in DELEGATION_TYPES {
+    for &delegation in delegation_order(program) {
         append_region(
             &mut stream,
             &mut regions,

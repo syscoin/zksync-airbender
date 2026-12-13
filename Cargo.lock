@@ -3948,6 +3948,7 @@ dependencies = [
  "serde",
  "serde-big-array",
  "serde_json",
+ "sha256_group4",
  "shift_binary",
  "test_utils",
  "unified_reduced_machine",
@@ -3971,7 +3972,6 @@ dependencies = [
  "serde_json",
  "trace_and_split",
  "verifier_common",
- "verifier_generator",
  "witness_eval_generator",
 ]
 
@@ -4646,10 +4646,12 @@ name = "verifier_generator"
 version = "0.1.0"
 dependencies = [
  "unified_reduced_machine",
+ "circuit_common",
  "cs",
  "proc-macro2",
  "prover",
  "quote",
+ "sha256_group4",
  "syn 2.0.119",
  "verifier_common",
 ]

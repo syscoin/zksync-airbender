@@ -7,9 +7,6 @@ use prover::field::{baby_bear::base::BabyBearField, PrimeField};
 use prover::gkr::witness_gen::column_major_proxy::ColumnMajorWitnessProxy;
 pub use prover::tracers::oracles::transpiler_oracles::delegation::Sha256Group4DelegationOracle;
 
-#[cfg(feature = "component-proof-test")]
-pub mod verifier;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Sha256Group4DelegationCircuit;
 

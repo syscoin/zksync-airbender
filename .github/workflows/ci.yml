@@ -225,10 +225,6 @@ jobs:
           cargo clippy --workspace --all-targets --exclude gpu_core --exclude gpu_ntt ${{ matrix.args }} ${{ matrix.features }}
           cargo clippy -p gpu_core -p gpu_ntt --lib ${{ matrix.args }}
 
-      - name: Lint the CPU SHA component verifier with coefficient leaves
-        if: matrix.name == 'host-features'
-        run: cargo clippy --locked -p sha256_group4 --features component-proof-test --all-targets
-
   check_verifiers:
     if: github.event_name != 'workflow_dispatch'
     name: check_verifiers

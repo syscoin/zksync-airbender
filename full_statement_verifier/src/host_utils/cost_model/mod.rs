@@ -70,26 +70,7 @@ pub fn proof_counts(proof: &ProgramProof) -> Vec<(CircuitId, usize)> {
 
 pub use crate::definitions::DELEGATION_TYPES;
 
-#[must_use]
-pub fn riscv_order(program: FsvProgram) -> &'static [u32] {
-    match program {
-        FsvProgram::UnrolledBaseLayer => &[
-            common_constants::ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::SHIFT_BINARY_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::MUL_DIV_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::LOAD_STORE_SUBWORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
-        ],
-        FsvProgram::UnrolledRecursionLayer => &[
-            common_constants::ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::SHIFT_BINARY_CIRCUIT_FAMILY_IDX as u32,
-            common_constants::LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
-        ],
-        other => panic!("{other:?} is not an unrolled program"),
-    }
-}
+pub use crate::program_proof::riscv_order;
 
 #[must_use]
 pub fn compiled_circuits(program: FsvProgram) -> Vec<CircuitId> {
@@ -166,14 +147,15 @@ mod order_tests {
         macro_rules! check_mode {
             ($mode:ident) => {{
                 let actual =
-                    crate::delegation_params::$mode::all_delegation_circuit_verifiers::<I, E>();
-                let expected: [DelegVerifier; 6] = [
+                    crate::delegation_params::$mode::base_delegation_circuit_verifiers::<I, E>();
+                let expected: [DelegVerifier; 7] = [
                     imports::$mode::blake2_with_extended_control::verify::<I, E>,
                     imports::$mode::bigint_with_extended_control::verify::<I, E>,
                     imports::$mode::keccak_special5::verify::<I, E>,
                     imports::$mode::keccak_theta_rho::verify::<I, E>,
                     imports::$mode::keccak_column_parity::verify::<I, E>,
                     imports::$mode::keccak_chi5::verify::<I, E>,
+                    imports::$mode::sha256_group4::verify::<I, E>,
                 ];
                 for (i, (a, b)) in actual.iter().zip(expected.iter()).enumerate() {
                     assert_eq!(

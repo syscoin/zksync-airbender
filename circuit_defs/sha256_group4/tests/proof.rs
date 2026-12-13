@@ -2,7 +2,9 @@
 //! Balancing them against CPU and RAM requires the full machine proof.
 #![feature(allocator_api)]
 mod check;
-use sha256_group4::verifier;
+#[allow(unexpected_cfgs)]
+#[path = "../../../verifier/src/generated/sha256_group4/native140/mod.rs"]
+mod verifier;
 
 use circuit_common::DelegationCircuit;
 use common_constants::{TimestampData, DELEGATION_INVOCATION_OFFSET, ROM_BYTE_SIZE};

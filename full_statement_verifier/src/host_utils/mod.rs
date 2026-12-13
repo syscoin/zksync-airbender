@@ -11,7 +11,7 @@ pub use fsv::{
     canonical_fsv_dir, fsv_digest, fsv_elf, load_fsv, load_fsv_exact, FsvDigest, VerifiedFsvProgram,
 };
 
-use crate::program_proof::ProgramProof;
+use crate::program_proof::{riscv_order, ProgramProof};
 #[cfg(feature = "verifiers")]
 use crate::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
 use crate::recursion_chain::{self, RecursionChain};
@@ -40,7 +40,14 @@ pub fn compute_end_params(setups: &Setups, final_pc: u32) -> [u32; 8] {
 /// `verifier_common::BLAKE_MODE` for the native verifier of this process).
 #[must_use]
 pub fn build_unrolled_stream(setups: &Setups, proof: &ProgramProof, blake: BlakeMode) -> Vec<u32> {
-    proof.build_unrolled_stream(flattened_caps(setups), blake)
+    let program = [
+        FsvProgram::UnrolledBaseLayer,
+        FsvProgram::UnrolledRecursionLayer,
+    ]
+    .into_iter()
+    .find(|&program| setups.keys().eq(riscv_order(program)))
+    .expect("unsupported unrolled setup families");
+    proof.build_unrolled_stream(flattened_caps(setups), blake, program)
 }
 
 /// [`build_unrolled_stream`] of a unified proof.
@@ -54,7 +61,12 @@ pub fn build_unified_stream(setups: &Setups, proof: &ProgramProof, blake: BlakeM
 pub fn fsv_stream(setups: &Setups, proof: &ProgramProof, descriptor: &FsvDescriptor) -> Vec<u32> {
     match descriptor.program {
         FsvProgram::UnrolledBaseLayer | FsvProgram::UnrolledRecursionLayer => {
-            build_unrolled_stream(setups, proof, descriptor.blake)
+            assert!(setups.keys().eq(riscv_order(descriptor.program)));
+            proof.build_unrolled_stream(
+                flattened_caps(setups),
+                descriptor.blake,
+                descriptor.program,
+            )
         }
         FsvProgram::UnifiedRecursionLayer => build_unified_stream(setups, proof, descriptor.blake),
     }

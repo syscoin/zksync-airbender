@@ -1,28 +1,19 @@
-#[path = "../../../verifier/src/generated/common_native140/mod.rs"]
+#[allow(clippy::duplicate_mod)]
+#[path = "../../common_native140/mod.rs"]
 pub mod common;
-pub mod constants {
-    include!(concat!(env!("OUT_DIR"), "/constants.rs"));
-}
-#[allow(unused_braces, unexpected_cfgs)]
-pub mod gkr {
-    include!(concat!(env!("OUT_DIR"), "/gkr.rs"));
-}
-// TokenStream emits consecutive independent checks on one line.
-#[allow(unexpected_cfgs, clippy::possible_missing_else)]
-pub mod whir {
-    include!(concat!(env!("OUT_DIR"), "/whir.rs"));
-}
-
+pub mod constants;
+pub mod gkr;
+pub mod whir;
 use verifier_common::errors::ErrorCreator;
-use verifier_common::field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
+use verifier_common::field::baby_bear::base::BabyBearField;
+use verifier_common::field::baby_bear::ext6::BabyBearExt6;
 use verifier_common::non_determinism_source::NonDeterminismSource;
 use verifier_common::GKRExternalChallenges;
-
 pub fn verify<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
-    external: &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
-    source: &mut I,
+    external_challenges: &GKRExternalChallenges<BabyBearField, BabyBearExt6>,
+    nd_source: &mut I,
 ) -> Result<constants::ConcreteVerifierOutput, E::Error> {
-    verifier_common::verify_impl::<
+    ::verifier_common::verify_impl::<
         I,
         E,
         BabyBearField,
@@ -37,5 +28,5 @@ pub fn verify<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
         { constants::CLAIM_POINT_CAPACITY },
         { constants::GKR_ADDRS },
         gkr::VerifierImplementation,
-    >(external, source)
+    >(external_challenges, nd_source)
 }
