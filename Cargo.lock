@@ -765,6 +765,7 @@ dependencies = [
  "common_constants",
  "env_logger",
  "field",
+ "full_statement_verifier",
  "hex",
  "proof_fixtures",
  "prover",
@@ -775,7 +776,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "verifier_common",
- "verifier_evm",
  "worker",
 ]
 

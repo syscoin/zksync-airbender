@@ -1,4 +1,4 @@
-mod nevm_export;
+mod native_export;
 
 use base64::Engine;
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
@@ -133,15 +133,15 @@ enum RunMachine {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Check the compiled NEVM profile and backend without starting a prover.
-    CheckNevmProfile {
+    /// Check the NC1 recursion identity and backend without starting a prover.
+    CheckNativeProfile {
         #[command(flatten)]
-        profile: nevm_export::BuildProfile,
+        profile: native_export::Profile,
         #[arg(long, value_enum)]
         backend: ProverBackend,
     },
-    /// Verify a statement-bound L1 artifact and encode its NEVM verifier calldata.
-    ExportNevmProof(nevm_export::ExportArgs),
+    /// Verify a statement-bound unified artifact and export the native Core sidecar.
+    ExportNativeProof(native_export::ExportArgs),
     /// Generate proof artifact for a single input.
     Prove {
         /// Flat ROM image (`objcopy -O binary`); pair with `--text`, or use `--elf` instead.
@@ -445,10 +445,10 @@ fn run_cli() {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::CheckNevmProfile { profile, backend } => {
+        Commands::CheckNativeProfile { profile, backend } => {
             if let Err(error) = profile.check() {
                 Cli::command()
-                    .error(ErrorKind::ArgumentConflict, error)
+                    .error(ErrorKind::ArgumentConflict, error.to_string())
                     .exit();
             }
             if backend == ProverBackend::Gpu && !cfg!(feature = "gpu") {
@@ -457,9 +457,9 @@ fn run_cli() {
                     .exit();
             }
         }
-        Commands::ExportNevmProof(args) => {
-            if let Err(error) = nevm_export::run(args) {
-                eprintln!("NEVM proof export failed: {error}");
+        Commands::ExportNativeProof(args) => {
+            if let Err(error) = native_export::run(args) {
+                eprintln!("Native proof export failed: {error}");
                 std::process::exit(1);
             }
         }

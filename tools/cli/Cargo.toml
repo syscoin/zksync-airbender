@@ -33,7 +33,7 @@ env_logger = "0.11"
 base64 = "0.21.7"
 hex = "0.4"
 tempfile.workspace = true
-verifier_evm = { path = "../../verifier_evm" }
+full_statement_verifier = { workspace = true, features = ["host_utils"] }
 
 
 [features]

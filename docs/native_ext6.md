@@ -37,9 +37,17 @@ locally for the intended application before verifying proofs.
 cli=target/release-thin/cli
 "$cli" trusted-params --backend cpu --bin app.bin --text app.text \
     --nevm-recursion-hash --output trusted.json
-"$cli" verify --proof proof.zlib --bin app.bin --text app.text \
-    --trusted-params trusted.json
+"$cli" check-native-profile --backend cpu --trusted-params trusted.json \
+    --expected-recursion "$APPROVED_RECURSION"
+"$cli" export-native-proof --proof proof.zlib --bin app.bin --text app.text \
+    --trusted-params trusted.json --expected-recursion "$APPROVED_RECURSION" \
+    --expected-statement "$BATCH_STATEMENT" --output proof.le32
 ```
+
+Before proving, compare the approved recursion identity with the one derived
+from the trusted parameters and the compiled guests. Export verifies the NC1
+artifact and both independent digests before writing the raw little-endian
+word stream. Core recovers the statement from that stream.
 
 The pipeline suite replays the raw 3,840-transfer proof from
 `fixtures/native/erc20_3840.le32` and checks the statement, recursion digest
@@ -57,10 +65,10 @@ The two-stage cost of the extra pass and bridge increased by 11.257 s.
 The 3,840 transfers used 424,185 accounted bytes and 136,380 serialized
 pubdata bytes. The native computation limit stopped the next block.
 
-| Transfers | Direct bridge | One pass | Components | Programs | Native bytes with 32-byte statement |
+| Transfers | Direct bridge | One pass | Components | Programs | Raw native bytes |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 320 | 39.335 s | 39.830 s | 92 | 6 | 1,403,828 |
-| 3,840 | 331.273 s | 306.798 s | 735 | 8 | 1,403,604 |
+| 320 | 39.335 s | 39.830 s | 92 | 6 | 1,403,796 |
+| 3,840 | 331.273 s | 306.798 s | 735 | 8 | 1,403,572 |
 
 Times cover proving stages only. Counts and lengths are for the one-pass run.
 Lengths use little-endian u32 words. The CLI proof container and a PoDA
