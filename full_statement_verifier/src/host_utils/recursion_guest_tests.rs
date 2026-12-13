@@ -28,13 +28,7 @@ fn recursion_fixture() -> (VerifiedFsvProgram, Vec<u32>, [u32; 20]) {
         BlakeMode::Compression,
     );
     let guest = load_fsv_exact(canonical_fsv_dir(), &descriptor);
-    let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/native/erc20_3840.le32"),
-    )
-    .unwrap();
-    let (words, tail) = bytes.as_chunks::<4>();
-    assert!(tail.is_empty());
-    let responses: Vec<_> = words.iter().copied().map(u32::from_le_bytes).collect();
+    let responses = proof_fixtures::native_erc20();
     // Compare all public registers, including the counted recursion state.
     let (output, counters) = native_verify_unified_in_mode(responses.clone(), false, mode).unwrap();
     let mut expected = [0; 20];

@@ -2,7 +2,9 @@
 
 //! Census emission and acceptance gates on committed CPU fixtures.
 //!
-//! `emit_census_tables` traces the registered Compression guests in both modes.
+//! Archived Sec100 inputs cannot calibrate the current guest. Exercise the Ext6
+//! unified stream directly and require rejection of unmatched unrolled estimates.
+//! For compatible unrolled fixtures, `emit_census_tables` traces registered guests.
 //! Per-proof prices come only from transient streams of canonical circuit proofs,
 //! stopped at the first PoW read. The two interior spans of each three-copy region
 //! must be equal; i&t uses its single proof's region-end span. These streams are
@@ -29,29 +31,32 @@
 
 mod trace;
 
-use full_statement_verifier::host_utils::fsv_stream;
-use trace::calibrate::load_guest;
+use full_statement_verifier::host_utils::cost_model::{
+    census::{
+        census_table, estimate_verifier_census_for, CensusTable, CENSUS_DIMS, NUM_CENSUS_DIMS,
+        NUM_FAMILY_DIMS,
+    },
+    estimate_verifier_cycles_for, proof_counts, EstimateError,
+};
+use full_statement_verifier::host_utils::{
+    fsv_stream, native_verify_unified_in_mode, native_verify_unrolled_in_mode,
+    unified_switch_cycles,
+};
+use full_statement_verifier::program_proof::ProgramProof;
+use trace::calibrate::{gate_budget, load_guest, TOTAL_ROW};
 use trace::fixtures::{all_fixtures, Fixture};
-use verifier_common::fsv_binaries::FsvProgram;
+use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram, SoundnessMode};
 
-/// The `base` fixture's guest and stream.
-fn load_base_layer() -> ((Vec<u32>, Vec<u32>), Vec<u32>) {
-    let base = trace::fixtures::chain_fixture(
-        verifier_common::fsv_binaries::SoundnessMode::DEFAULT,
-        FsvProgram::UnrolledBaseLayer,
-    );
-    let (setups, proof) = trace::load_calibration_proof(&base.name);
-    let stream = fsv_stream(&setups, &proof, &base.descriptor);
-    (load_guest(&base.descriptor), stream)
-}
-
-#[test]
-fn marks_are_monotonic_and_one_per_stream_word() {
-    let ((bin, text), stream) = load_base_layer();
+fn checked_trace(descriptor: &FsvDescriptor, stream: Vec<u32>) -> trace::Trace {
+    let (bin, text) = load_guest(descriptor);
     let expected_reads = stream.len();
-
+    let plain = trace::measure_verifier_cycles(&bin, &text, stream.clone());
     let t = trace::trace_verifier(&bin, &text, stream);
-
+    assert_eq!(
+        t.total_cycles, plain,
+        "instrumentation changed the cycle count"
+    );
+    assert_eq!(t.total_census[..NUM_FAMILY_DIMS].iter().sum::<u64>(), plain);
     assert_eq!(
         t.marks.len(),
         expected_reads,
@@ -62,33 +67,45 @@ fn marks_are_monotonic_and_one_per_stream_word() {
         "marks must be non-decreasing"
     );
     assert!(t.marks.last().copied().unwrap_or(0) <= t.total_cycles);
+    t
 }
 
 #[test]
-fn total_cycles_matches_the_uninstrumented_measurement() {
-    let ((bin, text), stream) = load_base_layer();
-
-    let instrumented = trace::trace_verifier(&bin, &text, stream.clone()).total_cycles;
-    let plain = trace::measure_verifier_cycles(&bin, &text, stream);
-
-    assert_eq!(
-        instrumented, plain,
-        "instrumentation must not perturb the guest's cycle count"
+fn census_family_cycles_sum_to_total() {
+    let mode = SoundnessMode::EthproofsSoundnessCalc;
+    let guest = FsvDescriptor::new(
+        mode,
+        FsvProgram::UnifiedRecursionLayer,
+        BlakeMode::Compression,
     );
+    let stream = proof_fixtures::native_erc20();
+    native_verify_unified_in_mode(stream.clone(), false, mode).expect("native Ext6 fixture");
+    checked_trace(&guest, stream);
+}
+
+fn assert_rejected(proof: &ProgramProof, descriptor: &FsvDescriptor, error: EstimateError) {
+    assert_eq!(estimate_verifier_cycles_for(proof, descriptor), Err(error));
+    assert_eq!(estimate_verifier_census_for(proof, descriptor), Err(error));
 }
 
 #[test]
-fn stream_plan_matches_the_actual_stream() {
-    for Fixture {
-        name: fixture,
-        program,
-        descriptor,
-    } in &all_fixtures()
-    {
+fn unrolled_fixtures_require_matching_guest_and_census() {
+    for f in &all_fixtures() {
+        let Fixture {
+            name: fixture,
+            program,
+            descriptor,
+        } = f;
+        if f.is_legacy_chain() {
+            assert!(matches!(
+                census_table(descriptor),
+                Err(EstimateError::UncalibratedGuest)
+            ));
+            continue;
+        }
         let (setups, proof) = trace::load_calibration_proof(fixture);
         let stream = fsv_stream(&setups, &proof, descriptor);
         let plan = trace::plan::plan_unrolled_stream(&setups, &proof, *program);
-
         assert_eq!(
             plan.total_words,
             stream.len(),
@@ -138,20 +155,6 @@ fn stream_plan_matches_the_actual_stream() {
             stream[plan.pow_word], expected_pow_low,
             "{fixture}: final sentinel must land on the first PoW word"
         );
-    }
-}
-
-#[test]
-fn proof_counts_matches_the_planned_regions() {
-    use full_statement_verifier::host_utils::cost_model::proof_counts;
-    for Fixture {
-        name: fixture,
-        program,
-        ..
-    } in &all_fixtures()
-    {
-        let (setups, proof) = trace::load_calibration_proof(fixture);
-        let plan = trace::plan::plan_unrolled_stream(&setups, &proof, *program);
         let mut from_api: Vec<_> = proof_counts(&proof)
             .into_iter()
             .filter(|(_, n)| *n > 0)
@@ -168,93 +171,101 @@ fn proof_counts_matches_the_planned_regions() {
             from_api, from_plan,
             "{fixture}: proof_counts disagrees with the stream plan"
         );
-    }
-}
-
-#[test]
-fn every_fixture_verifies_natively() {
-    for Fixture {
-        name,
-        program,
-        descriptor,
-    } in &all_fixtures()
-    {
-        let (setups, proof) = trace::load_calibration_proof(name);
-        let stream = full_statement_verifier::host_utils::build_unrolled_stream(
-            &setups,
-            &proof,
-            verifier_common::BLAKE_MODE,
-        );
-        full_statement_verifier::host_utils::native_verify_unrolled_in_mode(
-            stream,
+        native_verify_unrolled_in_mode(
+            full_statement_verifier::host_utils::build_unrolled_stream(
+                &setups,
+                &proof,
+                verifier_common::BLAKE_MODE,
+            ),
             *program == FsvProgram::UnrolledBaseLayer,
             descriptor.soundness_mode,
         )
-        .unwrap_or_else(|error| panic!("{name}: {error}"));
+        .unwrap_or_else(|error| panic!("{fixture}: {error}"));
+        let trace = checked_trace(descriptor, stream);
+        match census_table(descriptor) {
+            Ok(table) => check_estimates(f, &proof, &trace, table),
+            Err(error @ EstimateError::UncalibratedGuest) => {
+                assert_rejected(&proof, descriptor, error)
+            }
+            Err(error) => panic!("{fixture}: {error}"),
+        }
     }
 }
 
-fn acceptance_budget(
-    proof: &full_statement_verifier::program_proof::ProgramProof,
-    descriptor: &verifier_common::fsv_binaries::FsvDescriptor,
-    row: usize,
-    measured: u64,
-) -> u64 {
-    use full_statement_verifier::host_utils::cost_model::{census::census_table, proof_counts};
-    let proofs = proof_counts(proof).iter().map(|(_, n)| *n as u64).sum();
-    let table = census_table(descriptor).unwrap();
-    trace::calibrate::gate_budget(row, measured, proofs, table.per_proof_spread[row])
-}
-
-/// One row per fixture: measured and estimated cycles, error, budget and both switch
-/// decisions. Fails on an error above the calibrated budget, or on a switch decision that differs
-/// from the measured one while the measurement is farther than the budget from the threshold.
-#[test]
-fn estimate_matches_measurement_on_every_fixture() {
-    use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
-    use full_statement_verifier::host_utils::unified_switch_cycles;
-
-    let threshold = unified_switch_cycles();
-    for Fixture {
-        name, descriptor, ..
-    } in &all_fixtures()
+fn check_estimates(f: &Fixture, proof: &ProgramProof, t: &trace::Trace, table: &CensusTable) {
+    let (name, descriptor) = (&f.name, &f.descriptor);
+    let counts = proof_counts(proof);
+    if let Some(&(circuit, _)) = counts
+        .iter()
+        .find(|(id, n)| *n != 0 && !table.v.iter().any(|(priced, _)| priced == id))
     {
-        let (bin, text) = load_guest(descriptor);
-        let (setups, proof) = trace::load_calibration_proof(name);
-        let stream = fsv_stream(&setups, &proof, descriptor);
-        let measured = trace::measure_verifier_cycles(&bin, &text, stream);
-        let estimate = estimate_verifier_cycles_for(&proof, descriptor).unwrap();
-        let error = estimate.abs_diff(measured);
-        let budget = acceptance_budget(&proof, descriptor, trace::calibrate::TOTAL_ROW, measured);
-        let unrolled = |cycles: u64| cycles >= threshold;
-        println!(
-            "{descriptor:?} {name}: measured {measured} estimate {estimate} error {error} \
-             ({:.4}%) budget {budget}; unrolled at {threshold}: measured {} estimate {}",
-            100.0 * error as f64 / measured as f64,
-            unrolled(measured),
-            unrolled(estimate),
+        assert_rejected(
+            proof,
+            descriptor,
+            EstimateError::UnpricedCircuit { circuit },
         );
+        return;
+    }
+    let proofs = counts.iter().map(|(_, n)| *n as u64).sum();
+    let allowed =
+        |row: usize, measured| gate_budget(row, measured, proofs, table.per_proof_spread[row]);
+    let threshold = unified_switch_cycles();
+    let measured = t.total_cycles;
+    let estimate = estimate_verifier_cycles_for(proof, descriptor).expect("calibrated cycles");
+    let error = estimate.abs_diff(measured);
+    let budget = allowed(TOTAL_ROW, measured);
+    let unrolled = |cycles: u64| cycles >= threshold;
+    println!(
+        "{descriptor:?} {name}: measured {measured} estimate {estimate} error {error} \
+             ({:.4}%) budget {budget}; unrolled at {threshold}: measured {} estimate {}",
+        100.0 * error as f64 / measured as f64,
+        unrolled(measured),
+        unrolled(estimate),
+    );
+    assert!(
+        error <= budget,
+        "{name}: estimate {estimate} vs measured {measured}: {error} > {budget}"
+    );
+    assert!(
+        unrolled(estimate) == unrolled(measured) || measured.abs_diff(threshold) <= budget,
+        "{name}: the estimate decides the switch differently from the measurement"
+    );
+    let estimate = estimate_verifier_census_for(proof, descriptor).expect("calibrated census");
+    assert_eq!(estimate.len(), NUM_CENSUS_DIMS);
+    for (d, (dim, value)) in estimate.iter().enumerate() {
+        assert_eq!(*dim, CENSUS_DIMS[d]);
+        let measured = t.total_census[d];
+        let error = value.abs_diff(measured);
+        let budget = allowed(d, measured);
         assert!(
             error <= budget,
-            "{name}: estimate {estimate} vs measured {measured}: {error} > {budget}"
-        );
-        assert!(
-            unrolled(estimate) == unrolled(measured) || measured.abs_diff(threshold) <= budget,
-            "{name}: the estimate decides the switch differently from the measurement"
+            "{name} dim {d} ({dim:?}): estimate {value} vs measured {measured}: \
+                 {error} > {budget}"
         );
     }
 }
 
 #[test]
-#[ignore = "writes the committed census tables; invoked by build.sh"]
+#[ignore = "writes the committed census tables from matching Ext6 fixtures"]
 fn emit_census_tables() {
-    for &mode in verifier_common::fsv_binaries::SoundnessMode::ALL {
+    for &mode in SoundnessMode::ALL {
+        if !trace::fixtures::chain_fixture(mode, FsvProgram::UnrolledBaseLayer)
+            .descriptor
+            .is_built()
+        {
+            continue;
+        }
         let mut rows = String::new();
         for program in [
             FsvProgram::UnrolledBaseLayer,
             FsvProgram::UnrolledRecursionLayer,
         ] {
             let fixture = trace::fixtures::chain_fixture(mode, program);
+            assert!(
+                !fixture.is_legacy_chain(),
+                "regenerate Ext6 chain and circuit fixtures before fitting {}",
+                fixture.name
+            );
             let pooled = trace::canonical::fit(&fixture);
             rows.push_str(&trace::calibrate::render_census_tables(
                 &fixture.descriptor,
@@ -267,22 +278,27 @@ fn emit_census_tables() {
 
 #[test]
 fn canonical_prefix_counts_match_the_census() {
-    use full_statement_verifier::host_utils::cost_model::census::{
-        census_table, NUM_CENSUS_DIMS, NUM_FAMILY_DIMS,
-    };
-    use trace::calibrate::{gate_budget, TOTAL_ROW};
     use trace::canonical::Counts;
-    for &mode in verifier_common::fsv_binaries::SoundnessMode::ALL {
+    for &mode in SoundnessMode::ALL {
         for program in [
             FsvProgram::UnrolledBaseLayer,
             FsvProgram::UnrolledRecursionLayer,
         ] {
             let fixture = trace::fixtures::chain_fixture(mode, program);
+            let table = match census_table(&fixture.descriptor) {
+                Ok(table) => table,
+                Err(error @ EstimateError::UncalibratedGuest) => {
+                    // Descriptors may outlive their guest. Even a proof with no SHA
+                    // calls must be rejected before its circuit counts are priced.
+                    assert_rejected(&trace::canonical::empty_proof(), &fixture.descriptor, error);
+                    continue;
+                }
+                Err(error) => panic!("{}: {error}", fixture.name),
+            };
             let (chain, plan) = trace::calibrate::trace_fixture(&fixture);
             let tail = core::array::from_fn(|d| {
                 chain.total_census[d] - chain.census_marks[plan.pow_word][d]
             });
-            let table = census_table(&fixture.descriptor).unwrap();
             for counts in [Counts::One, Counts::RiscvOnly, Counts::DelegationsOnly] {
                 let mut cal = trace::canonical::calibration(&fixture.descriptor, counts);
                 trace::canonical::add_tail(&mut cal, &tail);
@@ -294,7 +310,7 @@ fn canonical_prefix_counts_match_the_census() {
                         .v
                         .iter()
                         .find(|(id, _)| *id == region.circuit)
-                        .unwrap()
+                        .expect("calibration must cover its own canonical circuit")
                         .1;
                     for d in 0..NUM_CENSUS_DIMS {
                         estimate[d] += region.count as u64 * price[d];
@@ -320,58 +336,17 @@ fn canonical_prefix_counts_match_the_census() {
 }
 
 #[test]
-fn census_family_cycles_sum_to_total() {
-    for fixture in &all_fixtures() {
-        let name = &fixture.name;
-        let (t, _) = trace::calibrate::trace_fixture(fixture);
-        let family_sum: u64 = t.total_census
-            [..full_statement_verifier::host_utils::cost_model::census::NUM_FAMILY_DIMS]
-            .iter()
-            .sum();
-        assert_eq!(
-            family_sum, t.total_cycles,
-            "{name}: per-family cycle counters must partition the total cycle count"
-        );
-    }
-}
-
-#[test]
-fn census_estimate_matches_measurement_on_every_fixture() {
-    use full_statement_verifier::host_utils::cost_model::census::{
-        estimate_verifier_census_for, CENSUS_DIMS, NUM_CENSUS_DIMS,
-    };
-    for fixture in &all_fixtures() {
-        let (name, descriptor) = (&fixture.name, &fixture.descriptor);
-        let (t, _) = trace::calibrate::trace_fixture(fixture);
-        let proof = trace::load_calibration_proof(name).1;
-        let estimate = estimate_verifier_census_for(&proof, descriptor).unwrap();
-        assert_eq!(estimate.len(), NUM_CENSUS_DIMS);
-        for (d, (dim, value)) in estimate.iter().enumerate() {
-            assert_eq!(*dim, CENSUS_DIMS[d]);
-            let measured = t.total_census[d];
-            let error = value.abs_diff(measured);
-            let budget = acceptance_budget(&proof, descriptor, d, measured);
-            assert!(
-                error <= budget,
-                "{name} dim {d} ({dim:?}): estimate {value} vs measured {measured}: \
-                 {error} > {budget}"
-            );
-        }
-    }
-}
-
-#[test]
 #[ignore = "needs calibration fixtures in $COST_MODEL_FIXTURE_DIR; see this file's module docs"]
 fn per_proof_census_spans_agree_within_a_circuit() {
-    use full_statement_verifier::host_utils::cost_model::census::NUM_CENSUS_DIMS;
-
-    for f in &all_fixtures() {
+    let mut checked = 0;
+    for f in all_fixtures().iter().filter(|f| !f.is_legacy_chain()) {
         let fixture = &f.name;
         let c = trace::calibrate::calibrate_census_fixture(f);
         for trace::calibrate::RegionCensus { circuit, spans, .. } in &c.regions {
             if spans.len() < 2 {
                 continue;
             }
+            checked += 1;
             for d in 0..NUM_CENSUS_DIMS {
                 let lo = spans.iter().map(|s| s[d]).min().unwrap();
                 let hi = spans.iter().map(|s| s[d]).max().unwrap();
@@ -384,6 +359,10 @@ fn per_proof_census_spans_agree_within_a_circuit() {
             }
         }
     }
+    assert!(
+        checked > 0,
+        "no repeated circuit in the acceptance fixtures"
+    );
 }
 
 /// The unrolled loop stops at any allowed threshold only if verifying a recursion proof
@@ -392,7 +371,6 @@ fn per_proof_census_spans_agree_within_a_circuit() {
 #[test]
 #[ignore = "needs calibration fixtures in $COST_MODEL_FIXTURE_DIR; see this file's module docs"]
 fn recursion_fixed_point_is_below_the_switch_floor() {
-    use full_statement_verifier::host_utils::cost_model::estimate_verifier_cycles_for;
     use full_statement_verifier::host_utils::MIN_UNIFIED_SWITCH_CYCLES;
     let mut checked = 0;
     for fixture in all_fixtures()
@@ -400,7 +378,13 @@ fn recursion_fixed_point_is_below_the_switch_floor() {
         .filter(|f| f.name.starts_with("recursion1"))
     {
         let proof = trace::load_calibration_proof(&fixture.name).1;
-        let estimate = estimate_verifier_cycles_for(&proof, &fixture.descriptor).unwrap();
+        let estimate = match estimate_verifier_cycles_for(&proof, &fixture.descriptor) {
+            Ok(cycles) => cycles,
+            Err(EstimateError::UncalibratedGuest | EstimateError::UnpricedCircuit { .. }) => {
+                trace::calibrate::trace_fixture(fixture).0.total_cycles
+            }
+            Err(error) => panic!("{}: {error}", fixture.name),
+        };
         println!(
             "{:?} {}: next layer {estimate}",
             fixture.descriptor, fixture.name

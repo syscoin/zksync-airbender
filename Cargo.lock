@@ -4645,7 +4645,6 @@ dependencies = [
 name = "verifier_generator"
 version = "0.1.0"
 dependencies = [
- "unified_reduced_machine",
  "circuit_common",
  "cs",
  "proc-macro2",
@@ -4653,6 +4652,7 @@ dependencies = [
  "quote",
  "sha256_group4",
  "syn 2.0.119",
+ "unified_reduced_machine",
  "verifier_common",
 ]
 

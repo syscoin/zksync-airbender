@@ -99,14 +99,8 @@ fn append_region(
     });
 }
 
-pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<u32>, StreamPlan) {
-    let (riscv_copies, delegation_copies) = match counts {
-        Counts::Three => (3, 3),
-        Counts::One => (1, 1),
-        Counts::RiscvOnly => (3, 0),
-        Counts::DelegationsOnly => (0, 3),
-    };
-    let mut proof = ProgramProof {
+pub fn empty_proof() -> ProgramProof {
+    ProgramProof {
         riscv_proofs: BTreeMap::new(),
         compiled_riscv_circuits: BTreeMap::new(),
         inits_and_teardown_proofs: Vec::new(),
@@ -126,7 +120,17 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         recursion_chain_preimage: None,
         pow_challenge: 0,
         num_it_circuits: None,
+    }
+}
+
+pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<u32>, StreamPlan) {
+    let (riscv_copies, delegation_copies) = match counts {
+        Counts::Three => (3, 3),
+        Counts::One => (1, 1),
+        Counts::RiscvOnly => (3, 0),
+        Counts::DelegationsOnly => (0, 3),
     };
+    let mut proof = empty_proof();
     // The inits proof is present even for a delegation-only stream. All
     // circuits must share its Ext6 challenges, including zero-copy families.
     let (inits, inits_circuit) = load(mode, CircuitId::InitsAndTeardowns);
