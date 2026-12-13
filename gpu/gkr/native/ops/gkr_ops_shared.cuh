@@ -85,8 +85,7 @@ template <typename F> DEVICE_FORCEINLINE void merge_claims(const F *claims, cons
   const u32 index = group * width + lane;
   F value = lane < width && index < count ? claims[index] : F::ZERO();
   for (u32 round = 0; round < pack_log2; ++round) {
-    const uint4 shuffled = ::airbender::primitives::memory::shfl_xor(0xffffffffu, *reinterpret_cast<const uint4 *>(&value), 1 << round);
-    const F other = *reinterpret_cast<const F *>(&shuffled);
+    const F other = gkr_trace_holder_partials_shfl_xor(value, 1 << round);
     if (lane < width && (lane & ((1u << (round + 1)) - 1)) == 0)
       value = F::add(value, F::mul(F::sub(other, value), coordinates[round]));
   }
