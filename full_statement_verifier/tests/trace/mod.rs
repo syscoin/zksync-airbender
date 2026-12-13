@@ -55,6 +55,9 @@ impl Counters for CensusCounters {
     fn bump_keccak_f1600(&mut self, _by: usize) {
         unreachable!("the recursion verifiers make no keccak calls");
     }
+    fn bump_sha256_group4(&mut self, _by: usize) {
+        unreachable!("the reduced recursion machine cannot decode SHA-256 Group4");
+    }
     fn bump_blake2_g_function(&mut self, by: usize) {
         self.dims[NUM_FAMILY_DIMS + 3] += by;
     }
