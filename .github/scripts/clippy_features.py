@@ -16,6 +16,9 @@ EXCLUDED = {
     "full_statement_verifier/miri_fsv",
     "verifier/miri_circuits",
     "verifier/miri_compression",
+    # The CPU component verifier needs coefficient leaves. CI lints it separately
+    # from the GPU-only verifier_generator/eval_leaves build.
+    "sha256_group4/component-proof-test",
 }
 
 metadata = json.loads(

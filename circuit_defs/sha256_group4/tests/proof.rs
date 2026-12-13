@@ -97,7 +97,7 @@ fn rows() -> Vec<Row> {
                 .reg_accesses
                 .iter_mut()
                 .chain(&mut row.indirect_writes)
-                .zip(record[8..].chunks_exact(16))
+                .zip(record[8..].as_chunks::<16>().0)
             {
                 v.read_value = u32::from_le_bytes(raw[..4].try_into().unwrap());
                 v.write_value = u32::from_le_bytes(raw[4..8].try_into().unwrap());

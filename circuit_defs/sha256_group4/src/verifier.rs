@@ -7,7 +7,8 @@ pub mod constants {
 pub mod gkr {
     include!(concat!(env!("OUT_DIR"), "/gkr.rs"));
 }
-#[allow(unexpected_cfgs)]
+// TokenStream emits consecutive independent checks on one line.
+#[allow(unexpected_cfgs, clippy::possible_missing_else)]
 pub mod whir {
     include!(concat!(env!("OUT_DIR"), "/whir.rs"));
 }
