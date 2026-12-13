@@ -104,17 +104,18 @@ jobs:
       - name: Compile GPU tests
         shell: bash
         run: |
-          cargo +"$RUST_TOOLCHAIN" test -p gpu_circuit_prover --profile release-thin --target x86_64-unknown-linux-gnu --no-run --timings --message-format=json > test-build.json
+          cargo +"$RUST_TOOLCHAIN" test -p gpu_circuit_prover -p gpu_gkr --lib --profile release-thin --target x86_64-unknown-linux-gnu --no-run --timings --message-format=json > test-build.json
           python3 - <<'PYTHON'
           import json, shutil
           with open("test-build.json") as source:
               artifacts = [json.loads(line) for line in source]
-          executables = [a["executable"] for a in artifacts
-                         if a.get("reason") == "compiler-artifact"
-                         and a["target"]["name"] == "gpu_circuit_prover"
-                         and a["profile"]["test"] and a.get("executable")]
-          assert len(executables) == 1, executables
-          shutil.copy2(executables[0], "artifacts/gpu_circuit_prover_tests")
+          for crate in ("gpu_circuit_prover", "gpu_gkr"):
+              executables = [a["executable"] for a in artifacts
+                             if a.get("reason") == "compiler-artifact"
+                             and a["target"]["name"] == crate
+                             and a["profile"]["test"] and a.get("executable")]
+              assert len(executables) == 1, (crate, executables)
+              shutil.copy2(executables[0], f"artifacts/{crate}_tests")
           PYTHON
 
       - name: GPU crate CPU tests
@@ -197,6 +198,15 @@ jobs:
         with:
           name: zksync-airbender-${{ matrix.cuda }}-${{ matrix.ubuntu }}-gpu
           path: zksync-airbender-gpu/
+
+      - name: Packed Ext6 claims match CPU with padding
+        if: matrix.shard == 'chains'
+        shell: bash
+        run: |
+          binary=./zksync-airbender-gpu/gpu_gkr_tests
+          chmod +x "$binary"
+          timeout 20m "$binary" --exact baby_bear::gkr_ops::tests::merge_packed_claims_matches_cpu_with_ext6_and_padding --test-threads=1 | tee packed-claims.txt
+          grep -Fq 'test result: ok. 1 passed;' packed-claims.txt
 
       - name: Canonical circuit proof parity in both soundness modes
         if: matrix.shard == 'chains'
