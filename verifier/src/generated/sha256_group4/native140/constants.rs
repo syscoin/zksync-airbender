@@ -13,7 +13,7 @@ pub const GKR_ROUNDS: usize = 20usize;
 pub const CLAIM_POINT_CAPACITY: usize = 20usize;
 #[allow(dead_code)]
 pub const TRACE_LEN_LOG2: u32 = 20u32;
-pub const GKR_ADDRS: usize = 1345usize;
+pub const GKR_ADDRS: usize = 1321usize;
 #[allow(dead_code)]
 pub const GKR_EVALS: usize = 128usize;
 pub const INIT_AND_TEARDOWN_SETS: usize = 0usize;
@@ -38,8 +38,8 @@ pub const PADDING_WORDS: usize = {
     }
 };
 pub const GKR_EVAL_BUF: usize = {
-    let dim_reducing = 1345usize * DIM_REDUCE_EVAL_POINTS * EXT_DEGREE;
-    let standard = 1345usize * STANDARD_EVAL_POINTS * EXT_DEGREE;
+    let dim_reducing = 1321usize * DIM_REDUCE_EVAL_POINTS * EXT_DEGREE;
+    let standard = 1321usize * STANDARD_EVAL_POINTS * EXT_DEGREE;
     let evals = 128usize * EXT_DEGREE;
     let max_data = if dim_reducing > standard {
         dim_reducing
@@ -86,10 +86,10 @@ pub const FINAL_MONOMIALS_LEN: usize = 2usize;
 #[allow(dead_code)]
 pub const NUM_ORACLES: usize = 3usize;
 #[allow(dead_code)]
-pub const ORACLE_NUM_COLS: [usize; 3usize] = [159usize, 651usize, 4usize];
+pub const ORACLE_NUM_COLS: [usize; 3usize] = [159usize, 627usize, 4usize];
 #[allow(dead_code)]
 pub const ORACLE_DEPTHS: [usize; 3usize] = [16usize, 16usize, 16usize];
-pub const TOTAL_ORACLE_COLS: usize = 814usize;
+pub const TOTAL_ORACLE_COLS: usize = 790usize;
 pub const WHIR_ORACLE_DEPTHS: [usize; 4usize] = [17usize, 14usize, 12usize, 10usize];
 pub const WHIR_CAP_SIZE: usize = 16usize;
 pub const WHIR_CAP_WORDS: usize = 128usize;
