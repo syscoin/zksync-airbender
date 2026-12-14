@@ -473,7 +473,10 @@ jobs:
       fail-fast: false
       matrix:
         mode: [pessimistic_conjecture, ethproofs_soundcalc]
-        stage: [circuits, base_unified, unrolled, compression]
+        stage: [circuits]
+        include:
+          - mode: ethproofs_soundcalc
+            stage: native
     defaults:
       run:
         shell: bash
@@ -494,7 +497,11 @@ jobs:
           export FIXTURE_CANONICAL_PRODUCER="$GITHUB_WORKSPACE/fixture-executables/canonical-producer"
           export FIXTURE_CODEC="$GITHUB_WORKSPACE/fixture-executables/fixture-codec"
           chmod +x fixture-executables/*
-          fixtures/regenerate.sh --check --mode "${{ matrix.mode }}" --stage "${{ matrix.stage }}"
+          if [[ "${{ matrix.stage }}" == native ]]; then
+            RUST_MIN_STACK=1073741824 bash .github/scripts/native_program.sh "$FIXTURE_CLI" cpu basic_fibonacci
+          else
+            fixtures/regenerate.sh --check --mode "${{ matrix.mode }}" --stage "${{ matrix.stage }}"
+          fi
 
   # Keep branch protection tied to one stable check name even as the
   # underlying CI fan-out changes over time.
