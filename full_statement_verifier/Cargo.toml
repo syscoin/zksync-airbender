@@ -31,8 +31,8 @@ object = { workspace = true }
 riscv_transpiler = { workspace = true, features = ["jit"] }
 
 [features]
-# Opt-in static-input test and host-only compression wire policy.
-miri_fsv = ["verifiers", "verifier_common/test_compression"]
+# The committed native settlement stream uses the host Software Blake layout.
+miri_fsv = ["verifiers"]
 verifiers = []
 
 # This feature exists to only depend on the verifiers that are needed for

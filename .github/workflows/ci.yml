@@ -64,6 +64,7 @@ jobs:
           cargo test -p proof_fixtures --profile cli
           cargo test -p setups --profile cli --lib prover_config_fixtures_are_current
           cargo test -p prover --features test --profile cli --test canonical_fixture_inputs canonical_fixture_encoding
+          cargo test -p prover --features test --profile cli --lib vector_lookup_accumulates_repeated_addresses
       - name: GKR compiler feature tests
         env:
           RUST_MIN_STACK: 16777216
@@ -71,7 +72,7 @@ jobs:
       - name: Verifier census and fixture gates
         env:
           RUST_MIN_STACK: 1073741824
-        run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified
+        run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified --test native_caps --test native_count --test nc1_prefix_splice
       - name: Embedded FSV binaries
         env:
           RUST_MIN_STACK: 1073741824

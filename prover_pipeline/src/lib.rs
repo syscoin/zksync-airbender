@@ -1537,7 +1537,8 @@ impl TrustedParams {
         );
     }
 
-    /// A native receipt binds both the guest hashes and the exact counters.
+    /// Return the native chain digest and its initial counters. Repeating the final
+    /// verifier increases the unified counter without changing the digest.
     pub fn native_identity(&self, target: ProofTarget) -> Result<([u32; 8], [u32; 4]), String> {
         let mode = SoundnessMode::EthproofsSoundnessCalc;
         if self.schema_version != 2 || self.soundness_mode != mode {
