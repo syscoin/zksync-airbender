@@ -1,5 +1,3 @@
-use core::mem::MaybeUninit;
-
 use super::*;
 use blake2s_u32::state_with_extended_control::*;
 use blake2s_u32::AlignedArray64;
@@ -18,9 +16,7 @@ impl LeafInclusionVerifier for Blake2sForEverythingVerifierWithAlternativeCompre
         }
     }
 
-    #[allow(invalid_value)]
     #[unroll::unroll_for_loops]
-    #[allow(clippy::uninit_assumed_init)]
     unsafe fn verify_leaf_inclusion<
         I: U32WordNonDeterminismSource,
         const CAP_SIZE: usize,
@@ -61,13 +57,7 @@ impl LeafInclusionVerifier for Blake2sForEverythingVerifierWithAlternativeCompre
 
         // last round unrolled padding, and here we will copy to temporary buffer
         {
-            // NOTE: here we have to "touch" full buffer
-            let mut buffer: AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS> =
-                MaybeUninit::uninit().assume_init();
-            blake2s_u32::spec_memzero_u32(
-                buffer.as_mut_ptr_range().start,
-                buffer.as_mut_ptr_range().end,
-            );
+            let mut buffer = AlignedArray64::<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>::from_value(0);
             let src_ptr = src_ptr.cast::<u32>();
             let dst_ptr = buffer.as_mut_ptr().cast::<u32>();
             blake2s_u32::spec_memcopy_u32_nonoverlapping(src_ptr, dst_ptr, last_round_len);
@@ -103,7 +93,7 @@ impl LeafInclusionVerifier for Blake2sForEverythingVerifierWithAlternativeCompre
 
         for _ in 0..depth {
             let input_is_right = index & 1 == 1;
-            let dst = self.hasher.get_witness_buffer();
+            let dst = self.hasher.get_merkle_path_proof_buffer(input_is_right);
             for i in 0..8 {
                 // BLAKE2S_DIGEST_SIZE_U32_WORDS
                 dst[i] = nd_source.read_word();
