@@ -367,8 +367,6 @@ pub fn fill_eq_table_lsb_first_uninit<E: Field>(
     dst[0].write(E::ONE);
     for (b, c) in challenges.iter().enumerate() {
         let half = 1usize << b;
-        let mut om = E::ONE;
-        om.sub_assign(c);
         let c = *c;
         let (lo_all, rest) = dst.split_at_mut(half);
         let hi_all = &mut rest[..half];
@@ -389,7 +387,8 @@ pub fn fill_eq_table_lsb_first_uninit<E: Field>(
                         let mut v = *l;
                         v.mul_assign(&c);
                         h.write(v);
-                        l.mul_assign(&om);
+                        // SYSCOIN: The two children sum to the parent, so reuse the high product.
+                        l.sub_assign(&v);
                     }
                 });
             }
@@ -732,6 +731,24 @@ mod eq_lsb_orientation_tests {
     use field::baby_bear::base::BabyBearField as F;
     use field::baby_bear::ext4::BabyBearExt4 as E;
     use field::{Field, FieldExtension};
+
+    #[test]
+    fn flat_ext6_split_matches_product() {
+        use field::baby_bear::ext6::BabyBearExt6 as Ext;
+        let worker = crate::worker::Worker::new_with_num_threads(2);
+        let x = Ext::from_array_of_base([2, 3, 5, 7, 11, 13].map(F::from_nonreduced_u32));
+        let mut other = Ext::ONE;
+        other.sub_assign(&x);
+        let values = make_eq_table_lsb_first::<Ext>(&[x, x, Ext::ZERO, Ext::ONE], &worker);
+        for (i, value) in values.iter().enumerate() {
+            let mut expected = Ext::ZERO;
+            if (8..12).contains(&i) {
+                expected = if i & 1 == 0 { other } else { x };
+                expected.mul_assign(if i & 2 == 0 { &other } else { &x });
+            }
+            assert_eq!(*value, expected);
+        }
+    }
 
     /// `make_eq_table_lsb_first` (index bit b <-> challenges[b]) must match
     /// the explicit product formula for every size.
