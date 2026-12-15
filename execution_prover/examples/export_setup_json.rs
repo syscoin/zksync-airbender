@@ -3,6 +3,8 @@
 //! Export one actual native setup, with its circuit and selected program inputs.
 //!
 //! Usage: export_setup_json FAMILY IMAGE.bin TEXT.bin OUTPUT.json [--cached] [--reduced]
+//! SYSCOIN: `unified` selects native recursion (2^24 rows). The imported Lean
+//! compression fixture must explicitly request `unified23` (2^23 rows).
 //! Files contain little-endian u32 words; both input slices are padded exactly
 //! as for proving. Delegation families ignore the program arguments (use `-`).
 //! Use `--export-verifier-programs ELF_DIR OUTPUT_DIR` to extract the registered
@@ -77,12 +79,20 @@ fn build_unrolled_setup_with_cache_mode(
                 ),
             )
         }
+        U::Unified23 => {
+            return CanonicalCircuitSetup::Riscv(
+                unified_reduced_machine_circuit_setup::<Global, 23>(
+                    binary_image,
+                    text_section,
+                    use_caches,
+                    worker,
+                ),
+            )
+        }
         U::InitsAndTeardowns => {
             panic!("inits-and-teardowns is binary-independent and is set up as a common circuit")
         }
-        U::Unified23 | U::Unified22 => {
-            unreachable!("compression is outside the setup export scope")
-        }
+        U::Unified22 => unreachable!("2^22 is outside the setup export scope"),
     };
     let supported_csrs: Vec<u16> = D::get_delegation_types_for_machine_type(machine_type)
         .iter()
@@ -251,10 +261,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "word-memory" => U::Memory(M::LoadStoreWordOnly),
             "subword-memory" => U::Memory(M::LoadStoreSubwordOnly),
             "unified" => U::Unified,
+            "unified23" => U::Unified23,
             _ => return Err("unknown setup family".into()),
         };
+        let unified = matches!(family, U::Unified | U::Unified23);
         if reduced
-            && (family == U::Unified
+            && (unified
                 || family == U::NonMemory(N::MulDivUnsigned)
                 || family == U::Memory(M::LoadStoreSubwordOnly))
         {
@@ -262,7 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let image = read_words(&args[1])?;
         let text = read_words(&args[2])?;
-        let machine = if reduced || family == U::Unified {
+        let machine = if reduced || unified {
             MachineType::Reduced
         } else {
             MachineType::FullUnsigned

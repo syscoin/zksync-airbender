@@ -103,9 +103,7 @@ class DecoderFixtureInventoryTest(unittest.TestCase):
         repository = Path(__file__).resolve().parents[3]
         verifier_root = repository / 'tools/gkr_verifier/full_statement_verifiers'
         expected_verifiers = []
-        for path in sorted(verifier_root.glob('*/fsv_*.elf')):
-            if '_wrap_' in path.stem:
-                continue
+        for path in sorted(verifier_root.glob('ethproofs_soundcalc/fsv_*_sec_152_blake2_with_compression.elf')):
             mode = path.parent.name
             config = 'reduced' if path.name.startswith('fsv_unrolled_') else 'unified'
             expected_verifiers.append((f'{path.stem}_{mode}', config))
@@ -150,9 +148,9 @@ class DecoderFixtureInventoryTest(unittest.TestCase):
             for family in (decoder.REDUCED_FAMILIES if config == 'reduced' else ('unified',))
             for cache in ('plain', 'cached')
         }
-        self.assertEqual(len(expected_verifiers), 11)
+        self.assertEqual(len(expected_verifiers), 3)
         self.assertEqual(committed, expected_committed)
-        self.assertEqual(len(committed), 46)
+        self.assertEqual(len(committed), 18)
         with tempfile.TemporaryDirectory() as directory:
             text = Path(directory) / 'multiblock_batch.text'
             text.write_bytes(struct.pack('<I', 0x13))
@@ -163,7 +161,15 @@ class DecoderFixtureInventoryTest(unittest.TestCase):
                 for config, families in [('full', decoder.POOLED_FAMILIES), ('unified', ('unified',))]
                 for family in families for cache in ('plain', 'cached')
             })
-            self.assertEqual(len(small) + len(committed) + len(production), 172)
+            self.assertEqual(len(small) + len(committed) + len(production), 144)
+
+        original = list(expected_verifiers)
+        for altered in (original[:-1], original + [original[0]], [original[1], *original[1:]],
+                        [('retired', original[0][1]), *original[1:]],
+                        [(original[0][0], 'full'), *original[1:]]):
+            expected_verifiers[:] = altered
+            with self.assertRaisesRegex(ValueError, 'registered Syscoin verifier'):
+                run(['--committed-verifiers'])
 
 
 class DecoderProcessTest(unittest.TestCase):

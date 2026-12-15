@@ -5,6 +5,7 @@ The exporter uses the current Rust tables. Each run uses a scratch directory.
 The imported setup inventory comes from the Lake input declarations.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,10 +18,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from check_circuit_json import setup_paths
 
 
-def compare_artifact(fresh, expected):
+# SYSCOIN: The kernel imports the 2^23 compression layout. Independently
+# pin both 2^24 native exports for the same four instruction program.
+NATIVE_UNIFIED = {
+    False: '2016cbca46bbaba62429d9244f43d8e98b38b006e35e7ff233ba42e4c5db5ca6',
+    True: '88a09454fab20d4d6408ea1f94326cf9f3263ade02eaf29853f29e65780b5f9c',
+}
+
+
+def canonical_bytes(fresh):
     # The exporter can add whitespace. The retained format is compact JSON with no newline.
-    canonical = json.dumps(json.loads(fresh.read_bytes()), separators=(',', ':'), allow_nan=False).encode()
-    if canonical != expected.read_bytes():
+    return json.dumps(json.loads(fresh.read_bytes()), separators=(',', ':'), allow_nan=False).encode()
+
+
+def compare_artifact(fresh, expected):
+    if canonical_bytes(fresh) != expected.read_bytes():
         raise ValueError(f'Native setup differs from imported bytes: {expected.name}')
 
 
@@ -46,7 +58,8 @@ def check(exporter):
                                           CARGO_BUILD_JOBS='2')
             else:
                 inputs = ['-', '-'] if expected.stem in workers else [str(program), str(program)]
-                command = [str(exporter.resolve()), expected.stem, *inputs, str(fresh)]
+                family = 'unified23' if expected.stem == 'unified' else expected.stem
+                command = [str(exporter.resolve()), family, *inputs, str(fresh)]
                 export_environment = environment
             with log.open('w') as stream:
                 result = subprocess.run(command, cwd=repository, env=export_environment,
@@ -55,6 +68,16 @@ def check(exporter):
                 raise ValueError(f'Native setup export failed: {expected.stem}; {log.read_text()[-1200:]}')
             compare_artifact(fresh, expected)
             print(f'PASS native setup bytes: {expected.name}', flush=True)
+        native = Path(directory) / 'unified-native.json'
+        for cached, expected_hash in NATIVE_UNIFIED.items():
+            command = [str(exporter.resolve()), 'unified', str(program), str(program), str(native)]
+            if cached:
+                command.append('--cached')
+            subprocess.run(command, cwd=repository, env=environment, check=True)
+            actual = hashlib.sha256(canonical_bytes(native)).hexdigest()
+            if actual != expected_hash:
+                raise ValueError(f'Native 2^24 unified setup changed (cached={cached}): {actual}')
+            print(f'PASS native 2^24 unified setup (cached={cached})', flush=True)
     print(f'PASS {len(paths)} imported native setups')
 
 

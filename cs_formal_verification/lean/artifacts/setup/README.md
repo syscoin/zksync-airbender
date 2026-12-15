@@ -27,6 +27,15 @@ rows 0..606207 are the six XOR regions, rows 606208.. are all zero (tag 0).
 The padding rows cannot satisfy a query: `Circuit.blakeRoundQueries` (human/Human/Import/Columns.lean)
 requires every query's tag column to be a constant in {4, 19, 20, 55, 56, 57}.
 
+## SYSCOIN unified profiles
+
+The Lean import `unified.json` uses the 2²³-row compression layout. Export it
+with the `unified23` selector. The default `unified` selector still emits the
+2²⁴-row native recursion setup. The freshness check separately compares both
+cached and uncached native setups against their canonical SHA-256 digests for
+the same four-word program. Those comparisons detect changes to the exported
+bytes. The Lean claims for the imported layout do not cover native recursion.
+
 ## How the import works
 
 `import_setup_blocks` (human/Human/Import/SetupEmit.lean) reads each setup JSON with the proved `Json.parse` and
