@@ -365,46 +365,32 @@ jobs:
     needs: fixture_build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    container:
+      image: ubuntu:24.04
     env:
       RUST_MIN_STACK: 1073741824
     defaults:
       run:
         shell: bash
     steps:
-      # SYSCOIN: Even the empty-trace cap check proves 2^22 rows and peaks at 25.45 GiB.
-      # Reserve scratch space only on the disposable hosted VM, before checkout.
-      - name: Prepare memory for the CPU proof
-        if: runner.environment == 'github-hosted'
+      # SYSCOIN: Use the same absolute workspace as the container that built the test binaries.
+      - name: Install test dependencies
         run: |
-          df -h /
-          total=$(awk '/^(MemTotal|SwapTotal):/ { kb += $2 } END { print int(kb / 1024) }' /proc/meminfo)
-          extra=$((30 * 1024 - total))
-          if (( extra > 0 )); then
-            swap=$(sudo mktemp /airbender-swap.XXXXXXXX)
-            sudo fallocate -l "${extra}M" "$swap"
-            sudo mkswap "$swap"
-            sudo swapon "$swap"
-          fi
-          free -h
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 time
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: fixture-executables
           path: fixture-executables/
       - name: CPU tests
-        run: |
-          # SYSCOIN: Recreate fixture_build's absolute CARGO_MANIFEST_DIR for the six binaries.
-          name=${GITHUB_REPOSITORY#*/}
-          workspace="/__w/$name/$name"
-          docker run --rm -i -v "$GITHUB_WORKSPACE:$workspace" -w "$workspace" \
-            -e GITHUB_WORKSPACE="$workspace" -e RUST_MIN_STACK ubuntu:24.04 \
-            bash -eu -c '
-              apt-get update </dev/null
-              apt-get install -y --no-install-recommends ca-certificates git python3 time </dev/null
-              exec python3 -
-            ' <<'PYTHON'
+        env:
+          CPU_SUITE: hosted
+        run: &run_cpu_tests |
+          (cd fixture-executables && sha256sum --check cpu-tests.sha256)
+          python3 - <<'PYTHON'
           import json, os, pathlib, subprocess
 
           workspace = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
@@ -412,7 +398,14 @@ jobs:
           manifest = json.loads((artifacts / "cpu-tests.json").read_text())
           if manifest["workspace"] != str(workspace):
               raise SystemExit(f"CPU test build workspace {manifest['workspace']} differs from GITHUB_WORKSPACE {workspace}")
+          # SYSCOIN: The CPU prover library peaked at 25.45 GiB in a four-core run.
+          proof = "cpu-tests/lib-cpu_execution_prover"
+          suites = {"hosted": [], "proof": []}
           for test in manifest["tests"]:
+              suites["proof" if test["executable"] == proof else "hosted"].append(test)
+          if len(suites["proof"]) != 1 or not suites["hosted"]:
+              raise SystemExit("Expected one CPU prover library and the remaining CPU tests")
+          for test in suites[os.environ["CPU_SUITE"]]:
               executable = artifacts / test["executable"]
               executable.chmod(0o755)
               package_dir = workspace / test["package_dir"]
@@ -502,7 +495,9 @@ jobs:
           manifest = dict(workspace=str(workspace), tests=tests)
           (artifacts / "cpu-tests.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PYTHON
-      - uses: actions/upload-artifact@v4
+          # SYSCOIN: Both consumers must use the complete inventory checked above.
+          (cd fixture-executables && sha256sum cpu-tests.json > cpu-tests.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fixture-executables
           path: fixture-executables/
@@ -530,10 +525,10 @@ jobs:
       - name: Install runtime dependencies
         run: |
           apt-get update
-          # ca-certificates brings libssl3, which the CLI loads.
-          apt-get install -y --no-install-recommends ca-certificates git
+          # SYSCOIN: The native lane also runs the timed CPU prover tests.
+          apt-get install -y --no-install-recommends ca-certificates git python3 time
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: fixture-executables
           path: fixture-executables/
@@ -548,6 +543,14 @@ jobs:
           else
             fixtures/regenerate.sh --check --mode "${{ matrix.mode }}" --stage "${{ matrix.stage }}"
           fi
+
+      # SYSCOIN: Run the full prover library once on the existing large native fixture runner.
+      - name: CPU prover tests
+        if: github.event_name != 'workflow_dispatch' && matrix.stage == 'native' && !cancelled()
+        env:
+          CPU_SUITE: proof
+          RUST_MIN_STACK: 1073741824
+        run: *run_cpu_tests
 
   # Keep branch protection tied to one stable check name even as the
   # underlying CI fan-out changes over time.
