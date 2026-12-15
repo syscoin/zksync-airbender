@@ -29,12 +29,17 @@ requires every query's tag column to be a constant in {4, 19, 20, 55, 56, 57}.
 
 ## SYSCOIN unified profiles
 
-The Lean import `unified.json` uses the 2²³-row compression layout. Export it
-with the `unified23` selector. The default `unified` selector still emits the
-2²⁴-row native recursion setup. The freshness check separately compares both
-cached and uncached native setups against their canonical SHA-256 digests for
-the same four-word program. Those comparisons detect changes to the exported
-bytes. The Lean claims for the imported layout do not cover native recursion.
+The Lean import [unified.json](unified.json) uses the 2²³-row compression layout.
+Run the exporter with the same four-word program as the freshness check.
+
+```sh
+export_setup_json unified23 program.bin program.bin unified.json
+```
+
+For the 2²⁴-row native recursion layout, use the default `unified` selector.
+The freshness check compares cached and uncached native exports against
+their respective canonical SHA-256 digests. The Lean claims cover only the
+imported compression layout.
 
 ## How the import works
 
