@@ -36,7 +36,29 @@ def compare_artifact(fresh, expected):
         raise ValueError(f'Native setup differs from imported bytes: {expected.name}')
 
 
-def check(exporter):
+# SYSCOIN: A workspace may contain layouts from multiple builds or profiles.
+def sha_layout(messages):
+    with messages.open() as stream:
+        outputs = {Path(row['out_dir']) / 'layout.json' for row in map(json.loads, stream)
+                   if row['reason'] == 'build-script-executed'
+                   and row['package_id'].partition('#')[0].endswith('/circuit_defs/sha256_group4')}
+    if len(outputs) != 1:
+        raise ValueError(f'Expected one SHA group4 layout from the exporter build, got {len(outputs)}')
+    return outputs.pop()
+
+
+def compare_lookup_inputs(layout, canonical, directory):
+    model = Path(__file__).resolve().parents[2] / 'syscoin'
+    uncached = Path(directory) / 'unified-uncached.json'
+    uncached.write_bytes(canonical)
+    table = subprocess.check_output([sys.executable, '-IB', str(model / 'lookup_inputs.py'),
+                                     '--sha-layout', str(layout), '--unified-setup', str(uncached)])
+    if table != (model / 'proofs/LookupInputs.lean').read_bytes():
+        raise ValueError('Native lookup counts differ from the Lean table')
+    print('PASS native lookup counts for SHA group4 and uncached unified 2^24', flush=True)
+
+
+def check(exporter, messages=None):
     paths = setup_paths()
     if not paths:
         raise ValueError('No imported setups found')
@@ -74,14 +96,19 @@ def check(exporter):
             if cached:
                 command.append('--cached')
             subprocess.run(command, cwd=repository, env=environment, check=True)
-            actual = hashlib.sha256(canonical_bytes(native)).hexdigest()
+            canonical = canonical_bytes(native)
+            actual = hashlib.sha256(canonical).hexdigest()
             if actual != expected_hash:
                 raise ValueError(f'Native 2^24 unified setup changed (cached={cached}): {actual}')
             print(f'PASS native 2^24 unified setup (cached={cached})', flush=True)
+            if not cached and messages is not None:
+                compare_lookup_inputs(sha_layout(messages), canonical, directory)
     print(f'PASS {len(paths)} imported native setups')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exporter', type=Path, required=True)
-    check(parser.parse_args().exporter)
+    parser.add_argument('--exporter-messages', type=Path, help='Cargo JSON from the exporter build')
+    args = parser.parse_args()
+    check(args.exporter, args.exporter_messages)
