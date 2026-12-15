@@ -16,6 +16,7 @@
   "full_statement_verifier/src/unified_circuit_statement.rs": "9d2aa0e00499d1656167525dc4c130e0087587e0f2e9344018850f83ae560f00",
   "full_statement_verifier/src/unrolled_proof_statement.rs": "4197a5bc842e995c995315400542cf6ef31c47b1665e0d97e4176d85b34b807c",
   "prover/src/definitions/mod.rs": "f736c102f9874ae34b2c6309f92b5e39482b986c0ba6c3414af08e4eedd42b1c",
+  "prover/src/gkr/prover/forward_loop/utils.rs": "4db6c3dea53917cc0430f319fdff13682cdf650f380eca42fa27549f8e754a7b",
   "prover/src/gkr/prover_config/example_configs/mod.rs": "10c6349f0aadea4d97dc9249d2f091caf679a8b2daf91af18eb1ff9c352f484c",
   "prover/src/gkr/prover_config/example_configs/soundcalc/whir_schedule_search.py": "9246fdef5f42bf3d43b81de6e94865631d9de849d2797e035d01cd1a249df22c",
   "prover/src/gkr/prover_config/mod.rs": "236ed77d5c80c522e1082d31cd7d47708434c2b4fc651acf08cbeb372fb9aa9b",
@@ -75,6 +76,9 @@
   "verifier/src/generated/unsigned_mul_div/native140/constants.rs": "47658909408631936a3c6baab54e8886e31d1a731f2dafcf15d5028b5e3d0275",
   "verifier/src/generated/unsigned_mul_div/native140/gkr.rs": "9dcfddf52506663f76bb85662fe5515bd6e157b19ab80600a59a772f87b9cd97",
   "verifier/src/generated/unsigned_mul_div/native140/whir.rs": "b92b572f2d9d4d7900bdf3df2c63f43a8f5ac551ea42a6c406d1e08b5a082103",
+  "verifier_common/src/gkr/mod.rs": "39aca33158a6931199a1df9d649afd39fc7ad09e9ec9c46781ccbbf68fd177c0",
   "verifier_common/src/lib.rs": "4a86cc03be998c1ab1aba37c611319719a588a9f3919d68e98c6b73d1773688b",
-  "verifier_common/src/whir/mod.rs": "f2aa0bc728c193eb31319298443a71339611e203cbefcc4b1c51a0d15ec9f1e0"
+  "verifier_common/src/structs.rs": "d482df83c9ef8ff8398b2d8ac7108155e83dfac5fae7ba38329711033b985cb0",
+  "verifier_common/src/whir/mod.rs": "f2aa0bc728c193eb31319298443a71339611e203cbefcc4b1c51a0d15ec9f1e0",
+  "verifier_generator/src/utils/transcript.rs": "94e3b1bc032ad618160e5dd391c55febfa52e181f387f9873b999fec8d4bb2fa"
 }

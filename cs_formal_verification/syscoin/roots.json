@@ -123,6 +123,24 @@
     "lift_continuation",
     "play_bound"
   ],
+  "DrawLayout": [
+    "nonce_words",
+    "input_injective",
+    "input_lengths",
+    "recurrence",
+    "work_check",
+    "memory_gate",
+    "positions",
+    "in_support",
+    "coefficients",
+    "lookup_trial",
+    "lookup_gate",
+    "lookup_words",
+    "lookup_layout",
+    "memory_layout",
+    "range_bound",
+    "lookup_range"
+  ],
   "FreshTrials": [
     "priced",
     "path_budget",
@@ -225,6 +243,13 @@
   "LookupFamily": [
     "layout_fixed",
     "layout_price"
+  ],
+  "LookupFlatten": [
+    "add_term",
+    "collect_terms",
+    "collect",
+    "eval_rlc",
+    "two_copies"
   ],
   "LookupInputs": [
     "lookup_degree"
@@ -516,10 +541,24 @@
     "layer_cost",
     "native_layer"
   ],
+  "NativeExperiment": [
+    "false_implies_fault",
+    "partition",
+    "split_cost",
+    "charged",
+    "fresh"
+  ],
   "NativeProfile": [
     "charge_eq",
     "prices",
     "counted_reductions"
+  ],
+  "NativeReceipt": [
+    "lengths",
+    "ofFn_eq",
+    "payload_eq",
+    "match_or_collision",
+    "indexed"
   ],
   "NativeRound": [
     "whir_stream",
@@ -528,6 +567,16 @@
     "RoundData.active",
     "RoundData.collision",
     "adaptive_component"
+  ],
+  "NativeUnwind": [
+    "state_injective",
+    "Link.descend",
+    "Below.current",
+    "Below.progress",
+    "unwind",
+    "Accepted.image_count",
+    "outer_alternatives",
+    "from_final"
   ],
   "NativeWeights": [
     "budget_exact",
@@ -674,6 +723,20 @@
     "caller_trace",
     "trace_result"
   ],
+  "SHA4Columns": [
+    "V33.Group4.Columns.bit",
+    "V33.Group4.Columns.linear_eq",
+    "V33.Group4.Columns.group_limb",
+    "V33.Group4.Columns.x12_range",
+    "V33.Group4.Columns.decoded",
+    "V33.Group4.Columns.select",
+    "V33.Group4.Columns.group",
+    "V33.Group4.Columns.encode",
+    "V33.Group4.Columns.data_ports",
+    "V33.Group4.Columns.pointers",
+    "V33.Group4.Columns.step_iff",
+    "V33.Group4.Columns.guest_step"
+  ],
   "SHA4Constants": [
     "enumerated",
     "first_primes",
@@ -711,6 +774,19 @@
     "choice_iff",
     "majority_iff"
   ],
+  "SHA4Guards": [
+    "pack_split",
+    "pack_range",
+    "block_eq",
+    "ram_floor",
+    "shift_exact",
+    "alignment",
+    "separate_blocks",
+    "disjoint",
+    "valid",
+    "valid_bases",
+    "valid_1GiB"
+  ],
   "SHA4Guest": [
     "inventory",
     "bounds",
@@ -741,6 +817,23 @@
     "fips_iff",
     "worker_fips",
     "caller_fips"
+  ],
+  "SHA4Ports": [
+    "complete",
+    "once",
+    "size",
+    "cell_inj",
+    "unique",
+    "observations",
+    "arguments",
+    "parameters",
+    "buffers",
+    "frame",
+    "admissible",
+    "projected_iff",
+    "projected_step",
+    "slice",
+    "guest_slice"
   ],
   "SHA4Prefix": [
     "rv32_call",

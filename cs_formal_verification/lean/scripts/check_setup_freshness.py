@@ -55,6 +55,8 @@ def compare_lookup_inputs(layout, canonical, directory):
                                      '--sha-layout', str(layout), '--unified-setup', str(uncached)])
     if table != (model / 'proofs/LookupInputs.lean').read_bytes():
         raise ValueError('Native lookup counts differ from the Lean table')
+    # SYSCOIN: identical term counts can hide a changed RAM port or gate.
+    subprocess.run([sys.executable, '-IB', str(model / 'sha4_layout.py'), str(layout)], check=True)
     print('PASS native lookup counts for SHA group4 and uncached unified 2^24', flush=True)
 
 

@@ -81,7 +81,7 @@ jobs:
             const relevant = /^(cs_formal_verification\/|cs\/compiled_circuits\/|\.github\/(workflows\/(?:ci|lean-formal-verification)\.yml|actions\/lean-fv-setup\/))/;
             // SYSCOIN: The WHIR replay also pins a Python adapter outside the Lean tree.
             const adapter = 'prover/src/gkr/prover_config/example_configs/soundcalc/whir_schedule_search.py';
-            const lookup = /^cs_formal_verification\/syscoin\/(?:lookup_inputs\.py|(?:layouts|inputs)\.json|proofs\/LookupInputs\.lean)$/;
+            const lookup = /^cs_formal_verification\/syscoin\/(?:(?:lookup_inputs|sha4_layout)\.py|(?:layouts|inputs)\.json|proofs\/(?:LookupInputs|SHA4(?:Columns|Guards|Ports))\.lean)$/;
             const affectsNative = path => native.test(path) || circuitArtifact.test(path) || lookup.test(path);
             const affectsLean = path => path === adapter || relevant.test(path) || affectsNative(path);
             const changed = test => !files || files.some(f => test(f.filename) || (f.previous_filename && test(f.previous_filename)));

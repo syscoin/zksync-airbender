@@ -17,6 +17,7 @@ production proof.
 | --- | --- | --- |
 | [Decoder](proofs/AppDecoder.lean) and [public rows](proofs/AppRows.lean) | The four-round SHA instruction has a distinct encoding. The decoder projection preserves the existing entries and gives the selected public rows. | The exported rows and the executing guest must match the model. |
 | [SHA step](proofs/SHA4Execution.lean), [memory history](proofs/SHA4History.lean) and [guest inventory](proofs/SHA4Guest.lean) | On a valid call the active worker equations and frame conditions characterize the entire successor. The 24 word updates have an RV memory history. | Valid addresses, group selector, prior stamps, global ordering and correspondence with the emitted rows. |
+| [SHA ports](proofs/SHA4Ports.lean), [pointer guards](proofs/SHA4Guards.lean) and [row projection](proofs/SHA4Columns.lean) | The decoded selector and pointer constraints give the group and valid buffer ranges. A matching slice of the memory history fixes the input and output words and the unchanged part of the state. | Active row, canonical register and buffer limbs, lookup membership, RAM upper bounds, worker relation, and a contiguous realization of the 27 accesses in the global history. |
 | [SHA worker](proofs/SHA4Worker.lean), [caller](proofs/SHA4Caller.lean) and [streaming](proofs/SHA4Prefix.lean) | The selected round equations, carry and byte constraints, grouped compression and cached prefix agree under their input relations. | Correct table membership, memory routing, padding and transcript callers. |
 | [Challenge sampling](proofs/Sampler.lean) and [field](proofs/BabyBear6.lean) | Six reduced words have at most 729 preimages for a field point. The field model and its encoding are explicit. | Uniform fresh source words and agreement with the implementation. |
 | [Main layers](proofs/NativeCircuit.lean), [implicit zero slots](proofs/ImplicitZero.lean) and [packing](proofs/Packed4Stage.lean) | Bounds on the reduction and layer games, including adaptive messages, slot order, zero claims and the four-way packing term. | Gate and coefficient interpretation, initial discrepancy and the commitment continuation. |
@@ -27,8 +28,8 @@ production proof.
 | [NC4](proofs/NC4Wire.lean), [raw replay](proofs/NC4RawReplay.lean) and [WHIR rows](proofs/WhirProgress.lean) | The modeled sparse wire and omitted coefficient replay preserve the specified input and state transitions. | Canonical decoding, exact setup, deterministic callbacks, Merkle binding, the WHIR estimates and correspondence to the Rust reader. |
 
 The [source manifest](source_hashes.json) pins the verifier, field arithmetic,
-SHA constants and selected VM, replay and witness sources used for
-correspondence checks. [profile.py](profile.py) reads the generated constants and
+the CPU lookup helper, SHA constants and selected VM, replay and witness
+sources used for correspondence checks. [profile.py](profile.py) reads the generated constants and
 reconstructs the reduction and layer routing, columns, degree charges and
 lookup work. [main_slots.py](main_slots.py) checks the indexing of 81
 main layers, including 49,617 projected pairs. These are structural
@@ -84,10 +85,102 @@ offset and equals tick + 4. Recovering every bit of a previous stamp
 requires a value below 2⁴⁸. The upstream memory history checks addresses
 and values. Its clock labels require the separate clock theorem.
 
-This establishes a single-step model and a static inventory. Executing
-the full guest, generating witness rows, proving correct port and table
-selection, and deriving global memory order from verifier acceptance
-remain separate obligations.
+For one active row, `V33.Group4.Columns.guest_step` connects the decoded
+columns to a supplied instruction site and matching history slice. It sets
+the boundary program counters explicitly. Reaching that site during a
+full execution remains a separate requirement.
+
+The selector constraints imply
+that x12 is below 16. The pointer equations and range lookups establish
+the ROM floor, 32-byte state alignment, 64-byte schedule alignment and
+nonoverlap, given the machine's aligned upper memory bound. The history
+slice consists of three register reads, eight state accesses and sixteen
+schedule accesses. These events can appear in any order within that slice.
+
+[The export check](sha4_layout.py) compares the port map, 58 polynomials
+and four range expressions with the pinned Rust layout. It resolves
+variable placements and compares coefficients in Montgomery form. This
+external check covers the selected equations. Lean starts from decoded
+field elements and assumes the worker relation and matching history.
+Deriving those hypotheses from an accepted proof, connecting every clock
+to that history and checking the entire guest execution remain open.
+
+### From the receipt to the application
+
+[The receipt model](proofs/NativeReceipt.lean) follows the byte order in
+[Core](https://github.com/syscoin/syscoin/blob/cdb93e3b9c3fd20e5c27eca28c82926692b8bee5/src/native/src/lib.rs#L6-L22)
+and the comparison in the
+[Era adapter](https://github.com/syscoin/era-contracts/blob/6f0b81cd4255aec5b6141ad16239997abe65440f/l1-contracts/contracts/state-transition/verifiers/ZKsyncOSGkrVerifier.sol#L28-L34).
+The 64 input bytes contain eight little-endian words of recursion identity
+followed by eight of application output. Core checks the counter registers
+separately. The carrier prefixes the 32-byte digest with `0x02`.
+
+`NativeChain.Boundary.indexed` assumes the nonzero result at the chosen
+block came from the modeled NC4 check. It recovers the full replay and
+shows that the two output words of the ABI query match those of that replay
+or the hash has a collision on these inputs. Correct decoding of the two
+32-byte ABI values, the specified replay plan and canonical index provenance
+are external. A successful index read alone cannot establish these premises.
+
+[Unwinding](proofs/NativeUnwind.lean) starts with one admitted output and
+a supplied projection of the run. Each invocation has an occurrence key,
+an entry and a receipt. A parent entry specifies exactly which child it
+checks. Unwinding follows these entries using the decoded depth cap. Depth
+falls by one and component count decreases strictly even when a program
+repeats. The resulting layer list uses the actual bins of those entries.
+
+Given an admitted root with the expected digest and statement, a decoded
+counter and a matching profile, the proof gives three alternatives for
+that projection.
+
+1. A reached entry fails the local opening obligation.
+2. Two different recursion images give the same digest among at most 20
+   positions, including the expected profile.
+3. The approved application has a base check for the claimed statement,
+   with an accounted chain for the supplied entries.
+
+The third alternative still needs base soundness to establish the intended
+batch semantics. We need an extraction argument for the local
+entries, a binding argument for the digests and correspondence between the
+deployed verifier and the modeled checks. The number of image positions
+does not bound how many hashes a prover can evaluate. Requiring the
+specific final pair also needs the `pairBins` premise in
+[NativeChain](proofs/NativeChain.lean).
+
+### Challenges and query accounting
+
+[Lookup flattening](proofs/LookupFlatten.lean) proves that grouping terms
+by address and including the column constants preserves the ordered
+polynomial plus the initial additive challenge (zero when disabled).
+Every occurrence contributes, including repeats within and across
+columns. The theorem assumes the field embedding and
+represents missing map entries by zero. It does not check the Rust compiler
+or implementation of field arithmetic.
+
+[Draw layout](proofs/DrawLayout.lean) checks nonce order, work-word
+placement, the chained digest iterator and the six-word coefficient
+groups at the word level. The lookup draw consumes 13 of 16 words. The
+19-bit memory draw consumes 43 of 48. With a fixed hash, every chained
+stream is determined by its first 256-bit digest. The raw lookup pair
+therefore has support of size at most 2²⁵⁶ versus 2³⁸⁴ for twelve independent
+words. This rules out a direct uniformity argument for a fixed function.
+It gives no concrete false-proof cost.
+
+[The finite experiment](proofs/NativeExperiment.lean) counts false claims
+satisfying the outer checks over all uniformly sampled answer tables.
+It charges every distinct queried input once, including discarded inputs.
+The retained set can depend on the answers. Each test must be fixed by
+its input before sampling. The residual counts every table with a modeled
+fault and no priced hit, even if that table produces no false claim.
+Faults include missing openings, recursion-image collisions and failed
+base soundness. The residual probability remains unbounded here.
+The separate receipt boundary is outside this experiment.
+
+The 4,095 cap counts accepted components. Bounding the terms above still
+needs a reduction from the actual transcript to the ideal oracle,
+including shared queries and discarded work, and a bound for failures
+outside that reduction. These lemmas do not turn the FF09 subtotal into a
+security level for the whole system.
 
 ### Layouts and work accounting
 
@@ -106,6 +199,7 @@ Lean table. For a standalone check, supply the SHA circuit's
 
 ```sh
 cd ../syscoin
+python3 -IB sha4_layout.py /path/to/out/layout.json
 python3 -IB lookup_inputs.py --sha-layout /path/to/out/layout.json \
   --unified-setup /path/to/unified-native.json | diff -u proofs/LookupInputs.lean -
 ```
