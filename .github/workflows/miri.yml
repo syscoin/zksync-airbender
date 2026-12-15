@@ -16,8 +16,11 @@ env:
 jobs:
   miri:
     name: Miri verifiers (native statement and both circuit modes)
-    runs-on: [matterlabs-ci-runner-high-performance]
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    # SYSCOIN: Run every case with bounded interpreter concurrency on a four-core VM.
+    timeout-minutes: 330
+    env:
+      MIRI_JOBS: "2"
     container:
       image: ubuntu:24.04
     defaults:
@@ -34,7 +37,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates cmake curl git libssl-dev pkg-config python3
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy, miri, rust-src
@@ -99,7 +102,7 @@ jobs:
             --package full_statement_verifier --features miri_fsv --test-target miri_native \
             --cases native140_erc20 rejects_trailing_statement_word rejects_partial_statement_word \
               rejects_missing_initialization rejects_noncanonical_mock_field rejects_mismatched_mock_challenge \
-            --jobs 6 \
+            --jobs "$MIRI_JOBS" \
             --output "$CARGO_TARGET_DIR/results/statements"
       - name: Run all canonical circuit cases in parallel
         run: |
@@ -108,7 +111,7 @@ jobs:
             --package verifier --features miri_circuits --test-target miri_circuits \
             --case-config compression_pessimistic_conjecture miri_compression miri_compression \
             --case-config compression_ethproofs_soundcalc miri_compression miri_compression \
-            --cases "${cases[@]}" --jobs 29 \
+            --cases "${cases[@]}" --jobs "$MIRI_JOBS" \
             --output "$CARGO_TARGET_DIR/results/circuits"
       - name: Check verifier_common helpers
         run: cargo miri test -p verifier_common --no-default-features --lib

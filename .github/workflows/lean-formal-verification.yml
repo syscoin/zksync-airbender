@@ -78,6 +78,7 @@ jobs:
             core.setOutput('relevant', !files || files.some(f => relevant.test(f.filename) || native.test(f.filename) || circuitArtifact.test(f.filename)));
             core.setOutput('native', !files || files.some(f => native.test(f.filename) || circuitArtifact.test(f.filename)));
 
+  # SYSCOIN: The hosted PR runner has four cores. Keep the separate kernel replay on its own host.
   lean_verify:
     name: lean_verify
     needs: scope
@@ -85,14 +86,14 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '17 2 * * *') ||
       (github.event_name == 'workflow_dispatch' && !inputs.kernel_replay) ||
       github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: [matterlabs-ci-runner-high-performance]
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     container:
       image: ubuntu:24.04
     env:
       # Peak memory grows with LEAN_NUM_THREADS (ci/README.md has the measured table); the repository variable
       # LEAN_CI_THREADS overrides the default for the runner class.
-      LEAN_NUM_THREADS: ${{ inputs.lean_threads || vars.LEAN_CI_THREADS || '8' }}
+      LEAN_NUM_THREADS: ${{ inputs.lean_threads || vars.LEAN_CI_THREADS || '4' }}
       MODULE_BUDGET_JOBS: ${{ vars.LEAN_CI_BUDGET_JOBS || '4' }}
       LEAN_RELEVANT: ${{ needs.scope.outputs.relevant }}
       LEAN_DIR: cs_formal_verification/lean
@@ -296,7 +297,7 @@ jobs:
     name: native_drift
     needs: [scope, lean_verify]
     if: needs.scope.outputs.native == 'true' && !inputs.kernel_replay
-    runs-on: [matterlabs-ci-runner-high-performance]
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: "4"
