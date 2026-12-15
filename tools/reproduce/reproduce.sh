@@ -1,6 +1,5 @@
 #!/bin/sh
-# Regenerate the verifier guest sources (both soundness modes) and rebuild every
-# committed verifier guest binary with the native toolchain.
+# SYSCOIN: Rebuild the supported guests. The archived L1 proofs bind historical ELFs.
 # Run from any directory; no Docker, no emulation.
 #
 # Reproducibility comes from the guest build setup itself (tools/gkr_verifier):
@@ -38,13 +37,13 @@ done
 #    the shared verifier/src/generated/common/ module. These are what the per-circuit
 #    verifiers and (through full_statement_verifier::imports::<mode>) the full-statement
 #    verifiers compile.
-# Both run from the workspace (its own toolchain); the generators skip themselves under
-# CI=1, so make sure it is unset here.
+# SYSCOIN: Use the same workspace toolchain and environment as a local rebuild.
 cd "$REPO_ROOT"
 unset CI
 if [ "$GENERATE_SOURCES" = 1 ]; then
     echo "==> regenerating the delegation parameters (both soundness modes)"
-    cargo test --release -p setups generate_delegation_circuits_artifacts
+    # SYSCOIN: Explicit regeneration must run under CI and on developer machines.
+    cargo test --release -p setups generate_delegation_circuits_artifacts -- --ignored
     if [ "$GENERATE_VERIFIERS" = 1 ]; then
         echo "==> regenerating the circuit verifiers (both soundness modes)"
         cargo test --release -p verifier_generator --test generate_verifiers
@@ -53,14 +52,12 @@ fi
 
 cd "$REPO_ROOT/tools/gkr_verifier"
 
-# Full-statement verifiers in both soundness modes and every recursive Blake variant.
+# SYSCOIN: The native registry contains only the three plain Sec152 guests.
 if [ "$FULL_STATEMENT_VERIFIERS" = 1 ]; then
-    # Build the independent 512 KiB-ROM L1 wrap guest before the recursive producer.
-    bash ../gkr_verifier_l1_wrap/dump_bin.sh
     ./dump_recursive_verifiers.sh
 fi
 
-# Standalone per-circuit verifiers (both soundness modes): every binary under src/bin/circuit_verifiers/.
+# SYSCOIN: Standalone Sec100 fixtures use Ext4 even for circuits with native Ext6 variants.
 if [ "$CIRCUIT_VERIFIERS" = 1 ]; then
     PER_CIRCUIT=""
     for m in src/bin/circuit_verifiers/*/; do

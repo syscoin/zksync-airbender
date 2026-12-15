@@ -11,9 +11,8 @@ fn repo_root() -> PathBuf {
 }
 
 fn fixture_rom(path: &std::path::Path) -> common_constants::rom::RomGeometry {
-    if path.file_name().and_then(|name| name.to_str())
-        == Some("fsv_unified_recursion_layer_sec_100_compression_final_wrap_special_opcodes_extension.elf")
-    {
+    // SYSCOIN: Only the archived EVM fixtures have the larger wrap ROM.
+    if path.file_name().and_then(|name| name.to_str()) == Some("wrap.elf") {
         L1_WRAP_ROM
     } else {
         REGULAR_ROM
@@ -24,11 +23,16 @@ fn fixture_rom(path: &std::path::Path) -> common_constants::rom::RomGeometry {
 /// `dump_bin.sh` scripts.
 fn artifact_dirs() -> Vec<PathBuf> {
     let root = repo_root();
-    let mut dirs = vec![
-        root.join("tools/gkr_verifier/full_statement_verifiers"),
-        root.join("tools/gkr_verifier/circuit_verifiers/pessimistic_conjecture"),
-        root.join("tools/gkr_verifier/circuit_verifiers/ethproofs_soundcalc"),
-    ];
+    let mut dirs = Vec::new();
+    // SYSCOIN: The ELF walk below is shallow. Include each mode for all three guest families.
+    for mode in ["pessimistic_conjecture", "ethproofs_soundcalc"] {
+        dirs.push(
+            root.join("tools/gkr_verifier/full_statement_verifiers")
+                .join(mode),
+        );
+        dirs.push(root.join("tools/gkr_verifier/circuit_verifiers").join(mode));
+        dirs.push(root.join("verifier_evm/tests/fixtures").join(mode));
+    }
     for base in [
         root.join("examples"),
         root.join("riscv_transpiler/examples"),
@@ -569,8 +573,8 @@ fn legacy_binaries_reject_text_that_is_not_a_prefix() {
 #[test]
 fn wrap_fsv_requires_wrap_rom_geometry() {
     for path in [
-        "tools/gkr_verifier/full_statement_verifiers/pessimistic_conjecture/fsv_unified_recursion_layer_sec_100_compression_final_wrap_special_opcodes_extension.elf",
-        "tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_100_compression_wrap_special_opcodes_extension.elf",
+        "verifier_evm/tests/fixtures/pessimistic_conjecture/wrap.elf",
+        "verifier_evm/tests/fixtures/ethproofs_soundcalc/wrap.elf",
     ] {
         let bytes = std::fs::read(repo_root().join(path)).unwrap();
         let image = read_elf_with_rom(&bytes, ElfReadMode::Legacy, L1_WRAP_ROM).unwrap();

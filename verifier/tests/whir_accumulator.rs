@@ -3,7 +3,7 @@ use field::{Field, FieldExtension};
 use verifier::add_sub_lui_auipc_mop::pessimistic_conjecture::common::{
     fold_whir_accumulator, push_whir_base_pow_entry, push_whir_pow_entry,
 };
-use verifier_common::whir::WhirAccumulator;
+use verifier_common::whir::{fold_base_openings, WhirAccumulator};
 
 fn ext(x: u64) -> E {
     E::from_array_of_base(core::array::from_fn(|i| F::new((x + i as u64) as u32)))
@@ -40,6 +40,8 @@ fn mixed_accumulator_matches_extension_reference_each_round() {
             s.square();
         }
         fold_whir_accumulator(&mut acc, alpha, &z);
+        // SYSCOIN: The generated verifier folds the base entries after the round.
+        fold_base_openings(acc.base_pow_entries.as_mut_slice(), &[alpha]);
         assert_eq!(acc.z_initial_idx, round + 1);
         assert_eq!(acc.z_initial_prefactor, initial_prefactor);
         for i in 0..=round {
@@ -57,6 +59,37 @@ fn mixed_accumulator_matches_extension_reference_each_round() {
                 reference[2 * i + 1]
             );
             assert_eq!(base_entry.coefficient, ext(101 + i as u64));
+        }
+    }
+}
+
+#[test]
+fn grouped_base_openings_match_extension_folds() {
+    let z: Vec<_> = (0..6).map(|i| ext(41 + i)).collect();
+    let challenges: Vec<_> = (0..6).map(|i| ext(73 + i)).collect();
+    for n in [0, 1, 2, 3, 6] {
+        let mut acc = WhirAccumulator::<F, E, 4, 4>::new(E::ONE);
+        for i in [0, 1, 5, 123_456_789] {
+            let point = F::new(i);
+            let coefficient = ext(11 + u64::from(i));
+            push_whir_base_pow_entry(&mut acc, point, coefficient);
+            push_whir_pow_entry(&mut acc, E::from_base(point), coefficient);
+        }
+        for &alpha in &challenges[..n] {
+            fold_whir_accumulator(&mut acc, alpha, &z);
+        }
+        fold_base_openings(acc.base_pow_entries.as_mut_slice(), &challenges[..n]);
+        assert_eq!(acc.base_pow_entries.len(), 4);
+        assert_eq!(acc.pow_entries.len(), 4);
+        for (base, extension) in acc
+            .base_pow_entries
+            .as_slice()
+            .iter()
+            .zip(acc.pow_entries.as_slice())
+        {
+            assert_eq!(E::from_base(base.current_scalar), extension.current_scalar);
+            assert_eq!(base.prefactor, extension.prefactor);
+            assert_eq!(base.coefficient, extension.coefficient);
         }
     }
 }

@@ -14,10 +14,12 @@ fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
     let mut dst = std::fs::File::create(path).unwrap();
     dst.write_all(content.to_string().as_bytes()).unwrap();
     drop(dst);
-    std::process::Command::new("rustfmt")
+    // SYSCOIN: An unformatted, partially regenerated tree is not reproducible.
+    assert!(std::process::Command::new("rustfmt")
         .arg(path)
         .status()
-        .ok();
+        .expect("run rustfmt on the generated verifier")
+        .success());
 }
 
 fn generate_common<MW: FieldWrapper>() {

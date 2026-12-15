@@ -73,7 +73,7 @@ jobs:
           rustup target add riscv32im-unknown-none-elf
           rustup component add llvm-tools
       - name: Install cargo-binutils
-        run: cargo install cargo-binutils --locked
+        run: cargo install cargo-binutils --version '=0.4.0' --locked
       - name: Fixture inventory, prover configs and canonical encoding
         run: |
           cargo test -p proof_fixtures --profile cli
@@ -109,6 +109,14 @@ jobs:
         run: |
           cargo test -p verifier --profile cli --test native --test mop_montgomery
           cargo test -p verifier --profile cli --test corruption rejects_corrupted_folding_and_ood_pow_nonces_ethproofs_bigint_with_extended_control
+      # SYSCOIN: Reproducible guest bytes can still disagree with the host's proof encoding.
+      - name: Replay archived circuit proofs on both guest modes
+        env:
+          RUST_MIN_STACK: 134217728
+        run: |
+          (cd tools/gkr_verifier && ./dump_bin.sh --blake special_opcodes_extension --zk-exit add_sub_lui_auipc_mop_ethproofs_soundcalc)
+          cargo test --locked -p verifier --profile cli --test transpiler -- --include-ignored --test-threads=1
+          cargo test --locked -p riscv_transpiler --profile cli --lib elf::tests:: -- --test-threads=1
       - name: Guest memory runtime
         run: cargo test -p riscv_common
 
@@ -250,13 +258,13 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          components: rustfmt
+          # SYSCOIN: dump_recursive_verifiers.sh selects the root nightly for the native guests.
+          components: rustfmt, rust-src, llvm-tools-preview
+          target: riscv32i-unknown-none-elf
           rustflags: ""
       - name: Setup
         run: |
           rustup set profile default
-          # `cargo objcopy` for the guest dumps (tools/gkr_verifier/dump_bin.sh); the guest
-          # toolchain itself is installed on demand from tools/gkr_verifier/rust-toolchain.toml.
           cargo install cargo-binutils --version '=0.4.0' --locked
 
       - name: Build fresh verifiers
@@ -357,27 +365,46 @@ jobs:
     needs: fixture_build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    container:
-      image: ubuntu:24.04
     env:
       RUST_MIN_STACK: 1073741824
     defaults:
       run:
         shell: bash
     steps:
-      - name: Install dependencies
+      # SYSCOIN: Even the empty-trace cap check proves 2^22 rows and peaks at 25.45 GiB.
+      # Reserve scratch space only on the disposable hosted VM, before checkout.
+      - name: Prepare memory for the CPU proof
+        if: runner.environment == 'github-hosted'
         run: |
-          apt-get update
-          # ca-certificates brings libssl3, which the CLI test executable loads.
-          apt-get install -y --no-install-recommends ca-certificates git python3
+          df -h /
+          total=$(awk '/^(MemTotal|SwapTotal):/ { kb += $2 } END { print int(kb / 1024) }' /proc/meminfo)
+          extra=$((30 * 1024 - total))
+          if (( extra > 0 )); then
+            swap=$(sudo mktemp /airbender-swap.XXXXXXXX)
+            sudo fallocate -l "${extra}M" "$swap"
+            sudo mkswap "$swap"
+            sudo swapon "$swap"
+          fi
+          free -h
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: fixture-executables
           path: fixture-executables/
       - name: CPU tests
         run: |
-          python3 - <<'PYTHON'
+          # SYSCOIN: Recreate fixture_build's absolute CARGO_MANIFEST_DIR for the six binaries.
+          name=${GITHUB_REPOSITORY#*/}
+          workspace="/__w/$name/$name"
+          docker run --rm -i -v "$GITHUB_WORKSPACE:$workspace" -w "$workspace" \
+            -e GITHUB_WORKSPACE="$workspace" -e RUST_MIN_STACK ubuntu:24.04 \
+            bash -eu -c '
+              apt-get update </dev/null
+              apt-get install -y --no-install-recommends ca-certificates git python3 time </dev/null
+              exec python3 -
+            ' <<'PYTHON'
           import json, os, pathlib, subprocess
 
           workspace = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
@@ -390,7 +417,8 @@ jobs:
               executable.chmod(0o755)
               package_dir = workspace / test["package_dir"]
               print(f"Running {test['name']} ({test['kind'][0]}) in {package_dir}", flush=True)
-              subprocess.run([str(executable), "--test-threads=1"], cwd=package_dir, check=True)
+              subprocess.run(["/usr/bin/time", "-f", "Peak RSS %M KiB, elapsed %e s",
+                              str(executable), "--test-threads=1"], cwd=package_dir, check=True)
           PYTHON
 
   fixture_build:

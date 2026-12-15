@@ -1,8 +1,7 @@
 # Building reproducible verifiers
 
-The verifier guest binaries under `tools/gkr_verifier` (`fsv_*` full-statement verifiers
-and the per-circuit profiled verifiers) are committed and must be byte-identical whoever
-rebuilds them. Run, from any directory:
+Rebuild the three registered native guests and the standalone circuit fixtures
+from the repository root. Each regenerated ELF must match its checked-in bytes.
 
 ```shell
 ./tools/reproduce/reproduce.sh
@@ -13,25 +12,46 @@ and `ethproofs_soundcalc`): the delegation circuits' setup parameters
 (`circuit_defs/setups/generated/delegation_parameters_<mode>.rs`, via the `setups` crate's
 `generate_delegation_circuits_artifacts` test) and every circuit's verifier
 (`verifier/src/generated/<circuit>/<mode>/`, via the `verifier_generator` crate's
-`generate_verifiers` test). Then it builds the binaries: the full-statement verifiers of both
-modes (`full_statement_verifiers/pessimistic_conjecture/` and `full_statement_verifiers/ethproofs_soundcalc/`, the set
-`verifier_common::fsv_binaries::FSV_REGISTRY` names) and the per-circuit verifiers.
-`--skip-generate-verifiers` keeps the circuit verifiers already in the tree; `build.sh` passes it
-because `recreate_verifiers.sh` has just regenerated them. `--skip-circuit-verifiers` builds
-only the full-statement verifiers; `--only-circuit-verifiers` builds only the per-circuit
-verifiers, from the generated sources already in the tree. CI checks the two sets in separate
-jobs. `build.sh` passes its arguments on to the script.
+`generate_verifiers` test). It builds the three plain Sec152 guests in
+`verifier_common::fsv_binaries::FSV_REGISTRY` and the per-circuit verifiers for both modes.
+The setup writer regenerates the six base entries with the registered native
+configuration for Ethproofs and Sec100 for the pessimistic mode. SHA has a
+separate native setup. Ordinary test runs leave these files untouched. To
+regenerate and check only the setup tables, run
+
+```shell
+cargo test --release -p setups generate_delegation_circuits_artifacts -- --ignored
+cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --test native_caps
+git diff --exit-code -- circuit_defs/setups/generated
+```
+
+The standalone Sec100 guests replay the Ext4 proof fixtures. In particular, BLAKE and
+Keccak CHI use the same fixture mode as their input proofs. The native full-statement
+verifiers select their Ext6 implementations separately.
+
+The other Sec100 full-statement images are historical. The [archived L1 wrap tests](../../verifier_evm/generated_contracts/README.md)
+use the two proof-specific images in `verifier_evm/tests/fixtures`.
+
+- `--skip-generate-verifiers` reuses the generated circuit verifiers and refreshes the delegation parameters. `build.sh` passes it after
+  `recreate_verifiers.sh` regenerates them.
+- `--skip-circuit-verifiers` builds only the registered native guests.
+- `--only-circuit-verifiers` builds only the standalone guests from existing generated sources.
+
+CI checks the two sets in separate jobs. `build.sh` passes its arguments on to the script.
 
 Cargo binary targets end in `_pessimistic_conjecture` or `_ethproofs_soundcalc`.
 The dump scripts remove the mode suffix from the ELF filename because the
 containing directory already identifies the mode.
 
-The build uses the native toolchain pinned by `tools/gkr_verifier/rust-toolchain.toml` (rustup
-installs it on first use, including the `rust-src` / `llvm-tools` components and the
-`riscv32i-unknown-none-elf` target) plus `cargo-binutils` for `cargo objcopy`:
+The registered guests use the nightly toolchain pinned at the repository root.
+Install its components from that directory. The standalone builds select
+`tools/gkr_verifier/rust-toolchain.toml` and its components through rustup.
+The native build also needs Python 3.11 or later.
 
 ```shell
-cargo install cargo-binutils --version '=0.4.0'
+rustup component add rust-src llvm-tools
+rustup target add riscv32i-unknown-none-elf
+cargo install cargo-binutils --version '=0.4.0' --locked
 ```
 
 No Docker or emulation is needed. The build is made host- and path-independent by:

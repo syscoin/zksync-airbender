@@ -166,9 +166,9 @@ pub fn draw_single_field_el_after_pow(ts: &mut TranscriptState) -> BabyBearExt4 
 pub fn dot_eq<const N: usize>(values: &[BabyBearExt4; N], eq: &[BabyBearExt4; N]) -> BabyBearExt4 {
     let mut result = BabyBearExt4::ZERO;
     for i in 0..N {
-        let mut t = unsafe { *values.get_unchecked(i) };
-        field_ops::mul_assign(&mut t, unsafe { eq.get_unchecked(i) });
-        field_ops::add_assign(&mut result, &t);
+        let value = unsafe { *values.get_unchecked(i) };
+        let weight = unsafe { *eq.get_unchecked(i) };
+        field_ops::add_assign_product(&mut result, &value, &weight);
     }
     result
 }
@@ -182,25 +182,31 @@ pub fn make_eq_poly<const M: usize, const N: usize>(
 ) {
     assert_eq!(N, 1 << M);
     unsafe { buf.set_unchecked(0, BabyBearExt4::ONE) };
-    let mut size = 1usize;
-    for idx in 0..M {
-        let c = unsafe { *challenges.get_unchecked(idx) };
-        let f1 = c;
-        let mut f0 = BabyBearExt4::ONE;
-        field_ops::sub_assign(&mut f0, &c);
-        let half = size;
-        for i in (0..half).rev() {
-            let prev = unsafe { *buf.get_unchecked(i) };
-            let mut left = prev;
-            let mut right = prev;
-            field_ops::mul_assign(&mut left, &f0);
-            field_ops::mul_assign(&mut right, &f1);
-            unsafe {
-                buf.set_unchecked(i, left);
-                buf.set_unchecked(i + half, right);
-            }
+    if M > 0 {
+        let right = unsafe { *challenges.get_unchecked(0) };
+        let mut left = BabyBearExt4::ONE;
+        field_ops::sub_assign(&mut left, &right);
+        unsafe {
+            buf.set_unchecked(0, left);
+            buf.set_unchecked(1, right);
         }
-        size *= 2;
+        let mut size = 2usize;
+        for idx in 1..M {
+            let c = unsafe { *challenges.get_unchecked(idx) };
+            let half = size;
+            for i in (0..half).rev() {
+                let prev = unsafe { *buf.get_unchecked(i) };
+                let mut right = prev;
+                field_ops::mul_assign(&mut right, &c);
+                let mut left = prev;
+                field_ops::sub_assign(&mut left, &right);
+                unsafe {
+                    buf.set_unchecked(i, left);
+                    buf.set_unchecked(i + half, right);
+                }
+            }
+            size *= 2;
+        }
     }
     unsafe { buf.set_len(N) };
 }
@@ -776,19 +782,6 @@ pub fn fold_whir_accumulator<const MAX_POW: usize, const MAX_OOD: usize>(
             let s = entry.current_scalar;
             let mut eq = one_minus_alpha;
             field_ops::add_assign_product(&mut eq, &alpha_coeff, &s);
-            field_ops::mul_assign(&mut entry.prefactor, &eq);
-            field_ops::square(&mut entry.current_scalar);
-        }
-        i += 1;
-    }
-    let n = acc.base_pow_entries.len();
-    let mut i = 0;
-    while i < n {
-        unsafe {
-            let entry = acc.base_pow_entries.get_unchecked_mut(i);
-            let s = entry.current_scalar;
-            let mut eq = one_minus_alpha;
-            field_ops::add_assign_product_with_base(&mut eq, &alpha_coeff, &s);
             field_ops::mul_assign(&mut entry.prefactor, &eq);
             field_ops::square(&mut entry.current_scalar);
         }

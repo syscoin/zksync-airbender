@@ -143,8 +143,18 @@ fn produce_verifier_setup_for_circuit(
     mode: circuit_common::SoundnessMode,
     worker: &Worker,
 ) -> verifier_common::DelegationCircuitSetupData<{ prover::definitions::DEFAULT_CAP_SIZE }> {
-    // the circuit's own config under `mode`: the geometry the prover commits the setup with
-    let cfg = circuit.prover_config_in_mode(security_level, mode);
+    // SYSCOIN: Commit the setup with the same geometry as the native verifier.
+    let cfg = match security_level {
+        SecurityLevel::Sec100 => circuit.prover_config_in_mode(security_level, mode),
+        SecurityLevel::Sec152 => {
+            assert_eq!(mode, circuit_common::SoundnessMode::EthproofsSoundnessCalc);
+            prover::gkr::prover_config::native140::config_for(
+                &circuit.compiled_circuit,
+                circuit.geometry.base_packing,
+                false,
+            )
+        }
+    };
     verifier_setup_with_config(circuit, &cfg, worker)
 }
 
@@ -174,6 +184,15 @@ fn verifier_setup_with_config(
     }
 }
 
+// SYSCOIN: Each mode has one output path. A Sec100 export to the native
+// path replaces the recursive verifier's BLAKE commitment.
+fn setup_level(mode: circuit_common::SoundnessMode) -> SecurityLevel {
+    match mode {
+        circuit_common::SoundnessMode::PessimisticConjecture => SecurityLevel::Sec100,
+        circuit_common::SoundnessMode::EthproofsSoundnessCalc => SecurityLevel::Sec152,
+    }
+}
+
 /// Serialize the delegation circuits' setup parameters (setup caps committed
 /// with the config of `mode`) to `generated/delegation_parameters_<mode>.rs`,
 /// included by `full_statement_verifier::delegation_circuits_setups::<mode>`.
@@ -185,6 +204,7 @@ pub fn dump_delegation_setups_for_verifier(
     use quote::quote;
     use quote::TokenStreamExt;
 
+    assert_eq!(security_level, setup_level(mode));
     let all_params = produce_verifier_setup_for_all_delegations(use_caches, security_level, mode);
     let mut streams = Vec::with_capacity(all_params.len());
     let num_circuits = all_params.len();
@@ -209,11 +229,6 @@ pub fn dump_delegation_setups_for_verifier(
         pub const DELEGATION_CIRCUITS_SETUP_PARAMS: [::verifier_common::DelegationCircuitSetupData<#cap_size>; #num_circuits] = [#full_stream];
     };
 
-    assert_eq!(
-        security_level,
-        SecurityLevel::Sec100,
-        "the delegation parameters are generated for 100 bits"
-    );
     write_and_fmt(
         &format!("generated/delegation_parameters_{}.rs", mode.file_suffix()),
         &description,
@@ -225,21 +240,20 @@ fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
     let mut dst = std::fs::File::create(path).unwrap();
     dst.write_all(content.to_string().as_bytes()).unwrap();
     drop(dst);
-    std::process::Command::new("rustfmt")
+    assert!(std::process::Command::new("rustfmt")
         .arg(path)
         .status()
-        .ok();
+        .expect("run rustfmt on delegation parameters")
+        .success());
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
-    use test_utils::skip_if_ci;
 
     #[test]
+    #[ignore = "writes committed delegation parameters"]
     fn generate_delegation_circuits_artifacts_sha256_group4() {
-        skip_if_ci!();
-
         // The native base stream appends SHA without changing either six-slot table.
         let worker = Worker::new();
         let sha = make_setup_for_delegation_circuit::<Sha256Group4DelegationCircuit>(true, &worker);
@@ -257,11 +271,10 @@ mod test {
     }
 
     #[test]
+    #[ignore = "writes committed delegation parameters"]
     fn generate_delegation_circuits_artifacts() {
-        skip_if_ci!();
-
         for &mode in circuit_common::SoundnessMode::ALL {
-            dump_delegation_setups_for_verifier(true, SecurityLevel::Sec100, mode);
+            dump_delegation_setups_for_verifier(true, setup_level(mode), mode);
         }
     }
 }
