@@ -174,8 +174,8 @@ variable {c : Checks} {s : Stage} {ls : List Layer} {out : Receipt} {seen : List
 theorem Accepted.run (a : Accepted c s ls out seen) : NC1.Run (counts ls) out.wire := by
   induction a with
   | app _ _ meter done _ => exact NC1.Run.base meter done
-  | step _ _ _ _ _ _ _ meter inh done _ ih =>
-    exact NC1.Run.step ih meter inh (advance_meter _) done
+  | step _ _ _ _ _ _ _ meter hInherit done _ ih =>
+    exact NC1.Run.step ih meter hInherit (advance_meter _) done
 
 theorem Accepted.decoded (a : Accepted c s ls out seen) :
     NC1.decode out.wire = some (s.state, (components ls).length) := by
@@ -184,9 +184,9 @@ theorem Accepted.decoded (a : Accepted c s ls out seen) :
   | app _ _ meter done _ =>
     obtain ⟨eq, limit⟩ := (NC1.scan_spec _ (by decide : 0 ≤ 4095)).mp meter
     simpa [counts, Stage.state, eq] using (NC1.finish_spec limit).mp done
-  | step prior _ _ _ _ _ _ meter inh done _ =>
+  | step prior _ _ _ _ _ _ meter hInherit done _ =>
     obtain ⟨_, decoded, _⟩ := prior.run.exact
-    obtain ⟨_, eq, limit⟩ := NC1.inherit_spec meter decoded inh
+    obtain ⟨_, eq, limit⟩ := NC1.inherit_spec meter decoded hInherit
     simpa [counts, eq, Nat.add_comm] using (NC1.finish_spec limit).mp done
 
 /-- Only statements along this particular path and its expected profile are compared. -/
