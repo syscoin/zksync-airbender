@@ -454,6 +454,13 @@ jobs:
           shutil.copy2(executables[0], "fixture-executables/canonical-producer")
           PYTHON
           cp target/release-thin/cli target/release-thin/fixture-codec fixture-executables/
+      # SYSCOIN: libtest succeeds with zero matches, including after a rename.
+      - name: Check native Ext6 equality table orientation
+        run: |
+          set -euo pipefail
+          test_name=gkr::sumcheck::eq_poly::eq_lsb_orientation_tests::flat_ext6_split_matches_product
+          ./fixture-executables/canonical-producer "$test_name" --exact --test-threads=1 --color never | tee equality-test.log
+          grep -Fqx "test $test_name ... ok" equality-test.log
       - name: Build CPU test executables
         run: |
           cargo test --profile release-thin -p execution_prover_model -p execution_prover \

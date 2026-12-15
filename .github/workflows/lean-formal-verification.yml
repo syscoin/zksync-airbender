@@ -88,14 +88,53 @@ jobs:
             core.setOutput('relevant', changed(affectsLean));
             core.setOutput('native', changed(affectsNative));
 
+  # SYSCOIN: The release binary embeds the checkout path. Reproduce it on
+  # the zkOS runner and hand the two pinned inputs to either proof replay.
+  release_guest:
+    needs: scope
+    if: needs.scope.outputs.relevant == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      ZKOS_REV: fe795895f441db4df8fa77307a090a09e8cb2951
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_DEBUG: "false"
+      ZKSYNC_USE_CUDA_STUBS: "true"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: syscoin/zksync-os
+          ref: ${{ env.ZKOS_REV }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+      - name: Build the pinned 5757 guest
+        run: |
+          set -euo pipefail
+          root=/home/runner/work/zksync-os/zksync-os
+          mkdir -p "$(dirname "$root")"
+          git clone --quiet --no-local --no-checkout "$GITHUB_WORKSPACE" "$root"
+          git -C "$root" checkout --quiet --detach "$ZKOS_REV"
+          cd "$root"
+          python3 zksync_os/reproduce/private_frame_guest.py --deployment 5757 "$root"
+          mkdir "$RUNNER_TEMP/guest"
+          cp zksync_os/dist/canonical_frame_5757/app.{bin,text} "$RUNNER_TEMP/guest/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-guest-5757
+          path: ${{ runner.temp }}/guest/
+          if-no-files-found: error
+
   # SYSCOIN: The hosted PR runner has four cores. Keep the separate kernel replay on its own host.
   lean_verify:
     name: lean_verify
-    needs: scope
+    needs: [scope, release_guest]
     if: >-
+      !cancelled() && needs.scope.result == 'success' && (
       (github.event_name == 'schedule' && github.event.schedule == '17 2 * * *') ||
       (github.event_name == 'workflow_dispatch' && !inputs.kernel_replay) ||
-      github.event_name == 'push' || github.event_name == 'pull_request'
+      github.event_name == 'push' || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     container:
@@ -123,6 +162,12 @@ jobs:
           apt-get install -y -q --no-install-recommends ca-certificates git
       - uses: actions/checkout@v4
         if: env.LEAN_RELEVANT == 'true'
+      - name: Fetch the compiled 5757 guest
+        if: env.LEAN_RELEVANT == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-guest-5757
+          path: ${{ runner.temp }}/guest
       - uses: ./.github/actions/lean-fv-setup
         if: env.LEAN_RELEVANT == 'true'
 
@@ -159,7 +204,7 @@ jobs:
         run: |
           cd "$LEAN_DIR"
           export PATH="$(lean --print-prefix)/bin:$PATH"
-          python3 -IB ../syscoin/check.py . --kernel
+          python3 -IB ../syscoin/check.py . --kernel --guest "$RUNNER_TEMP/guest"
       - name: Upload decoder oracle
         if: env.LEAN_RELEVANT == 'true'
         uses: actions/upload-artifact@v4
@@ -198,6 +243,7 @@ jobs:
 
   kernel_replay:
     name: kernel_replay
+    needs: release_guest
     if: >-
       (github.event_name == 'schedule' && github.event.schedule == '43 4 * * *') ||
       (github.event_name == 'workflow_dispatch' && inputs.kernel_replay)
@@ -226,6 +272,11 @@ jobs:
           python-version: "3.12"
       - name: Check the Python runtime
         run: python3 -c 'import tomllib'
+      - name: Fetch the compiled 5757 guest
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-guest-5757
+          path: ${{ runner.temp }}/guest
       - uses: ./.github/actions/lean-fv-setup
       - name: Check replay gate behavior
         run: python3 cs_formal_verification/ci/test_kernel_replay.py
@@ -278,7 +329,7 @@ jobs:
         run: |
           cd "$LEAN_DIR"
           export PATH="$(lean --print-prefix)/bin:$PATH"
-          python3 -IB ../syscoin/check.py . --kernel
+          python3 -IB ../syscoin/check.py . --kernel --guest "$RUNNER_TEMP/guest"
       - name: Bundled external checkers (advisory)
         id: external
         if: steps.required_kernel.outcome == 'success'

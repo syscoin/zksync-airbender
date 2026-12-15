@@ -68,8 +68,10 @@ python3 -IB ../syscoin/check.py . --kernel --guest /path/to/canonical_frame_5757
 The checker pins both SHA-256 digests and passes copies of the checked
 bytes to [the driver](inspect_guest.lean). It tests that the text is a
 word-aligned prefix of the loaded image and scans its 310,676 words for
-the exact 64 ordered instruction sites. Without the files it reports a
-skipped inventory. The driver runs Lean code outside the kernel. The
+the exact 64 ordered instruction sites. Both CI replay jobs require the
+guest built from the pinned zkOS revision. A local run without `--guest`
+reports a skipped inventory and cannot qualify the release image.
+The driver runs Lean code outside the kernel. The
 kernel checks what follows when that predicate holds for a given image.
 
 For an instruction fetched at a listed site, the extension reads x10–x12
