@@ -101,7 +101,7 @@ const INITIAL_NUM_QUERIES: usize = 328usize;
 #[doc = r" time for the build's blake implementation)."]
 const INITIAL_MERKLE_MULTIPROOF: bool =
     ::verifier_common::BLAKE_MODE.merkle_multiproofs(INITIAL_NUM_QUERIES, WHIR_CAP_SIZE);
-const INITIAL_POW_BITS: u32 = 16u32;
+const INITIAL_POW_BITS: u32 = 18u32;
 const INITIAL_DRAW_WORDS: usize = 208usize;
 const INITIAL_RS_DOMAIN_LOG2: usize = 21usize;
 const NUM_COSETS: usize = 2usize;
@@ -361,15 +361,15 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
 use super::common::EXT_DEGREE;
 use verifier_common::whir::{hash_leaf_data_into_state, verify_merkle_path};
 pub const NUM_INTERNAL_ROUNDS: usize = 3usize;
-const INTERNAL_QUERY_INDEX_BITS: [usize; NUM_INTERNAL_ROUNDS] = [21usize, 18usize, 16usize];
-const INTERNAL_NUM_COSETS: [usize; NUM_INTERNAL_ROUNDS] = [128usize, 512usize, 2048usize];
-const INTERNAL_NUM_COSETS_LOG2: [usize; NUM_INTERNAL_ROUNDS] = [7usize, 9usize, 11usize];
-const INTERNAL_COSET_TREE_SIZE: [usize; NUM_INTERNAL_ROUNDS] = [16384usize, 512usize, 32usize];
-const INTERNAL_RS_DOMAIN_LOG2: [usize; NUM_INTERNAL_ROUNDS] = [26usize, 23usize, 20usize];
-const MAX_INTERNAL_FOLD_STEPS: usize = 5usize;
-const MAX_INTERNAL_VALUES_PER_LEAF: usize = 32usize;
-const MAX_INTERNAL_NUM_QUERIES: usize = 42usize;
-const MAX_INTERNAL_DRAW_WORDS: usize = 32usize;
+const INTERNAL_QUERY_INDEX_BITS: [usize; NUM_INTERNAL_ROUNDS] = [21usize, 18usize, 15usize];
+const INTERNAL_NUM_COSETS: [usize; NUM_INTERNAL_ROUNDS] = [64usize, 128usize, 256usize];
+const INTERNAL_NUM_COSETS_LOG2: [usize; NUM_INTERNAL_ROUNDS] = [6usize, 7usize, 8usize];
+const INTERNAL_COSET_TREE_SIZE: [usize; NUM_INTERNAL_ROUNDS] = [32768usize, 2048usize, 128usize];
+const INTERNAL_RS_DOMAIN_LOG2: [usize; NUM_INTERNAL_ROUNDS] = [25usize, 22usize, 19usize];
+const MAX_INTERNAL_FOLD_STEPS: usize = 4usize;
+const MAX_INTERNAL_VALUES_PER_LEAF: usize = 16usize;
+const MAX_INTERNAL_NUM_QUERIES: usize = 52usize;
+const MAX_INTERNAL_DRAW_WORDS: usize = 40usize;
 #[doc = r" Bit `ir` set: this build opens internal round `ir + 1`'s queries"]
 #[doc = r" as a pruned Merkle multiproof (`BlakeMode::merkle_multiproofs`,"]
 #[doc = r" decided at compile time for the build's blake implementation)."]
@@ -397,7 +397,7 @@ const MAX_INTERNAL_ORACLE_DEPTH: usize = {
     }
     max
 };
-const INTERNAL_DRAW_WORDS: [usize; NUM_INTERNAL_ROUNDS] = [32usize, 24usize, 16usize];
+const INTERNAL_DRAW_WORDS: [usize; NUM_INTERNAL_ROUNDS] = [40usize, 32usize, 24usize];
 #[allow(unused_unsafe, clippy::too_many_arguments)]
 pub fn verify_internal_whir_round<I: NonDeterminismSource<BabyBearField>, E: ErrorCreator>(
     ts: &mut TranscriptState,
@@ -580,17 +580,17 @@ pub fn verify_internal_whir_round<I: NonDeterminismSource<BabyBearField>, E: Err
     }
 }
 const FINAL_FOLD_STEPS: usize = 4usize;
-const FINAL_NUM_QUERIES: usize = 22usize;
+const FINAL_NUM_QUERIES: usize = 34usize;
 const FINAL_VALUES_PER_LEAF: usize = 16usize;
 const FINAL_LEAF_EXT_WORDS: usize = FINAL_VALUES_PER_LEAF * EXT_DEGREE;
-const FINAL_QUERY_INDEX_BITS: usize = 14usize;
-const FINAL_RS_DOMAIN_LOG2: usize = 18usize;
-const FINAL_NUM_COSETS: usize = 8192usize;
-const FINAL_NUM_COSETS_LOG2: usize = 13usize;
-const FINAL_COSET_TREE_SIZE: usize = 2usize;
+const FINAL_QUERY_INDEX_BITS: usize = 12usize;
+const FINAL_RS_DOMAIN_LOG2: usize = 16usize;
+const FINAL_NUM_COSETS: usize = 512usize;
+const FINAL_NUM_COSETS_LOG2: usize = 9usize;
+const FINAL_COSET_TREE_SIZE: usize = 8usize;
 const FINAL_DRAW_WORDS: usize = 16usize;
-const FINAL_POW_BITS: u32 = 14u32;
-const FINAL_FOLDING_POW_BITS: u32 = 15u32;
+const FINAL_POW_BITS: u32 = 15u32;
+const FINAL_FOLDING_POW_BITS: u32 = 13u32;
 const FINAL_ORACLE_DEPTH_IDX: usize = 3usize;
 const FINAL_ORACLE_DEPTH: usize = WHIR_ORACLE_DEPTHS[FINAL_ORACLE_DEPTH_IDX];
 #[doc = r" Whether this build opens the final queries as a pruned Merkle"]

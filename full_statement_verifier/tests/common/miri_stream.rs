@@ -11,11 +11,11 @@ const OUTPUT_WORDS: usize = 16 + RECURSION_CHAIN_REGISTER_WORDS;
 // Pin the public statement independently of the generated mock stream.
 pub const ERC20: StatementOutput = (
     [
-        0x4f831a74, 0xd9503828, 0x2f83b972, 0x60b09ccc, 0xe4f4892a, 0xb311d74f, 0x3ef3a555,
-        0xabbe5993, 0xe7a296a1, 0x0fdd56fa, 0xff8ec991, 0x3af410ca, 0x0ce3c808, 0x29f02338,
-        0x45337683, 0xcd3e6c72,
+        0x4682db5b, 0x913b8960, 0xafff68f7, 0x1514219f, 0x1a0b3525, 0x575bd0c5, 0xd333d221,
+        0x12360f5c, 0xc1eb09ff, 0x40969ee2, 0x3a395eaf, 0x875db87c, 0x42f8ea47, 0x36ff8861,
+        0xf1e396fe, 0xe39e7ab5,
     ],
-    [0, 5, 0, 0xe601_2df3],
+    [0, 2, 0, 0xe601_0363],
 );
 
 pub fn encode(expected: &StatementOutput, nds: &[u32]) -> Vec<u8> {

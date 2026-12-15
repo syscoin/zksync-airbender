@@ -52,12 +52,12 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   input=()
   case "$name" in
     basic_fibonacci)
-      recursion=0x1cf084282b082455ea379944849689ba932a838bd86637ae95aeaf775534baef
-      digest=3bc2f1948a0c6171f278460b3f300ae061ac9c708e3d1ec307afca699a57bc43
+      recursion=0x56b72124435cae5d6d08b600836c41fd8faf1a9a7a2987b56e7cd8f4697844fb
+      digest=bb9b9468a5f3c22a8c6f4f5df01236002b02e54814923a9059a8e58e978f75ba
       ;;
     hashed_fibonacci)
-      recursion=0x51872d8fd3fb0759c4190b681ae07a57aa387c2c25fb261e97d5fd9f18233d15
-      digest=ec44c7c369a6920a3528d1b2b0c41a6626839f4a39d491faceeb88018b08e83b
+      recursion=0x814d1378915170d761f1b090fdd3e44853b6138d8b2245ab1f81ad5d710ef0cd
+      digest=3ec89c85603427ce0acd6c06f3bde1a362875b38b377a78131780fd4a991bc1d
       mkdir -p "$out"
       printf '0000000f00124f80' >"$out/input.txt"
       input=(--input-file "$out/input.txt")

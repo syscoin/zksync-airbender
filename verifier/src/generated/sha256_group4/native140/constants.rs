@@ -67,22 +67,22 @@ pub const DRAW_BUF_CAPACITY: usize = {
         lookup_after_pow
     }
 };
-pub const WHIR_FOLD_STEPS: [usize; 5usize] = [1usize, 5usize, 5usize, 4usize, 4usize];
-pub const WHIR_QUERIES: [usize; 5usize] = [328usize, 42usize, 32usize, 26usize, 22usize];
-pub const WHIR_POW_BITS: [u32; 5usize] = [16u32, 15u32, 16u32, 15u32, 14u32];
+pub const WHIR_FOLD_STEPS: [usize; 5usize] = [1usize, 4usize, 4usize, 4usize, 4usize];
+pub const WHIR_QUERIES: [usize; 5usize] = [328usize, 52usize, 44usize, 38usize, 34usize];
+pub const WHIR_POW_BITS: [u32; 5usize] = [18u32, 15u32, 15u32, 15u32, 15u32];
 #[doc = r" Per round: PoW bits gating each folding-challenge draw (0 = plain draws)."]
-pub const WHIR_FOLDING_POW_BITS: [u32; 5usize] = [0u32, 14u32, 14u32, 14u32, 15u32];
+pub const WHIR_FOLDING_POW_BITS: [u32; 5usize] = [0u32, 17u32, 16u32, 14u32, 13u32];
 #[doc = r" Per intermediate oracle: its out-of-domain sample count and the PoW"]
 #[doc = r" bits gating the OOD point draw (0 = a plain draw)."]
 pub const WHIR_NUM_OOD_SAMPLES: [usize; 4usize] = [1usize, 1usize, 1usize, 1usize];
-pub const WHIR_OOD_POW_BITS: [u32; 4usize] = [0u32, 0u32, 0u32, 0u32];
+pub const WHIR_OOD_POW_BITS: [u32; 4usize] = [8u32, 5u32, 2u32, 0u32];
 #[doc = r" Total OOD samples across the intermediate oracles (the accumulator's"]
 #[doc = r" out-of-domain entry capacity)."]
 pub const WHIR_OOD_ENTRIES: usize = 4usize;
-pub const LOOKUP_CHALLENGES_POW_BITS: u32 = 1u32;
-pub const BATCHED_PROXIMITY_POW_BITS: u32 = 0u32;
-pub const MAX_POW_ENTRIES: usize = 432usize;
-pub const FINAL_MONOMIALS_LEN: usize = 2usize;
+pub const LOOKUP_CHALLENGES_POW_BITS: u32 = 3u32;
+pub const BATCHED_PROXIMITY_POW_BITS: u32 = 2u32;
+pub const MAX_POW_ENTRIES: usize = 466usize;
+pub const FINAL_MONOMIALS_LEN: usize = 8usize;
 #[allow(dead_code)]
 pub const NUM_ORACLES: usize = 3usize;
 #[allow(dead_code)]
@@ -90,7 +90,7 @@ pub const ORACLE_NUM_COLS: [usize; 3usize] = [159usize, 651usize, 4usize];
 #[allow(dead_code)]
 pub const ORACLE_DEPTHS: [usize; 3usize] = [16usize, 16usize, 16usize];
 pub const TOTAL_ORACLE_COLS: usize = 814usize;
-pub const WHIR_ORACLE_DEPTHS: [usize; 4usize] = [17usize, 14usize, 12usize, 10usize];
+pub const WHIR_ORACLE_DEPTHS: [usize; 4usize] = [17usize, 14usize, 11usize, 8usize];
 pub const WHIR_CAP_SIZE: usize = 16usize;
 pub const WHIR_CAP_WORDS: usize = 128usize;
 use verifier_common::field::baby_bear::ext6::BabyBearExt6;

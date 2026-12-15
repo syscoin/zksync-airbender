@@ -7,7 +7,7 @@ delegation proof remain. No extra layer setting is required. The native proof
 is incompatible with the Sec100 and EVM settlement artifacts.
 
 The final verifier checks the NC1 counts in x29, including the last pair of
-components. The limits are 1,024 component proofs and 10 programs including
+components. The limits are 4,095 component proofs and 10 programs including
 the application. The recursion digest binds the program sequence. A caller
 must also match the output statement to independently committed batch inputs.
 Sec152 names the per-term parameter target. The accounting for individual
@@ -66,14 +66,31 @@ counts, query schedule or receipt key. The anchors are generated from the
 two setup trees as described in `native_sidecar/setup.rs` and checked against
 the pinned cap digests.
 
-The pipeline suite replays the raw 3,840-transfer proof from
-`fixtures/native/erc20_3840.le32` and checks the statement, recursion digest
-and counts. Its 1,403,572 bytes exclude the separate statement. The fixture
-uses the [experimental fee schedule](https://github.com/syscoin/zksync-os/commit/8f5f6c7c011bba23bd87f27134dcf874cf36a748).
-The application embeds build paths. Compare both image hashes below before
-using a rebuilt guest with this proof.
+The pipeline suite checks the statement, recursion digest and counts of
+the 320-transfer ERC-20 fixture in `fixtures/native/erc20_320.le32`.
+Its 1,406,164 bytes are little-endian u32 words. The prior count is 52.
+The final machine and delegation proofs bring the total to 54 components
+and five programs, including the application. The corresponding NC4 file
+is 1,272,278 bytes.
 
-## Benchmark reference
+The following hashes identify this fixture. The statement and recursion
+rows are the two 32-byte public outputs. All other rows are SHA-256 digests.
+
+```text
+app.bin     4db4cdfeb7ea2039bc687962bed9eb1e511d5baf14f5d4bd268e04b6e3375ae3
+app.text    037ed107b3d5bf0102a1e3ee162d28adcdb94d11bb5cd3e3888257b05b917481
+statement   5bdb824660893b91f768ffaf9f21141525350b1ac5d05b5721d233d35c0f3612
+recursion   ff09ebc1e29e9640af5e393a7cb85d8747eaf8426188ff36fe96e3f1b57a9ee3
+raw LE32    db83923d1011c2ed33ac5d75dde678899e0bcdbc493278efba0048e3e036ce94
+NC4         889d31ae4e124deed1d80bb09963ee67e75d17a6f1255ad5f8aa172c06a9175b
+```
+
+## Historical benchmark reference
+
+The measurements below used an earlier verifier and the
+[experimental fee schedule](https://github.com/syscoin/zksync-os/commit/8f5f6c7c011bba23bd87f27134dcf874cf36a748).
+The prefix test keeps these historical counts and end parameters for
+chain arithmetic. Use the fixture hashes above for current replay.
 
 These are single RTX 5090 measurements with synthetic signed ERC-20 transfers
 on the 5757 guest and experimental fee accounting. The one-pass build cut

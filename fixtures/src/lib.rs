@@ -51,8 +51,8 @@ pub fn root() -> PathBuf {
 
 /// Native Ext6 terminal proof shared by the VM, cost trace and pipeline checks.
 pub fn native_erc20() -> Vec<u32> {
-    let bytes = std::fs::read(root().join("fixtures/native/erc20_3840.le32")).unwrap();
-    assert_eq!(bytes.len(), 1_403_572);
+    let bytes = std::fs::read(root().join("fixtures/native/erc20_320.le32")).unwrap();
+    assert_eq!(bytes.len(), 1_406_164);
     let (words, tail) = bytes.as_chunks::<4>();
     assert!(tail.is_empty());
     words.iter().copied().map(u32::from_le_bytes).collect()
