@@ -15,16 +15,20 @@ production proof.
 
 | Area | Checked result | Remaining premises |
 | --- | --- | --- |
-| [Decoder](proofs/AppDecoder.lean) and [public rows](proofs/AppRows.lean) | The four-round SHA instruction has a distinct encoding. The decoder projection preserves the existing entries and gives the selected public rows. | The actual program, row export, memory semantics and guest execution must match that projection. |
+| [Decoder](proofs/AppDecoder.lean) and [public rows](proofs/AppRows.lean) | The four-round SHA instruction has a distinct encoding. The decoder projection preserves the existing entries and gives the selected public rows. | The exported rows and the executing guest must match the model. |
+| [SHA step](proofs/SHA4Execution.lean), [memory history](proofs/SHA4History.lean) and [guest inventory](proofs/SHA4Guest.lean) | On a valid call the active worker equations and frame conditions characterize the entire successor. The 24 word updates have an RV memory history. | Valid addresses, group selector, prior stamps, global ordering and correspondence with the emitted rows. |
 | [SHA worker](proofs/SHA4Worker.lean), [caller](proofs/SHA4Caller.lean) and [streaming](proofs/SHA4Prefix.lean) | The selected round equations, carry and byte constraints, grouped compression and cached prefix agree under their input relations. | Correct table membership, memory routing, padding and transcript callers. |
 | [Challenge sampling](proofs/Sampler.lean) and [field](proofs/BabyBear6.lean) | Six reduced words have at most 729 preimages for a field point. The field model and its encoding are explicit. | Uniform fresh source words and agreement with the implementation. |
 | [Main layers](proofs/NativeCircuit.lean), [implicit zero slots](proofs/ImplicitZero.lean) and [packing](proofs/Packed4Stage.lean) | Bounds on the reduction and layer games, including adaptive messages, slot order, zero claims and the four-way packing term. | Gate and coefficient interpretation, initial discrepancy and the commitment continuation. |
 | [Lookup families](proofs/LookupFamily.lean), [power check](proofs/LookupWork.lean) and [memory charge](proofs/SharedCharge.lean) | A nonzero signed field weight gives a nonzero cleared polynomial. The regular-pair count and the fresh work-word count are separate. | A fixed list with a genuine field mismatch, degree bounds, behavior at poles, the input bound for the memory argument and the Fiat–Shamir reduction. |
+| [Adaptive trials](proofs/FreshTrials.lean) | An adaptive schedule of ideal lookup and memory trials pays for each fresh draw through its first exceptional event. | Bind the real transcript and query count to those trials. The component limit counts included proofs only. |
+| [Consistent queries](proofs/QueryOracle.lean) | Over all finite uniform answer tables, even adaptive or discarded calls are covered by charging each distinct input once. | The test must be fixed by its input. Match the protocol to that oracle and bound all distinct queries, including final verification. |
 | [NC1](proofs/NC1.lean), [recursion](proofs/NativeChain.lean) and [billing](proofs/NativeWeights.lean) | A modeled valid chain charges each component once, including the final pair. Repeated programs count. The cumulative caps are 4,095 and ten. | Each execution and its links must be valid. The projection from the verifier must cover every occurrence. The ledger leaves additional errors explicit. |
 | [NC4](proofs/NC4Wire.lean), [raw replay](proofs/NC4RawReplay.lean) and [WHIR rows](proofs/WhirProgress.lean) | The modeled sparse wire and omitted coefficient replay preserve the specified input and state transitions. | Canonical decoding, exact setup, deterministic callbacks, Merkle binding, the WHIR estimates and correspondence to the Rust reader. |
 
-The [source manifest](source_hashes.json) fixes the verifier files used by
-the checks. [profile.py](profile.py) reads the generated constants and
+The [source manifest](source_hashes.json) pins the verifier, field arithmetic,
+SHA constants and selected VM, replay and witness sources used for
+correspondence checks. [profile.py](profile.py) reads the generated constants and
 reconstructs the reduction and layer routing, columns, degree charges and
 lookup work. [main_slots.py](main_slots.py) checks the indexing of 81
 main layers, including 49,617 projected pairs. These are structural
@@ -52,13 +56,49 @@ each printed axiom report and runs `leanchecker` on every module. The
 allowed axioms are `propext`, `Classical.choice` and `Quot.sound`. The
 inventory counts checks, including repeated references to declarations.
 
+### Compiled guest and SHA execution
+
+For the release guest at zkOS `fe795895`, pass the directory containing
+`app.bin` and `app.text`. From `cs_formal_verification/lean` run
+
+```sh
+python3 -IB ../syscoin/check.py . --kernel --guest /path/to/canonical_frame_5757
+```
+
+The checker pins both SHA-256 digests and passes copies of the checked
+bytes to [the driver](inspect_guest.lean). It tests that the text is a
+word-aligned prefix of the loaded image and scans its 310,676 words for
+the exact 64 ordered instruction sites. Without the files it reports a
+skipped inventory. The driver runs Lean code outside the kernel. The
+kernel checks what follows when that predicate holds for a given image.
+
+For an instruction fetched at a listed site, the extension reads x10–x12
+and checks both memory ranges and the group number. Its step preserves
+existing successful RV steps. With valid inputs it advances the PC by
+four, preserves the register file, ROM and input, and confines stores
+to the state and schedule words. Given an aligned instruction tick, the
+write occurs at tick + 3. The event time includes the initialization
+offset and equals tick + 4. Recovering every bit of a previous stamp
+requires a value below 2⁴⁸. The upstream memory history checks addresses
+and values. Its clock labels require the separate clock theorem.
+
+This establishes a single-step model and a static inventory. Executing
+the full guest, generating witness rows, proving correct port and table
+selection, and deriving global memory order from verifier acceptance
+remain separate obligations.
+
+### Layouts and work accounting
+
 [lookup_inputs.py](lookup_inputs.py) recomputes the 16 lookup degrees from
 the [layout counts](layouts.json). It reads 14 layouts from the checkout.
 For the two remaining families it checks the native trace sizes, recorded
 SHA counts and the unified export identity. The imported 2²³-row layout
 and the 2²⁴-row native export have the same per-row counts.
 
-To also check the two original layouts, supply the SHA circuit's
+The native setup CI job also checks the two fresh layouts when it runs.
+It finds the SHA layout in the exporter's Cargo build messages, checks
+the uncached unified export and compares the resulting counts with the
+Lean table. For a standalone check, supply the SHA circuit's
 [build output](../../circuit_defs/sha256_group4/build.rs) and the uncached
 [native setup export](../lean/artifacts/setup/README.md#syscoin-unified-profiles).
 
@@ -67,6 +107,35 @@ cd ../syscoin
 python3 -IB lookup_inputs.py --sha-layout /path/to/out/layout.json \
   --unified-setup /path/to/unified-native.json | diff -u proofs/LookupInputs.lean -
 ```
+
+For the ideal trial bound, choose a lookup family, memory test or idle
+step using only earlier replies. The exceptional set must already meet
+its uncredited bound. A fresh draw supplies independent uniform work
+and challenge coordinates. The [path budget](proofs/FreshTrials.lean)
+charges each live branch through its first hit, including discarded
+candidates. On nonempty support with one test per fresh trial,
+the probability of any hit in `q` trials is at most
+`q × 25433366102802432 / 2^209`. This bound covers the two specified
+event classes. It charges every fresh try up to the first hit,
+including a try that failed its work check.
+
+[QueryOracle](proofs/QueryOracle.lean) samples a whole finite table
+of independent uniform reply vectors. Fix the strategy's random coins.
+It can repeat a query, abandon a candidate, or choose its next input
+from all previous replies. Each input fixes a single test in advance.
+Swapping the reply at an input cannot change whether it is ever
+queried. Double counting gives the same bound for up to `q` calls,
+including final verification. Repeats consume calls but reuse replies.
+If every table leads to at most `r` distinct inputs within those calls,
+`r` can replace `q` in the multiplier. The weighted bound averages
+the total price of distinct inputs across the uniform tables.
+
+The 4,095 accepted-component cap supplies no such query bound. Neither
+model discounts an event conditioned on already passing its work
+check. Applying these results to the real Fiat–Shamir transcript still
+requires binding the tests to their inputs, analyzing chained digest
+expansion and shared prefixes, and connecting acceptance to the events.
+Both models use classical queries.
 
 The [tuple argument](proofs/LookupTuple.lean) binds width and degree to
 fixed field tuples, padded to the declared width. A discrepancy must remain

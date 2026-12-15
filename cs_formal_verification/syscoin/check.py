@@ -2,6 +2,7 @@
 """Check the supplemental proofs against the built Airbender Lean workspace."""
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -20,6 +21,31 @@ def run(args, *, cwd=ROOT, env=None):
     if result.returncode:
         sys.exit(f"{' '.join(map(str, args))} returned {result.returncode}\n{result.stdout[-2400:]}")
     return result.stdout
+
+
+# SYSCOIN: The decoder covers only the text prefix. Pin both it and
+# the loaded ROM so unrelated byte changes cannot reuse a site inventory.
+GUEST = {
+    "app.bin": "42b99d0cfe51688ad200d0d9d804810b959f8af153892e7a9dda2b437a26ab7c",
+    "app.text": "eeef798d4bccd6aa639fed7f3fd52911ee4be79bda1411e75cf5153ef177e82f",
+}
+
+
+def read_guest(directory):
+    blobs = {}
+    for name, expected in GUEST.items():
+        raw = (directory / name).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected:
+            sys.exit(f"Wrong fe795895 guest input: {name}")
+        blobs[name] = raw
+    return blobs
+
+
+def check_guest(blobs, temp, workspace, env):
+    for name, data in blobs.items():
+        (temp / name).write_bytes(data)
+    print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_guest.lean",
+               temp / "app.bin", temp / "app.text"], cwd=workspace, env=env), end="", flush=True)
 
 
 def modules():
@@ -55,7 +81,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("lean", type=Path, help="the built cs_formal_verification/lean directory")
     p.add_argument("--kernel", action="store_true", help="also run leanchecker on each module")
+    p.add_argument("--guest", type=Path, help="check the fe795895 app.bin and app.text directory")
     args = p.parse_args()
+    blobs = read_guest(args.guest) if args.guest is not None else None
     workspace = args.lean.resolve(strict=True)
     inventory = json.loads((ROOT / "roots.json").read_text())
     files = list(modules())
@@ -95,7 +123,11 @@ def main():
                 run(["leanchecker", name], cwd=workspace, env=env)
             checked.append(name)
             print(f"PASS {name} {n} roots"+(" and kernel replay" if args.kernel else ""), flush=True)
-        print(f"PASS {len(checked)} modules, {total} explicit audit roots")
+        print(f"PASS {len(checked)} modules, {total} explicit audit roots", flush=True)
+        if blobs is not None:
+            check_guest(blobs, Path(temp), workspace, env)
+        else:
+            print("SKIP compiled guest inventory (supply --guest DIRECTORY)")
 
 
 if __name__ == "__main__":

@@ -110,7 +110,7 @@ def roundK : List Nat :=
    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]
 
-/-- Supplied FIPS 180-4 §4.2.2 prime list. Primality and enumeration are external. -/
+/-- FIPS 180-4 §4.2.2 prime list. SHA4Constants proves primality and enumeration. -/
 def primeTable : List Nat :=
   [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53,
    59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131,

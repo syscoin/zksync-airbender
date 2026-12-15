@@ -123,6 +123,14 @@
     "lift_continuation",
     "play_bound"
   ],
+  "FreshTrials": [
+    "priced",
+    "path_budget",
+    "ceiling",
+    "fits_peak",
+    "query_bound",
+    "prices"
+  ],
   "Gkr": [
     "cubic_eval",
     "cubic_degree",
@@ -599,6 +607,16 @@
     "native_blake_packed",
     "native_blake_ledger"
   ],
+  "QueryOracle": [
+    "count",
+    "first",
+    "factor",
+    "accounting",
+    "bounded",
+    "answer_cost",
+    "distinct",
+    "calls"
+  ],
   "Reduction": [
     "next_point",
     "next_all",
@@ -664,6 +682,25 @@
     "initial",
     "round_bits"
   ],
+  "SHA4Execution": [
+    "ram_ext",
+    "frame_ext",
+    "step_iff",
+    "ptr_exact",
+    "prefix_word",
+    "byte_frame",
+    "state_frame",
+    "fetch_ok",
+    "dispatch",
+    "unchanged",
+    "outcome",
+    "next_frame",
+    "post_frame",
+    "post_word",
+    "slot",
+    "active_iff",
+    "checked_call"
+  ],
   "SHA4Field": [
     "from_fields",
     "packed_fields",
@@ -673,6 +710,23 @@
     "sigma_raw_iff",
     "choice_iff",
     "majority_iff"
+  ],
+  "SHA4Guest": [
+    "inventory",
+    "bounds",
+    "public_row",
+    "all_sites",
+    "here",
+    "successor",
+    "call"
+  ],
+  "SHA4History": [
+    "unpack",
+    "apply_word",
+    "size",
+    "clock",
+    "prefix_history",
+    "history_step"
   ],
   "SHA4Packed": [
     "join_at",
