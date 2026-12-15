@@ -59,24 +59,33 @@ jobs:
         id: scope
         with:
           script: |
+            // SYSCOIN: The live PR file list may belong to a later push. Compare the
+            // event revisions and run both jobs if the change list is incomplete.
             let files;
-            if (context.eventName === 'pull_request') {
-              files = await github.paginate(github.rest.pulls.listFiles, {
-                ...context.repo, pull_number: context.issue.number, per_page: 100
-              });
-              if (files.length >= 3000) files = undefined;
-            } else if (context.eventName === 'push' && !/^0+$/.test(context.payload.before)) {
-              const comparison = await github.rest.repos.compareCommitsWithBasehead({
-                ...context.repo, basehead: `${context.payload.before}...${context.sha}`
-              });
-              files = comparison.data.files;
-              if (files.length >= 300) files = undefined;
+            const pr = context.payload.pull_request;
+            const base = context.eventName === 'pull_request' ? pr?.base?.sha :
+              context.eventName === 'push' ? context.payload.before : null;
+            const head = context.eventName === 'pull_request' ? pr?.head?.sha : context.sha;
+            if (base && head && !/^0+$/.test(base)) {
+              try {
+                const {data} = await github.rest.repos.compareCommitsWithBasehead({
+                  ...context.repo, basehead: `${base}...${head}`
+                });
+                if (Array.isArray(data.files) && data.files.length < 300) files = data.files;
+              } catch (error) {
+                core.warning('Unable to compare event revisions. Checking all Lean inputs.');
+              }
             }
             const native = /(?:\.rs$|(?:^|\/)Cargo\.[^/]+$|^rust-toolchain(?:\.toml)?$)|^(?:cs\/|cs_formal_verification\/lean\/|tools\/gkr_verifier\/|\.github\/workflows\/(?:ci|lean-formal-verification)\.yml$)/;
             const circuitArtifact = /^circuit_defs\/(?:[^/]+\/)+generated\/(?:layout|ssa)\.json$/;
             const relevant = /^(cs_formal_verification\/|cs\/compiled_circuits\/|\.github\/(workflows\/(?:ci|lean-formal-verification)\.yml|actions\/lean-fv-setup\/))/;
-            core.setOutput('relevant', !files || files.some(f => relevant.test(f.filename) || native.test(f.filename) || circuitArtifact.test(f.filename)));
-            core.setOutput('native', !files || files.some(f => native.test(f.filename) || circuitArtifact.test(f.filename)));
+            // SYSCOIN: The WHIR replay also pins a Python adapter outside the Lean tree.
+            const adapter = 'prover/src/gkr/prover_config/example_configs/soundcalc/whir_schedule_search.py';
+            const affectsNative = path => native.test(path) || circuitArtifact.test(path);
+            const affectsLean = path => path === adapter || relevant.test(path) || affectsNative(path);
+            const changed = test => !files || files.some(f => test(f.filename) || (f.previous_filename && test(f.previous_filename)));
+            core.setOutput('relevant', changed(affectsLean));
+            core.setOutput('native', changed(affectsNative));
 
   # SYSCOIN: The hosted PR runner has four cores. Keep the separate kernel replay on its own host.
   lean_verify:
@@ -144,6 +153,12 @@ jobs:
       - name: verify.sh
         if: env.LEAN_RELEVANT == 'true'
         run: cs_formal_verification/ci/lean-ci.sh time verify
+      - name: Check Syscoin native statements and replay their proofs
+        if: env.LEAN_RELEVANT == 'true'
+        run: |
+          cd "$LEAN_DIR"
+          export PATH="$(lean --print-prefix)/bin:$PATH"
+          python3 -IB ../syscoin/check.py . --kernel
       - name: Upload decoder oracle
         if: env.LEAN_RELEVANT == 'true'
         uses: actions/upload-artifact@v4
@@ -258,6 +273,11 @@ jobs:
             echo "::error::bwrap cannot sandbox on this runner: the required export axiom audit did not run"
             exit 1
           fi
+      - name: Check Syscoin native statements and replay their proofs
+        run: |
+          cd "$LEAN_DIR"
+          export PATH="$(lean --print-prefix)/bin:$PATH"
+          python3 -IB ../syscoin/check.py . --kernel
       - name: Bundled external checkers (advisory)
         id: external
         if: steps.required_kernel.outcome == 'success'

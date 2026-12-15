@@ -15,19 +15,40 @@ arguments does not establish a security level for the entire protocol.
 
 ## Build and check
 
-Use the pinned Rust nightly. Rebuilding the checked-in RISC-V guests also
-requires rust-src, llvm-tools-preview, cargo-binutils and Python 3.11 or later.
+Use the pinned Rust nightly. Regeneration rewrites the verifier catalogue
+and the RISC-V binaries. Run it in a disposable checkout with rustfmt,
+rust-src, llvm-tools-preview, cargo-binutils, shasum and Python 3.11 or
+later. Skip this step to test the checked-in files directly.
 
 ```sh
 export RUST_MIN_STACK=134217728
 cargo test --locked --profile release-thin -p verifier_generator --test generate_verifiers -- native140_catalogue --exact
 tools/gkr_verifier/dump_recursive_verifiers.sh
+```
+
+### Check the existing fixtures
+
+The unified test checks the encoded length and native round trip. The
+setup test checks the two pinned anchors. The NC4 digest below comes
+from the separate exported artifact.
+
+```sh
+export RUST_MIN_STACK=134217728
 cargo test --locked --profile release-thin -p verifier_generator --test link_native140
 cargo test --locked --profile release-thin -p prover --test check_memory --test native_ext6
-cargo test --locked --profile release-thin -p full_statement_verifier --test native_count --test nc1_prefix_splice
+cargo test --locked --profile release-thin -p full_statement_verifier --features host_utils --test native_count --test nc1_prefix_splice --test unified
+cargo test --locked --profile release-thin -p full_statement_verifier --features host_utils --lib native_sidecar::setup::pinned_setup_caps -- --exact
 cargo test --locked --profile release-thin -p prover_pipeline --lib -- --test-threads=1
 cargo build --locked --profile release-thin -p cli
 ```
+
+### Produce a fresh export
+
+Use the [native settlement procedure](../tools/cli/README.md#native-settlement)
+to generate `proof.zlib` from the assigned witness and approved guest. The
+LE32 test vector contains decoded proof words. It cannot replace the
+compressed artifact. The example zkOS guest in this checkout has different
+bytes from the fixture.
 
 For a portable CUDA worker, add `--features gpu,embedded_fsv` to the CLI
 build. Both builds use the same counted profile. Derive trusted parameters
@@ -84,6 +105,37 @@ recursion   ff09ebc1e29e9640af5e393a7cb85d8747eaf8426188ff36fe96e3f1b57a9ee3
 raw LE32    db83923d1011c2ed33ac5d75dde678899e0bcdbc493278efba0048e3e036ce94
 NC4         889d31ae4e124deed1d80bb09963ee67e75d17a6f1255ad5f8aa172c06a9175b
 ```
+
+## Historical measurements on one synthetic workload
+
+The [FF09 ledger](../cs_formal_verification/syscoin/LOOKUP_BUDGET.md) compares
+the earlier 1,024-component limit with the 4,095-component limit. At 4,095
+components and ten programs, the scheduled algebraic terms give 140.403488
+modeled bits. With lookup work credit removed they give 138.144399. WHIR
+work and the shared 19-bit memory work credit remain fixed. The separate
+[Lean checks](../cs_formal_verification/syscoin/README.md) describe the
+assumptions and coverage.
+
+Both runs below used one RTX 5090, the same 320-transfer witness, the
+[34194ed6 guest](https://github.com/syscoin/zksync-os/commit/34194ed65f27c15beb460c536b4ee3474fdb641d)
+and identical public outputs for the application. The recursion digests
+differ. Each proof counted 54 components and five programs.
+
+| Profile | First job | Two warm jobs | NC4 bytes | Warm Core median |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier | 42.453 s | 23.499 s, 23.530 s | 1,272,861 | 4.119 ms |
+| FF09 | 42.512 s | 23.610 s, 23.588 s | 1,272,278 | 4.113 ms |
+
+The [six runs and binary digests](native_ext6_erc320.json) identify the
+experimental builds. The earlier and FF09 source trees differ from their
+respective verifier revisions in 18 and 11 paths. The measured builds share
+the corresponding verifier schedules. Release binaries need a separate run.
+
+GPU times include export. The first job starts the worker. The two warm
+observations per profile do not establish a repeatable speed difference.
+The separate Core measurements time the in-memory verifier call on Apple
+Silicon with three sessions of 192 pairs after warmup. Neither test measures
+settlement, capacity near the limit or throughput on a newer guest.
 
 ## Historical benchmark reference
 

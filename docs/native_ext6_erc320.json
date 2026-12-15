@@ -1,0 +1,84 @@
+{
+  "workload": "320 compact ERC-20 transfers, synthetic input",
+  "gpu": "RTX 5090",
+  "guest": "34194ed65f27c15beb460c536b4ee3474fdb641d",
+  "cycles": 178547480,
+  "statement": "0x5bdb824660893b91f768ffaf9f21141525350b1ac5d05b5721d233d35c0f3612",
+  "witness_sha256": "0cd2814be00269147bbd75caeeb0cffb7194f7429ebf3d3385606569c46b27fb",
+  "components": 54,
+  "programs": 5,
+  "profiles": {
+    "earlier": {
+      "build_tree": "3e75b745aeaf92386d2af29377ff38c13e5f4c1c",
+      "verifier_revision": "cec8f1567e3242776b6d63fa5d324750503583bb",
+      "differing_paths": 18,
+      "binary_sha256": {
+        "exporter": "cff4dde42633c00e84aee520c06312017fb56847af89130a1231b42c5ccd4bc4",
+        "reader": "7646d3ff42dd73bfb7746185406812ffa8e6816b672302f42aa78d1c99656916",
+        "gpu": "50daf5597ef630d9cd5bb68d7c9109950b3c76188826173a72d588eaecb514ea"
+      },
+      "recursion": "0x923addb7af69f5d66778eab877c1166f9d1207915e9c859bcb4a5852a7b11d68",
+      "proof_sha256": "e89aa8ae0a1c0c2b999879b8bf672e04681a2b5d3b4bec858138be63d4c615fc",
+      "proof_zlib_bytes": 2435976,
+      "decoded_bytes": 1300652,
+      "nc4_bytes": 1272861,
+      "nc4_sha256": "264cf55b75b921477a7bacb35770aae4b1d6b794c6491ecb5893f997bb49e212",
+      "timings": [
+        {
+          "job": "stream-first",
+          "ready_ms": 42111.941,
+          "export_ms": 340.567,
+          "through_export_ms": 42452.548
+        },
+        {
+          "job": "warm-01",
+          "ready_ms": 23161.105,
+          "export_ms": 337.508,
+          "through_export_ms": 23498.665
+        },
+        {
+          "job": "warm-02",
+          "ready_ms": 23189.3,
+          "export_ms": 340.931,
+          "through_export_ms": 23530.272
+        }
+      ]
+    },
+    "FF09": {
+      "build_tree": "ba21616fb06245285ff8b42245fc02ebe22144fa",
+      "verifier_revision": "e39610a689442d72f86576f8684bf3753fe11019",
+      "differing_paths": 11,
+      "binary_sha256": {
+        "exporter": "415ed2e797b0c9c77fcce0565d4e3b6750ad045d73fe4cf713e7d54b7e72ef2b",
+        "reader": "7bf639307d39e60b76d1ffcdd4cf4116bb17d2e7c2249da0d8e62272c97a3f9c",
+        "gpu": "c3a9f2ea79d39083cd095e962b7b9192af2da9a1ef39960cd2194edcb9e1a148"
+      },
+      "recursion": "0xff09ebc1e29e9640af5e393a7cb85d8747eaf8426188ff36fe96e3f1b57a9ee3",
+      "proof_sha256": "e41e10d8a42dd2264300d773c7859320e63860d59cbc1b74a567a171063b7388",
+      "proof_zlib_bytes": 2431884,
+      "decoded_bytes": 1299308,
+      "nc4_bytes": 1272278,
+      "nc4_sha256": "889d31ae4e124deed1d80bb09963ee67e75d17a6f1255ad5f8aa172c06a9175b",
+      "timings": [
+        {
+          "job": "stream-first",
+          "ready_ms": 42170.909,
+          "export_ms": 341.221,
+          "through_export_ms": 42512.171
+        },
+        {
+          "job": "warm-01",
+          "ready_ms": 23270.149,
+          "export_ms": 339.992,
+          "through_export_ms": 23610.18
+        },
+        {
+          "job": "warm-02",
+          "ready_ms": 23244.536,
+          "export_ms": 343.532,
+          "through_export_ms": 23588.109
+        }
+      ]
+    }
+  }
+}
