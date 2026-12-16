@@ -8,6 +8,7 @@ import SharedCharge
 import NC4Bounds
 import NativeWeights
 import SHA4Constants
+import SHA4Fields
 
 /-! SYSCOIN. Load the individual proofs in one kernel environment. Each
 argument states its own premises about the surrounding protocol. -/

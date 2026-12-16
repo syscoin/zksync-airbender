@@ -1,6 +1,8 @@
 {
   "blake2s_u32/src/lib.rs": "d32f593f3c1cdf4e9ea8f8d634646315f9325aa65d012aedbb6a96663f3b6558",
   "circuit_defs/sha256_group4/build.rs": "87c2815126f25cc902a4b94cc51f873ce5083c762f667e30401ed582dbc17582",
+  "circuit_defs/sha256_group4/tests/abc.fields.le32": "b656447beaa846cc09fe5df2f391f199039487b55965c194d991df3f451513c7",
+  "circuit_defs/sha256_group4/tests/abc.rows": "a049ad0c3b40d142924417e36af9d3a55e522ce50fab50d4c364f27722b7cad9",
   "common_constants/src/delegation_types/sha256_group4.rs": "47f9ffc58df6ef0e72a9567f944eb5acbc85f244e1279c80b2553457e487d18a",
   "common_constants/src/timestamps.rs": "d7f7d05801d62bc1a6638a78b03d8a14d8207cdc21c1c04d626b554d787c07c7",
   "cs/src/definitions/constants.rs": "c9ba599128ba98d3f6ebf8a081021a8c48a0011faeb568ca94587c1fc0d732d1",

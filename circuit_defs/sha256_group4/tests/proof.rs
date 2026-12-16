@@ -2,6 +2,8 @@
 //! Balancing them against CPU and RAM requires the full machine proof.
 #![feature(allocator_api)]
 mod check;
+#[path = "../../../riscv_transpiler/examples/sha256_group4_rows/encode.rs"]
+mod encode;
 #[allow(unexpected_cfgs)]
 #[path = "../../../verifier/src/generated/sha256_group4/native140/mod.rs"]
 mod verifier;
@@ -79,18 +81,25 @@ fn abc_trace() -> [Row; 16] {
     rows
 }
 
-// Guest replay format: little-endian invocation time followed by 3 register
-// and 24 RAM records, each (read: u32, write: u32, previous timestamp: u64).
 fn rows() -> Vec<Row> {
     let Some(path) = std::env::var_os("SHA256_GROUP4_ROWS") else {
         return abc_trace().to_vec();
     };
-    const WIDTH: usize = 8 + (3 + 24) * 16;
     let bytes = std::fs::read(path).unwrap();
+    let rows = decode_rows(&bytes).expect("expected complete rows for one nonempty SHA component");
+    println!("Guest G4 calls: {}", rows.len());
+    rows
+}
+
+// Guest replay format: little-endian invocation time followed by 3 register
+// and 24 RAM records, each (read: u32, write: u32, previous timestamp: u64).
+fn decode_rows(bytes: &[u8]) -> Option<Vec<Row>> {
+    const WIDTH: usize = 8 + (3 + 24) * 16;
     let (records, tail) = bytes.as_chunks::<WIDTH>();
-    assert!(tail.is_empty() && !records.is_empty() && records.len() < (1 << 20));
-    println!("Guest G4 calls: {}", records.len());
-    records
+    if !tail.is_empty() || records.is_empty() || records.len() >= (1 << 20) {
+        return None;
+    }
+    let rows = records
         .iter()
         .map(|record| {
             let mut row = Row::empty();
@@ -108,7 +117,20 @@ fn rows() -> Vec<Row> {
             }
             row
         })
-        .collect()
+        .collect();
+    Some(rows)
+}
+
+#[test]
+fn guest_rows_round_trip_and_reject_incomplete_records() {
+    let rows = abc_trace();
+    let mut bytes = Vec::new();
+    encode::write_rows(&mut bytes, &rows).unwrap();
+    // SYSCOIN: Lean reads the same regression vector as the component prover.
+    assert_eq!(bytes.as_slice(), include_bytes!("abc.rows"));
+    assert_eq!(decode_rows(&bytes).unwrap(), rows);
+    assert!(decode_rows(&[]).is_none());
+    assert!(decode_rows(&bytes[..bytes.len() - 1]).is_none());
 }
 
 #[test]

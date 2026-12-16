@@ -774,6 +774,18 @@
     "choice_iff",
     "majority_iff"
   ],
+  "SHA4Fields": [
+    "row_bounds",
+    "exact_words",
+    "ranges",
+    "bits",
+    "selector_gates",
+    "pointer_gates",
+    "same_iff",
+    "stamp_exact",
+    "accepted",
+    "linked_step"
+  ],
   "SHA4Guards": [
     "pack_split",
     "pack_range",
@@ -851,6 +863,21 @@
     "cached_hash",
     "one_output",
     "split_invariant"
+  ],
+  "SHA4Replay": [
+    "equalWords_iff",
+    "output_iff",
+    "projected_iff",
+    "valid",
+    "checked",
+    "step",
+    "checked_block",
+    "compression",
+    "complete",
+    "row_end",
+    "accepted_row",
+    "accepted_active",
+    "accepted_compression"
   ],
   "SHA4Selected": [
     "sameTable",

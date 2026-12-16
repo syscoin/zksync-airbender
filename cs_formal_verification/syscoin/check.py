@@ -48,6 +48,17 @@ def check_guest(blobs, temp, workspace, env):
                temp / "app.bin", temp / "app.text"], cwd=workspace, env=env), end="", flush=True)
 
 
+def check_sha4_sample(workspace, env):
+    # SYSCOIN: Rust re-encodes the abc trace in the proof test. Pair those
+    # bytes with the pinned local witness sample for the same 16 rows.
+    tests = ROOT.parents[1] / "circuit_defs/sha256_group4/tests"
+    rows = tests / "abc.rows"
+    for driver, args in [("inspect_sha4_rows.lean", [rows]),
+                         ("inspect_sha4_fields.lean", [rows, tests / "abc.fields.le32"])]:
+        print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / driver, *args],
+                  cwd=workspace, env=env), end="", flush=True)
+
+
 def modules():
     paths = {f.stem: f for f in sorted(PROOFS.glob('*.lean'))}
     remaining = set(paths)
@@ -124,6 +135,7 @@ def main():
             checked.append(name)
             print(f"PASS {name} {n} roots"+(" and kernel replay" if args.kernel else ""), flush=True)
         print(f"PASS {len(checked)} modules, {total} explicit audit roots", flush=True)
+        check_sha4_sample(workspace, env)
         if blobs is not None:
             check_guest(blobs, Path(temp), workspace, env)
         else:

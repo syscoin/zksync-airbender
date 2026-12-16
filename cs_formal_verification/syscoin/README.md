@@ -105,6 +105,23 @@ field elements and assumes the worker relation and matching history.
 Deriving those hypotheses from an accepted proof, connecting every clock
 to that history and checking the entire guest execution remain open.
 
+#### Replaying SHA rows
+
+The [Rust test](../../circuit_defs/sha256_group4/tests/proof.rs) encodes
+the padded `abc` block as 16 records of 440 bytes each and checks the
+SHA-256 digest after feed-forward. The [semantic replay](proofs/SHA4Replay.lean)
+checks four rounds per record, including the state and schedule between
+groups. The [field replay](proofs/SHA4Fields.lean) pairs these records
+with one pinned compression from the Rust witness evaluator. Each row
+contains 159 memory words and 648 local witness words in little-endian
+canonical field representation.
+
+The field check covers the memory projection, selector and pointer gates.
+It checks only the range of W53–647 and omits the global multiplicities
+W648–650. The drivers run outside the kernel. The kernel checks what follows
+from acceptance of the supplied bytes. These tests do not establish their
+provenance from a recursive proof or a global memory history.
+
 ### From the receipt to the application
 
 [The receipt model](proofs/NativeReceipt.lean) follows the byte order in

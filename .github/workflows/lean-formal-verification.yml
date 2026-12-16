@@ -83,7 +83,8 @@ jobs:
             const adapter = 'prover/src/gkr/prover_config/example_configs/soundcalc/whir_schedule_search.py';
             const lookup = /^cs_formal_verification\/syscoin\/(?:(?:lookup_inputs|sha4_layout)\.py|(?:layouts|inputs)\.json|proofs\/(?:LookupInputs|SHA4(?:Columns|Guards|Ports))\.lean)$/;
             const affectsNative = path => native.test(path) || circuitArtifact.test(path) || lookup.test(path);
-            const affectsLean = path => path === adapter || relevant.test(path) || affectsNative(path);
+            const shaSample = /^circuit_defs\/sha256_group4\/tests\/abc\.(?:rows|fields\.le32)$/;
+            const affectsLean = path => path === adapter || shaSample.test(path) || relevant.test(path) || affectsNative(path);
             const changed = test => !files || files.some(f => test(f.filename) || (f.previous_filename && test(f.previous_filename)));
             core.setOutput('relevant', changed(affectsLean));
             core.setOutput('native', changed(affectsNative));
