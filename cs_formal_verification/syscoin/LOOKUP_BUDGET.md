@@ -5,8 +5,10 @@ Removing only lookup credit gives **138.144399**. The same WHIR terms
 and shared memory assumptions apply to both numbers.
 
 Each component contributes once across the whole statement. The program
-count scales the shared memory charge only. Counts include the terminal
-proof pair and the program it proves. The final CPU check adds no program.
+count scales the shared memory charge only. Counts include every terminal
+callback and the program being proved. The observed pair has one
+Unified and one Blake call. The [measured-count proof](proofs/NativeSubmissionWeights.lean)
+keeps other layouts separate. The final CPU check adds no program.
 For every count pair we charge every component at the most expensive
 complete row, even when that mix cannot occur. The 54 / 5 row
 is a count example from the transfer benchmark. It uses the same conservative

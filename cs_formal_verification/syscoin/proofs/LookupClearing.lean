@@ -70,7 +70,7 @@ private theorem Bounded.shift (hp : Bounded p b) (hw : 1 ≤ w)
     omega
 
 private theorem degree_pair (xs : List (K × K[X])) (hw : 1 ≤ w)
-    (width : ∀ t ∈ xs, t.2.natDegree < w) :
+    (width : ∀ t ∈ xs, t.2.natDegree ≤ w) :
     Bounded (denominator xs) (xs.length * w) ∧
     Bounded (numerator xs) (xs.length * w) := by
   induction xs with
@@ -84,19 +84,26 @@ private theorem degree_pair (xs : List (K × K[X])) (hw : 1 ≤ w)
     · simp [Bounded, numerator]
   | cons x xs ih =>
     obtain ⟨hd, hn⟩ := ih (fun t ht => width t (List.mem_cons_of_mem x ht))
-    have fx := (width x (List.mem_cons_self)).le
+    have fx := width x List.mem_cons_self
     rw [List.length_cons, Nat.succ_mul, denominator, numerator]
     exact ⟨hd.shift hw x.2 fx, (hd.mulC (C x.1) (by simp)).add (hn.shift hw x.2 fx)⟩
+
+/-- A factor of degree at most w also covers its single extra γ term
+once w ≥ 1. This tighter form leaves room to charge denominator poles. -/
+theorem numerator_degree_le (xs : List (K × K[X])) (hw : 1 ≤ w)
+    (width : ∀ t ∈ xs, t.2.natDegree ≤ w) :
+    ∀ i ∈ (numerator xs).support, ((numerator xs).coeff i).natDegree + i ≤ xs.length * w :=
+  (degree_pair xs hw width).2
 
 theorem numerator_degree (xs : List (K × K[X])) (hw : 1 ≤ w)
     (width : ∀ t ∈ xs, t.2.natDegree < w) :
     ∀ i ∈ (numerator xs).support, ((numerator xs).coeff i).natDegree + i ≤ xs.length * w :=
-  (degree_pair xs hw width).2
+  numerator_degree_le xs hw (fun t ht => (width t ht).le)
 
 theorem denominator_degree (xs : List (K × K[X])) (hw : 1 ≤ w)
     (width : ∀ t ∈ xs, t.2.natDegree < w) :
     ∀ i ∈ (denominator xs).support, ((denominator xs).coeff i).natDegree + i ≤ xs.length * w :=
-  (degree_pair xs hw width).1
+  (degree_pair xs hw (fun t ht => (width t ht).le)).1
 
 /-- The explicit product also identifies the poles of the cleared model. -/
 theorem denominator_eval (xs : List (K × K[X])) (α γ : K) :
@@ -146,6 +153,7 @@ theorem numerator_ne (xs : List (K × K[X])) (α γ : K)
   apply different
   exact (numerator_zero_iff xs α γ regular).mp (by rw [eq, eval_zero, eval_zero])
 
+#print axioms numerator_degree_le
 #print axioms numerator_degree
 #print axioms denominator_degree
 #print axioms denominator_eval

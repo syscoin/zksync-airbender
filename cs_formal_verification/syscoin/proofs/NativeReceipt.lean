@@ -2,7 +2,7 @@ import NativeUnwind
 import NC4Wire
 
 /-!
-SYSCOIN. Modeled receipt boundary at Core cdb93e3b and Era 6f0b81cd.
+SYSCOIN. Modeled receipt boundary at Core 6d0deb02 and Era 03ddca08.
 The NC4 plan, extraction of its invocation and origin of the selected
 0x67 value are external premises. The expected ABI words must be the raw
 32-byte encodings specified below. No hash injectivity is presumed.

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -41,11 +42,61 @@ def read_guest(directory):
     return blobs
 
 
-def check_guest(blobs, temp, workspace, env):
+def check_guest(blobs, temp, workspace, env, tapes):
     for name, data in blobs.items():
         (temp / name).write_bytes(data)
     print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_guest.lean",
                temp / "app.bin", temp / "app.text"], cwd=workspace, env=env), end="", flush=True)
+    print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_guest_output.lean",
+               temp / "app.bin", temp], cwd=workspace, env=env), end="", flush=True)
+    print(run(["lean", "-j1", "-s393216", "-DwarningAsError=true", "--run", ROOT / "inspect_guest_boot.lean",
+               temp / "app.bin", *tapes], cwd=workspace, env=env), end="", flush=True)
+    # SYSCOIN: SHA256 of complete lines, including LF, from the two pinned source files.
+    # syscoin/zksync-os fe795895f441db4df8fa77307a090a09e8cb2951
+    # basic_bootloader/src/bootloader/block_flow/zk/post_tx_op/public_input.rs:86-98
+    # syscoin/era-contracts 03ddca0860f8f40ffb3d527ec829ecce1b23354f
+    # l1-contracts/contracts/state-transition/chain-deps/facets/Committer.sol:498-508
+    for name, expected in [
+        ("guest.rust", "3d1a943cf17a9794c67887d9e6ea351bf4078032870c3d1c94e69c2ee27252c4"),
+        ("guest.era", "606e8cb49b22b84246adf899a1a6aa97004028839914fa240b4ace18b29a889a"),
+    ]:
+        if hashlib.sha256((temp / name).read_bytes()).hexdigest() != expected:
+            sys.exit(f"Output grammar differs from the pinned source: {name}")
+    print("PASS Rust and Era output field order", flush=True)
+
+
+# SYSCOIN: These three ELF layouts are pinned by complete file digest.
+# The bridge's read-only data starts 96 bytes after the text section in ROM.
+# Inserting it at the end of that section would change the registered program.
+# Each row gives the filename stem, text size, .rodata file offset, physical
+# address and byte length. Both ROMs are padded independently, unlike the app.
+ROM_LAYOUTS = {
+    "Unrolled": ("unrolled_base", 3859696, 3866624, 3859696, 215884),
+    "Bridge": ("unrolled_recursion", 1812384, 1818624, 1812480, 70552),
+    "Unified": ("unified_recursion", 1383352, 1388544, 1383352, 63064),
+}
+
+
+def check_programs(temp, workspace, env):
+    pins = json.loads((ROOT / "source_hashes.json").read_text())
+    roles = runpy.run_path(str(ROOT / "trusted_programs.py"))["ROLES"]
+    for role, (identity, _, pc, _) in roles.items():
+        if role != "App":
+            stem, text_size, offset, address, size = ROM_LAYOUTS[role]
+            rel = ("tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/"
+                   f"fsv_{stem}_layer_sec_152_blake2_with_compression.elf")
+            elf = (ROOT.parent.parent / rel).read_bytes()
+            if hashlib.sha256(elf).hexdigest() != pins[rel]:
+                sys.exit(f"Changed verifier ELF for {role}")
+            rom = bytearray(4 * 1024 * 1024)
+            rom[:text_size] = elf[4096:4096 + text_size]
+            (temp / f"{role.lower()}.text").write_bytes(rom)
+            rom[address:address + size] = elf[offset:offset + size]
+            (temp / f"{role.lower()}.bin").write_bytes(rom)
+        args = [temp / f"{role.lower()}.bin", temp / f"{role.lower()}.text", str(pc), identity, role]
+        print(role, run(["lean", "-j1", "-DwarningAsError=true", "--run",
+                         ROOT / "inspect_program.lean", *args], cwd=workspace, env=env),
+              end="", flush=True)
 
 
 def check_sha4_sample(workspace, env):
@@ -60,11 +111,18 @@ def check_sha4_sample(workspace, env):
 
 
 def modules():
+    # SYSCOIN: the step certificates are emitted after NativeProgramTrace.
+    # Model their dependency in the same sort used for source modules.
     paths = {f.stem: f for f in sorted(PROOFS.glob('*.lean'))}
+    dependencies = {name: set(re.findall(r"^import (\w+)$", src.read_text(), re.M))
+                    for name, src in paths.items()}
+    for imports in dependencies.values():
+        if any(name.startswith("CapSteps") for name in imports):
+            imports.add("NativeProgramTrace")
     remaining = set(paths)
     while remaining:
         ready = [n for n in sorted(remaining)
-                 if not remaining.intersection(re.findall(r"^import (\w+)$", paths[n].read_text(), re.M))]
+                 if not remaining.intersection(dependencies[n])]
         if not ready:
             sys.exit("Cyclic imports in supplemental modules")
         for name in ready:
@@ -88,16 +146,56 @@ def check_report(source, report):
     return len(roots)
 
 
+def verify_module(src, temp, workspace, env, kernel):
+    name = src.stem
+    output = Path(temp) / (name + ".olean")
+    unit = Path(temp) / src.name
+    if unit != src:
+        unit.write_bytes(src.read_bytes())
+    text = run(["lean", "-j1", "-DwarningAsError=true", f"--root={temp}", "-o", output, unit],
+               cwd=workspace, env=env)
+    n = check_report(src, text)
+    print(text, end="")
+    if kernel:
+        # SYSCOIN: use LeanChecker's own replayFromImports on this fresh
+        # object. A CLI prefix search rescans all of Mathlib per module.
+        report = run(["lean", "-j1", "-DwarningAsError=true", ROOT / "replay_kernel.lean"],
+                     cwd=workspace, env=dict(env, SYSCOIN_REPLAY_MODULE=str(output)))
+        if report.strip() != f"replayed {name}":
+            sys.exit(f"Missing kernel replay for {name}: {report[:300]}")
+    print(f"PASS {name} {n} roots"+(" and kernel replay" if kernel else ""), flush=True)
+    return n
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("lean", type=Path, help="the built cs_formal_verification/lean directory")
-    p.add_argument("--kernel", action="store_true", help="also run leanchecker on each module")
+    p.add_argument("--kernel", action="store_true", help="replay each fresh module through LeanChecker")
     p.add_argument("--guest", type=Path, help="check the fe795895 app.bin and app.text directory")
+    p.add_argument("--trusted", type=Path, help="also require this copy of the release registry to match byte-for-byte")
+    p.add_argument("--input", type=Path, action="append", default=[],
+                   help="repeat to exercise the proved loader on decoded 5757 prover input bytes")
+    for option, profile in (("--sidecar", "release"), ("--archive-sidecar", "archive")):
+        p.add_argument(option, dest=profile, type=Path, action="append", nargs=3,
+                       metavar=("NC4", "REGISTERS", "CARRIER"), default=[],
+                       help=f"compare {profile} NC4 bytes with 16 return words and the typed carrier")
     args = p.parse_args()
+    replays = []
+    for mode in ("release", "archive"):
+        for wire, registers, carrier in getattr(args, mode):
+            if not (9 <= wire.stat().st_size <= 2**21 and
+                    registers.stat().st_size == 64 and carrier.stat().st_size == 33):
+                p.error("Expected a 9..2097152 byte NC4 file, 64 bytes of return words and a 33-byte carrier")
+            replays.extend([mode, wire.resolve(), registers.resolve(), carrier.resolve()])
+    if args.input and args.guest is None:
+        p.error("--input requires --guest")
+    tapes = [f.resolve(strict=True) for f in args.input]
     blobs = read_guest(args.guest) if args.guest is not None else None
     workspace = args.lean.resolve(strict=True)
     inventory = json.loads((ROOT / "roots.json").read_text())
     files = list(modules())
+    if "NativeProgramTrace" not in inventory:
+        sys.exit("Missing program trace module")
     roots = {m: re.findall(r"^#print axioms (.+)$", src.read_text(), re.M) for m, src in files}
     if not roots or roots != inventory:
         sys.exit("Module or theorem inventory differs from roots.json")
@@ -121,23 +219,48 @@ def main():
     deps = run(["lake", "env", "printenv", "LEAN_PATH"], cwd=workspace).strip().splitlines()[-1]
     with TemporaryDirectory(prefix="syscoin-lean-") as temp:
         env = dict(os.environ, LEAN_NUM_THREADS="1", LEAN_PATH=temp + os.pathsep + deps)
+        # Render against the checkout so an exported tarball can be checked without Git.
+        print(run([sys.executable, "-IB", "native_spans.py", temp]), end="", flush=True)
         total = 0
-        checked = []
-        for name, src in files:
-            output = Path(temp) / (name + ".olean")
-            text = run(["lean", "-j1", "-DwarningAsError=true", f"--root={PROOFS}", "-o", output, src],
-                       cwd=workspace, env=env)
-            n = check_report(src, text)
-            print(text, end="")
-            total += n
-            if args.kernel:
-                run(["leanchecker", name], cwd=workspace, env=env)
-            checked.append(name)
-            print(f"PASS {name} {n} roots"+(" and kernel replay" if args.kernel else ""), flush=True)
-        print(f"PASS {len(checked)} modules, {total} explicit audit roots", flush=True)
+        count = len(files)
+        for name, source in files:
+            total += verify_module(source, temp, workspace, env, args.kernel)
+            if name != "NativeProgramTrace":
+                continue
+            # Re-create the original file encoding before checking the pinned SHA-256.
+            registry = Path(temp) / "trusted.json"
+            registry.write_bytes(json.dumps(json.loads((ROOT / "v33-programs.json").read_text()),
+                                            indent=2).encode())
+            if args.trusted is not None and args.trusted.read_bytes() != registry.read_bytes():
+                sys.exit("Provided trusted.json does not match the release registry")
+            print(run([sys.executable, "-IB", ROOT / "trusted_programs.py", registry, temp],
+                      cwd=workspace, env=env), end="", flush=True)
+            for role in ("App", "Unrolled", "Bridge", "Unified"):
+                source = Path(temp) / f"CapSteps{role}.lean"
+                if re.findall(r"^#print axioms (.+)$", source.read_text(), re.M) != [f"V33.Pinned.{role}.endpoint"]:
+                    sys.exit(f"Missing certificate root for {role}")
+                total += verify_module(source, temp, workspace, env, args.kernel)
+                count += 1
+        # Disjoint import trees can independently pass with conflicting declarations.
+        bundle = Path(temp) / "SyscoinTogether.lean"
+        names = sorted(p.stem for p in Path(temp).glob("*.olean"))
+        if len(names) != count or not set(inventory).issubset(names):
+            sys.exit("Incomplete set of built modules")
+        bundle.write_text("".join(f"import {name}\n" for name in names))
+        run(["lean", "-j1", "-DwarningAsError=true", bundle], cwd=workspace, env=env)
+        print(f"PASS combined import of all {count} modules", flush=True)
+        print(f"PASS {count} modules, {total} explicit audit roots", flush=True)
         check_sha4_sample(workspace, env)
+        print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_anchors.lean",
+                   ROOT.parent.parent / "full_statement_verifier/src/native_sidecar"],
+                  cwd=workspace, env=env), end="", flush=True)
+        if replays:
+            print(run(["lean", "-j1", "-s524288", "-DwarningAsError=true", "--run",
+                       ROOT / "inspect_nc4.lean", *replays], cwd=workspace, env=env),
+                  end="", flush=True)
         if blobs is not None:
-            check_guest(blobs, Path(temp), workspace, env)
+            check_guest(blobs, Path(temp), workspace, env, tapes)
+            check_programs(Path(temp), workspace, env)
         else:
             print("SKIP compiled guest inventory (supply --guest DIRECTORY)")
 

@@ -7,6 +7,15 @@
     "small_exceptional",
     "gkr_count"
   ],
+  "AdaptiveExperiment": [
+    "exact_split",
+    "repeated_zero",
+    "recover_fixed",
+    "partition_at",
+    "charged_at",
+    "fresh_at",
+    "distinct_budget"
+  ],
   "AppDecoder": [
     "V33.Group4.bit_fields",
     "V33.Group4.upstream_none",
@@ -118,10 +127,81 @@
     "reduction_stack",
     "all_reductions"
   ],
+  "ChildCount": [
+    "child_bound",
+    "root_children",
+    "one",
+    "five",
+    "walk"
+  ],
   "Continuation": [
     "play_ceiling",
     "lift_continuation",
     "play_bound"
+  ],
+  "CountBlock": [
+    "unchanged",
+    "good",
+    "reject",
+    "correct"
+  ],
+  "CountBranches": [
+    "branches",
+    "written"
+  ],
+  "CountChild": [
+    "compiled_child"
+  ],
+  "CountChildStore": [
+    "compiled_child_store"
+  ],
+  "CountFinish": [
+    "all_inputs",
+    "placement",
+    "exits"
+  ],
+  "CountImage": [
+    "decoded",
+    "legal",
+    "execute"
+  ],
+  "CountLogic": [
+    "masks",
+    "pop",
+    "checked"
+  ],
+  "CountOrder": [
+    "combine",
+    "all_loads"
+  ],
+  "CountShape": [
+    "reaches"
+  ],
+  "CountStore": [
+    "decodedStore",
+    "storeAfter",
+    "storeReadback"
+  ],
+  "DigestTable": [
+    "recover",
+    "link_injective",
+    "root_eq",
+    "in_roots",
+    "separate",
+    "lookup_prefix"
+  ],
+  "DomainCollision": [
+    "equal_price",
+    "duplicate_price",
+    "collision_event",
+    "collision_bound"
+  ],
+  "DomainLedger": [
+    "same_primitive",
+    "shared_price",
+    "scoped_price",
+    "domain_partition",
+    "all_scopes"
   ],
   "DrawLayout": [
     "nonce_words",
@@ -141,6 +221,19 @@
     "range_bound",
     "lookup_range"
   ],
+  "FirstOffers": [
+    "contains",
+    "least",
+    "constant",
+    "paid_at",
+    "excess"
+  ],
+  "FirstOrder": [
+    "earlier",
+    "complementary",
+    "mark_sum",
+    "pair_bill"
+  ],
   "FreshTrials": [
     "priced",
     "path_budget",
@@ -156,6 +249,241 @@
     "eq_ne_zero",
     "eq_degree",
     "Discrepancy.weighted_round"
+  ],
+  "GuestABI": [
+    "be_size",
+    "number_be",
+    "be_inj",
+    "regs_bytes",
+    "regs_inj",
+    "abi_input",
+    "widths",
+    "public_eq",
+    "encoded_eq",
+    "binding",
+    "adapter_found",
+    "adapter_shape"
+  ],
+  "GuestArray": [
+    "hashArray_eq",
+    "hashBytes_eq"
+  ],
+  "GuestBoot": [
+    "replay_run",
+    "relocate",
+    "attach_replay",
+    "first_replay",
+    "start",
+    "first_pc",
+    "first_state"
+  ],
+  "GuestBridge": [
+    "successPC_iff",
+    "result_of_bytes",
+    "checkOutput_iff",
+    "extend_output",
+    "checkJob_iff",
+    "valid_weaken",
+    "verified_prefix",
+    "receipt_execution"
+  ],
+  "GuestBulk": [
+    "addi",
+    "decrease",
+    "start_mark",
+    "finish",
+    "branch",
+    "bulk_copy"
+  ],
+  "GuestCarrier": [
+    "erase_input",
+    "cut",
+    "resume_iff",
+    "same_output"
+  ],
+  "GuestConfig": [
+    "config_bytes",
+    "config_in_statement",
+    "header_eq",
+    "headerTrace",
+    "header_cost",
+    "read_config"
+  ],
+  "GuestCount": [
+    "count_next",
+    "count_saved"
+  ],
+  "GuestData": [
+    "residual_memory",
+    "replay_input",
+    "setup_eq",
+    "installed",
+    "residual_done",
+    "residual_pc",
+    "residual_input"
+  ],
+  "GuestExit": [
+    "exact_decode",
+    "inherited",
+    "one",
+    "nextPC",
+    "dispatch",
+    "readReg",
+    "noRead",
+    "readPlan",
+    "projection",
+    "location"
+  ],
+  "GuestInit": [
+    "relocate_all",
+    "bytes",
+    "carrier",
+    "after_init"
+  ],
+  "GuestInputCut": [
+    "past_cut",
+    "count_split",
+    "valid_count_iff",
+    "input_header_iff"
+  ],
+  "GuestJobBound": [
+    "same_segment_iff",
+    "selected_iff",
+    "check_iff",
+    "header_result",
+    "exact_job"
+  ],
+  "GuestJobSegment": [
+    "progress",
+    "exit_floor",
+    "factor"
+  ],
+  "GuestJobTape": [
+    "front_words",
+    "take_bytes",
+    "same_iff",
+    "bytes_append",
+    "split_iff",
+    "same_split",
+    "aligned_split"
+  ],
+  "GuestKeccak": [
+    "pad_size",
+    "pad_start",
+    "inputBytes_eq",
+    "outputBytes_eq",
+    "typedBytes_eq",
+    "receipt_binding"
+  ],
+  "GuestLoad": [
+    "addresses",
+    "offset",
+    "source",
+    "destination",
+    "initial",
+    "Copied.transfer",
+    "Copied.write",
+    "Copied.byte"
+  ],
+  "GuestMetadataCut": [
+    "drop_bytes",
+    "remaining",
+    "input_iff",
+    "segment"
+  ],
+  "GuestMetadataFields": [
+    "request_words",
+    "setup_eq",
+    "restored_eq",
+    "fields_trace",
+    "fields_cost",
+    "read_metadata",
+    "from_boot"
+  ],
+  "GuestMetadataQuery": [
+    "prepare_trace",
+    "prepare_cost",
+    "to_query"
+  ],
+  "GuestMetadataStatement": [
+    "projectedVector_eq",
+    "extract_time",
+    "machine_time",
+    "abi_iff",
+    "from_machine",
+    "matched"
+  ],
+  "GuestPrelude": [
+    "addressTrace",
+    "silentTrace",
+    "before"
+  ],
+  "GuestRelocate": [
+    "part",
+    "fetch",
+    "Fetch.step",
+    "lw",
+    "sw",
+    "pair",
+    "bulk_pair"
+  ],
+  "GuestRoute": [
+    "observed_iff",
+    "parent_guest"
+  ],
+  "GuestSource": [
+    "scheme_bytes",
+    "both_match",
+    "timeline"
+  ],
+  "GuestStack": [
+    "residual_sp",
+    "init_sp",
+    "normalize_eq",
+    "stores_input",
+    "instruction_input",
+    "remaining_input",
+    "unchanged_input"
+  ],
+  "GuestValid": [
+    "pointers",
+    "move_preserves",
+    "move_step",
+    "steps",
+    "success_tail",
+    "stutter",
+    "bytePack",
+    "read_bytes",
+    "run_append",
+    "run_join",
+    "stores_rom",
+    "instruction_rom",
+    "step_rom",
+    "run_rom",
+    "prefix_suffices",
+    "hold",
+    "later",
+    "one_output"
+  ],
+  "HistoryReadback": [
+    "outstanding_iff",
+    "remainder_eq",
+    "bound",
+    "difference",
+    "accounting",
+    "envelope"
+  ],
+  "HistorySetup": [
+    "inspect",
+    "split",
+    "audit"
+  ],
+  "HistorySubmission": [
+    "determined",
+    "failed_eq",
+    "curve",
+    "average",
+    "alternatives"
   ],
   "ImplicitZero": [
     "vanish_at",
@@ -177,6 +505,91 @@
     "indexed_aligned",
     "indexed_width"
   ],
+  "InitialDigest": [
+    "inject",
+    "digest_size",
+    "extra",
+    "covered_mass",
+    "covered_price"
+  ],
+  "JointBound": [
+    "same_history",
+    "pointwise",
+    "separate",
+    "together",
+    "cross_cost"
+  ],
+  "JointBranch": [
+    "as_long",
+    "as_short",
+    "summed"
+  ],
+  "JointCurve": [
+    "examples",
+    "width_at",
+    "actual",
+    "maximum",
+    "exact_peak",
+    "one",
+    "price_at",
+    "price",
+    "priced"
+  ],
+  "JointExperiment": [
+    "covered_root",
+    "never_queried",
+    "residual_scope",
+    "bound"
+  ],
+  "JointImage": [
+    "stored_length",
+    "flatten_injective",
+    "image_injective",
+    "in_blake",
+    "image_event",
+    "image_projection"
+  ],
+  "JointMenu": [
+    "lookup_price",
+    "pairs_price",
+    "short_price",
+    "padded_price",
+    "long_price",
+    "long_event"
+  ],
+  "JointPrice": [
+    "captured",
+    "either",
+    "direct",
+    "block",
+    "membership",
+    "bucket_price",
+    "accounting",
+    "bounded"
+  ],
+  "JointProjection": [
+    "pair_test",
+    "six_test",
+    "union_test",
+    "enlarge"
+  ],
+  "JointResources": [
+    "detailed",
+    "enough",
+    "carried",
+    "earlier_children",
+    "walks",
+    "total",
+    "compact"
+  ],
+  "JointVerifier": [
+    "appended",
+    "requested",
+    "paid_images",
+    "paid_root",
+    "remaining",
+    "final_ledger"
+  ],
   "Layer": [
     "interp_degree",
     "relation_degree",
@@ -195,7 +608,7 @@
     "weighted_table",
     "gate_values",
     "gate_claim",
-    "horner\u2083",
+    "horner₃",
     "after_join",
     "at_right",
     "complete"
@@ -219,7 +632,15 @@
     "bivariate_count",
     "Syscoin.BabyBear6.E39610A6.Native.bivariate_count"
   ],
+  "LookupBridge": [
+    "project_exact",
+    "event",
+    "charge",
+    "paid",
+    "calls"
+  ],
   "LookupClearing": [
+    "numerator_degree_le",
     "numerator_degree",
     "denominator_degree",
     "denominator_eval",
@@ -240,6 +661,14 @@
     "adaptive_bound",
     "charged_once"
   ],
+  "LookupExperiment": [
+    "paid_first",
+    "lookup_calls",
+    "exact_residual",
+    "retest_origin",
+    "retest_zero",
+    "lookup_experiment"
+  ],
   "LookupFamily": [
     "layout_fixed",
     "layout_price"
@@ -253,6 +682,26 @@
   ],
   "LookupInputs": [
     "lookup_degree"
+  ],
+  "LookupIntegerTables": [
+    "exact_residue",
+    "canonical_unique"
+  ],
+  "LookupMultiplicity": [
+    "Ledger.LookupLayout.limits",
+    "Ledger.LookupLayout.attained",
+    "multiplicity_lt",
+    "mismatch_iff",
+    "mismatch",
+    "fixed_of_missing"
+  ],
+  "LookupPoles": [
+    "fiber_poles",
+    "pole_count",
+    "include_poles",
+    "layout_active",
+    "layout_exceptions",
+    "layout_with_poles"
   ],
   "LookupResidue": [
     "denominator_formal_ne",
@@ -344,6 +793,80 @@
     "Main.game_cap",
     "Main.game_bound"
   ],
+  "MemoryBridge": [
+    "advance",
+    "follow",
+    "stream_prefix",
+    "fields",
+    "head",
+    "test"
+  ],
+  "MemoryCharge": [
+    "row_count",
+    "mem_bad",
+    "double_uncredited",
+    "uncredited",
+    "credited_twice"
+  ],
+  "MemoryExperiment": [
+    "room_large",
+    "counted",
+    "split_loss",
+    "changed",
+    "same_trace",
+    "failure_bound"
+  ],
+  "MemoryGroup": [
+    "alias_price",
+    "packed_lower",
+    "packed_exact",
+    "merge_one",
+    "merge_price"
+  ],
+  "MemoryHistory": [
+    "aggregate",
+    "prefix_length",
+    "free_bucket",
+    "trial_price"
+  ],
+  "MemoryProduct": [
+    "product_eq",
+    "product_degree",
+    "separated",
+    "product_price"
+  ],
+  "MemoryProjection": [
+    "recover",
+    "projection",
+    "paid_size",
+    "all_words",
+    "paid_price"
+  ],
+  "MemoryRow": [
+    "lane_size",
+    "vanishing",
+    "one_value",
+    "split",
+    "lane_price",
+    "linear_price"
+  ],
+  "MemorySlice": [
+    "free_select",
+    "selected",
+    "sum_restrict",
+    "sum_hits"
+  ],
+  "MemoryStatistic": [
+    "price",
+    "explicit_bound",
+    "credited"
+  ],
+  "MemoryWalk": [
+    "six",
+    "combine",
+    "any_tail",
+    "price"
+  ],
   "NC1": [
     "scan_spec",
     "programs_spec",
@@ -356,6 +879,23 @@
     "Run.limits",
     "last_pair",
     "pair_fits"
+  ],
+  "NC1Decode": [
+    "header",
+    "low",
+    "field",
+    "decode_all",
+    "restore_all",
+    "packed",
+    "finish_all"
+  ],
+  "NC1Word": [
+    "added",
+    "valid_add",
+    "consumed",
+    "legal",
+    "population",
+    "program_count"
   ],
   "NC4": [
     "quadratic",
@@ -387,12 +927,56 @@
     "emitted_short",
     "setup_limits"
   ],
+  "NC4Classify": [
+    "matched",
+    "correspondence",
+    "boundary_cases"
+  ],
   "NC4Coeff": [
     "grab_steps",
     "read6_steps",
     "one_then",
     "one_cases",
     "one_words"
+  ],
+  "NC4Group": [
+    "matched",
+    "mask_step_safe",
+    "raw_exact",
+    "correspondence",
+    "success_iff",
+    "failure_iff",
+    "from_tag",
+    "step_exact",
+    "checked_eval",
+    "boundary_cases"
+  ],
+  "NC4Many": [
+    "slot",
+    "indexed",
+    "loop",
+    "groups",
+    "rejected",
+    "arbitrary_suffix",
+    "split_exact",
+    "chunk_exact",
+    "payload_exact",
+    "decode_exact",
+    "canonical",
+    "failure",
+    "residual",
+    "truncation",
+    "split_loop",
+    "success_iff",
+    "bounds",
+    "step_size",
+    "output_size",
+    "witness"
+  ],
+  "NC4ManyWire": [
+    "verify_exact",
+    "retained",
+    "provenance"
   ],
   "NC4Path": [
     "node_bounds",
@@ -436,6 +1020,15 @@
     "ordered",
     "encode_valid",
     "reconstructed"
+  ],
+  "NC4Return": [
+    "result_run",
+    "exact_result",
+    "event_bound",
+    "fits",
+    "machine_result",
+    "no_recovery",
+    "wire_eq"
   ],
   "NC4Round": [
     "duplicate_iff",
@@ -493,6 +1086,12 @@
     "Good.pop",
     "delta_zero"
   ],
+  "NC4Sticky": [
+    "compare_exact",
+    "prepend",
+    "after_omit",
+    "execute_exact"
+  ],
   "NC4Stream": [
     "max_words",
     "sizes",
@@ -508,6 +1107,26 @@
     "over_limit_refused",
     "full_unique",
     "pinned_replay"
+  ],
+  "NC4Tail": [
+    "sub_word",
+    "add_word",
+    "valid2",
+    "valid3",
+    "implicit_iff",
+    "unit_iff"
+  ],
+  "NC4TailField": [
+    "inferred_at",
+    "inferred_sub",
+    "explicit2",
+    "explicit3",
+    "mathematical_ok",
+    "at_zero",
+    "at_one",
+    "normalizes",
+    "whirBlock_eq",
+    "wordBlock_eq"
   ],
   "NC4Walk": [
     "roundtrip",
@@ -530,6 +1149,166 @@
     "no_prefix",
     "exact"
   ],
+  "NativeAcceptedTerminal": [
+    "accepted_terminal_price"
+  ],
+  "NativeAnchorArray": [
+    "fast_eq",
+    "read_eq"
+  ],
+  "NativeAnchorCallbacks": [
+    "unified_cap",
+    "delegation_cap",
+    "for_each"
+  ],
+  "NativeAnchorCaps": [
+    "material",
+    "endpoint",
+    "widths",
+    "distinct",
+    "checked_iff",
+    "selected",
+    "query_eq",
+    "request",
+    "opens"
+  ],
+  "NativeAnchorCompare": [
+    "cell_read",
+    "compare_exact",
+    "comparison"
+  ],
+  "NativeAnchorLayout": [
+    "complete",
+    "parent_entry",
+    "offsets",
+    "covered",
+    "byte_at",
+    "little_word",
+    "decoded",
+    "cap_slot"
+  ],
+  "NativeAnchorPath": [
+    "raw_pair",
+    "reader"
+  ],
+  "NativeAnchorTerminal": [
+    "exact_or_clash",
+    "from_consumed",
+    "accepted",
+    "measured"
+  ],
+  "NativeAnchors": [
+    "roundtrip"
+  ],
+  "NativeArrayCache": [
+    "arrayCacheBy_eq",
+    "arrayTable_eq",
+    "arrayCache_eq"
+  ],
+  "NativeBlakeAccepted": [
+    "inspect",
+    "inspect_all",
+    "accepted_abi"
+  ],
+  "NativeBlakeBound": [
+    "stage_size",
+    "stages_size",
+    "starts_size",
+    "layout_counts",
+    "gkr_size",
+    "charge"
+  ],
+  "NativeBlakeBudget": [
+    "decompose",
+    "every_call",
+    "all_calls",
+    "callback_cost",
+    "callback_within"
+  ],
+  "NativeBlakeCached": [
+    "cache_shape",
+    "cached_ok"
+  ],
+  "NativeBlakeComplete": [
+    "refinement",
+    "meter",
+    "accepted_one",
+    "accepted"
+  ],
+  "NativeBlakeEvidence": [
+    "ordered_keys",
+    "complete_draws",
+    "scan_iff",
+    "History.order",
+    "opened"
+  ],
+  "NativeBlakeFinal": [
+    "cache_relation",
+    "emitted_order",
+    "bottom",
+    "ordinary"
+  ],
+  "NativeBlakeGkr": [
+    "packed_size"
+  ],
+  "NativeBlakeInitial": [
+    "query_count",
+    "query_positions",
+    "root_order",
+    "result_shape"
+  ],
+  "NativeBlakeLookup": [
+    "lookup_shape",
+    "claim_read"
+  ],
+  "NativeBlakePoly": [
+    "poly_shape",
+    "reversed_prefix",
+    "prefix_valid"
+  ],
+  "NativeBlakeResult": [
+    "Sequence.final_view",
+    "bottom_index",
+    "Sequence.final_cache",
+    "result"
+  ],
+  "NativeBlakeRounds": [
+    "take_coeff",
+    "take_rounds",
+    "cut_rounds"
+  ],
+  "NativeBlakeScan": [
+    "draw_address",
+    "query_data",
+    "leaf_fact",
+    "interleave",
+    "scan_cost",
+    "first_reads",
+    "initial_read"
+  ],
+  "NativeBlakeSetup": [
+    "setup_source"
+  ],
+  "NativeBlakeSimple": [
+    "stage_shapes",
+    "reverse_simple"
+  ],
+  "NativeBlakeSource": [
+    "widths_source",
+    "source_calls",
+    "accounting"
+  ],
+  "NativeBlakeStages": [
+    "visit_step",
+    "visit",
+    "Sequence.shape"
+  ],
+  "NativeBlakeValues": [
+    "accepted_abi"
+  ],
+  "NativeBoundSetup": [
+    "Replay.matching_setup"
+  ],
   "NativeChain": [
     "Accepted.compose",
     "accepted_outer",
@@ -541,6 +1320,76 @@
     "layer_cost",
     "native_layer"
   ],
+  "NativeComponents": [
+    "sampled_at",
+    "components_of_wire"
+  ],
+  "NativeCounted": [
+    "cut",
+    "Series.indices",
+    "focus",
+    "words_cons",
+    "Series.unique",
+    "flags",
+    "widths",
+    "words_append",
+    "focusAt",
+    "partition",
+    "explicit_stream",
+    "Partition.source",
+    "Partition.machineAt",
+    "Partition.blakeAt",
+    "Partition.totals",
+    "Partition.unique",
+    "fromWire",
+    "checkedCalls",
+    "Series.evaluate",
+    "Partition.recheck",
+    "Partition.zeroBlake"
+  ],
+  "NativeCounter": [
+    "fits",
+    "backed",
+    "restored",
+    "machine_counts"
+  ],
+  "NativeEntry": [
+    "carrier_count",
+    "accept_iff",
+    "at_query",
+    "check_iff",
+    "no_extension",
+    "no_truncation",
+    "extract"
+  ],
+  "NativeEpilogue": [
+    "splitRead",
+    "splitBind",
+    "localCounts",
+    "prev_state",
+    "prev_next",
+    "layout",
+    "acceptedState",
+    "bill",
+    "endLink",
+    "close_ok",
+    "splitGuard",
+    "splitTerminal",
+    "explicitKept",
+    "retained",
+    "accepted",
+    "splitWire",
+    "exactCount"
+  ],
+  "NativeEpilogueBoundary": [
+    "fromChecked"
+  ],
+  "NativeExecution": [
+    "joined",
+    "finish",
+    "base",
+    "exitOrGap"
+  ],
   "NativeExperiment": [
     "false_implies_fault",
     "partition",
@@ -548,10 +1397,331 @@
     "charged",
     "fresh"
   ],
+  "NativeFinalABI": [
+    "read_iff",
+    "output_to_normal",
+    "accepts_to_normal",
+    "output_eq",
+    "machine_checked"
+  ],
+  "NativeFinalImage": [
+    "canonical_slots",
+    "canonical_counters",
+    "transition"
+  ],
+  "NativeFinalPinned": [
+    "unpack_image",
+    "receipt"
+  ],
+  "NativeFinalPlan": [
+    "normalized",
+    "plan_iff",
+    "lastImage_eq",
+    "walk_iff",
+    "wire_iff",
+    "to_checked"
+  ],
+  "NativeFinalReceipt": [
+    "full_iff",
+    "to_finish"
+  ],
+  "NativeFinalizedABI": [
+    "sizes",
+    "pop_iff",
+    "many_iff",
+    "array_iff",
+    "decode_iff",
+    "direct_shape"
+  ],
+  "NativeFinalizedAdapter": [
+    "empty_cases",
+    "rpc_eq",
+    "zero_result",
+    "nonzero_result",
+    "response_iff",
+    "bool_roundtrip",
+    "canonical",
+    "malformed",
+    "shape_refused",
+    "exact_result",
+    "success"
+  ],
+  "NativeFinalizedBatch": [
+    "widen",
+    "output_fields",
+    "server_statement",
+    "profile",
+    "era_statement",
+    "era_calldata",
+    "prepared",
+    "on_checked_statement"
+  ],
+  "NativeFinalizedImage": [
+    "runtime_size",
+    "runtime_digest",
+    "runtime_check",
+    "installed"
+  ],
+  "NativeFinalizedLink": [
+    "dispatch",
+    "execution_iff",
+    "same_view",
+    "later"
+  ],
+  "NativeFinalizedPayload": [
+    "payload_length",
+    "unpacked",
+    "prove_method",
+    "prefix_size",
+    "total",
+    "envelope",
+    "call_projection"
+  ],
+  "NativeFinalizedRead": [
+    "code_iff",
+    "preflight_iff",
+    "checked",
+    "outcomes",
+    "ready"
+  ],
+  "NativeFinalizedRetention": [
+    "head_after",
+    "same_row",
+    "state_row",
+    "tip_hit",
+    "carrier"
+  ],
+  "NativeFinalizedSelectors": [
+    "verify_method",
+    "proof_method",
+    "chain_method",
+    "verifier_method",
+    "vk_method",
+    "verification_key",
+    "key_bytes",
+    "selector_arg"
+  ],
+  "NativeGateAccepted": [
+    "verify",
+    "accepted_one"
+  ],
+  "NativeGateBoundary": [
+    "isolate",
+    "checked_stage"
+  ],
+  "NativeGateBounds": [
+    "schedule",
+    "input_bounds",
+    "profile",
+    "target_sets",
+    "cache_bounds"
+  ],
+  "NativeGateChain": [
+    "ordered",
+    "final_cache",
+    "split_reductions",
+    "main_result"
+  ],
+  "NativeGateLookup": [
+    "valid",
+    "bounded",
+    "satisfied"
+  ],
+  "NativeGatePermutation": [
+    "satisfied",
+    "term_indices"
+  ],
+  "NativeGatePoly": [
+    "matched",
+    "raw_valid",
+    "valid"
+  ],
+  "NativeGateSource": [
+    "parsed"
+  ],
+  "NativeGateValues": [
+    "width",
+    "lane_count",
+    "evaluation_order",
+    "opening"
+  ],
+  "NativeHostBase": [
+    "const_r2",
+    "from_std",
+    "from_any",
+    "round_trip",
+    "plus",
+    "minus",
+    "scalar_product"
+  ],
+  "NativeHostField": [
+    "stored",
+    "drawn",
+    "stored_sub",
+    "inv_residue",
+    "stored_mul",
+    "stored_fma",
+    "decoded"
+  ],
+  "NativeHostPlan": [
+    "fold_eq",
+    "factors",
+    "check_eq",
+    "applied"
+  ],
+  "NativeHostRows": [
+    "safe_of_valid",
+    "number",
+    "timestamp",
+    "scale_add",
+    "address_eq",
+    "time_eq",
+    "value_eq",
+    "first_eq",
+    "last_eq",
+    "pc_eq"
+  ],
+  "NativeHostWords": [
+    "constants",
+    "raw",
+    "reduction",
+    "added",
+    "subtracted",
+    "wide_mul",
+    "truncated",
+    "cancellation",
+    "widths",
+    "low_zero",
+    "high_val",
+    "quotient",
+    "product",
+    "stable",
+    "fused"
+  ],
+  "NativeInitialBounds": [
+    "split_word",
+    "conversion",
+    "montgomery",
+    "header_cells",
+    "external_len",
+    "header_challenge_at",
+    "product_valid"
+  ],
+  "NativeInitialProducts": [
+    "read_write"
+  ],
+  "NativeLaterAccepted": [
+    "inspect",
+    "inspect_all",
+    "accepted",
+    "accepted_abi"
+  ],
+  "NativeLaterBound": [
+    "every_call",
+    "all_calls",
+    "local_limit"
+  ],
+  "NativeLaterBudget": [
+    "verify_exact",
+    "verify_limit",
+    "callback_limit",
+    "refinement"
+  ],
+  "NativeLaterDraw": [
+    "covered",
+    "address",
+    "sorted",
+    "indices",
+    "roots"
+  ],
+  "NativeLaterFold": [
+    "inferred_unique",
+    "step_accept",
+    "folds_width"
+  ],
+  "NativeLaterLeaf": [
+    "unavailable",
+    "request_width",
+    "rise_width",
+    "leaf_shape"
+  ],
+  "NativeLaterMeasure": [
+    "scan_shape",
+    "samples_shape",
+    "verify_shape",
+    "unified_extent",
+    "blake_extent"
+  ],
+  "NativeLaterPlan": [
+    "actual_unified",
+    "actual_blake",
+    "final_checks"
+  ],
+  "NativeLaterProfile": [
+    "validated",
+    "widths"
+  ],
+  "NativeLaterShape": [
+    "output_dims",
+    "advanced_rounds",
+    "closing"
+  ],
+  "NativePacing": [
+    "Limit.thenBind",
+    "Limit.read",
+    "Limit.ask",
+    "Limit.path",
+    "Limit.round",
+    "at_most_one",
+    "Limit.rounds"
+  ],
+  "NativePolynomialMass": [
+    "support_iff",
+    "encodes",
+    "card_fiber",
+    "split",
+    "bounds",
+    "hits_eq",
+    "exact_mass",
+    "mass_le",
+    "sharp"
+  ],
+  "NativePolynomialTight": [
+    "scalar_coeffs",
+    "scalar_charge",
+    "embed_eq",
+    "endpoints",
+    "stripe",
+    "endpoint_discrepancy",
+    "full"
+  ],
   "NativeProfile": [
     "charge_eq",
     "prices",
     "counted_reductions"
+  ],
+  "NativeProgram": [
+    "image_length"
+  ],
+  "NativeProgramTrace": [
+    "chunks_input",
+    "full_blocks",
+    "Trace.replay",
+    "bound",
+    "fold_digest"
+  ],
+  "NativePublication": [
+    "from_hit",
+    "admission"
+  ],
+  "NativeReadRoot": [
+    "fromWireChild",
+    "observedLink"
+  ],
+  "NativeReadback": [
+    "Replay.readback",
+    "Replay.unique",
+    "Replay.audit_iff"
   ],
   "NativeReceipt": [
     "lengths",
@@ -560,6 +1730,38 @@
     "match_or_collision",
     "indexed"
   ],
+  "NativeRegistered": [
+    "registered"
+  ],
+  "NativeRelease": [
+    "audit_irrelevant",
+    "all_outputs",
+    "all_inputs",
+    "accepts_iff",
+    "payload_of_checked"
+  ],
+  "NativeReplayHit": [
+    "replay_from_hit"
+  ],
+  "NativeResidue": [
+    "split_count",
+    "choices_iff",
+    "choices_count",
+    "distinct",
+    "all_lifts",
+    "exact_count",
+    "tight"
+  ],
+  "NativeReturn": [
+    "output_exact",
+    "accepts_exact",
+    "machine_accepts",
+    "receipt",
+    "series_width",
+    "no_wrap",
+    "replay_decode",
+    "machine_wire"
+  ],
   "NativeRound": [
     "whir_stream",
     "gkr_stream",
@@ -567,6 +1769,317 @@
     "RoundData.active",
     "RoundData.collision",
     "adaptive_component"
+  ],
+  "NativeRoute": [
+    "digest_length",
+    "copy_exact",
+    "copy_halves",
+    "return_exact",
+    "bytes_number",
+    "uint_bytes",
+    "abi_copy"
+  ],
+  "NativeRouteAcceptance": [
+    "forward",
+    "projected_hit",
+    "publication",
+    "checked_output",
+    "parent_origin"
+  ],
+  "NativeRouteHistory": [
+    "projected",
+    "live_backed",
+    "accepted_origins",
+    "verified_history",
+    "hit_origin"
+  ],
+  "NativeRouteHistoryCounts": [
+    "tally_pos",
+    "split_lower",
+    "add_count",
+    "remove_count"
+  ],
+  "NativeRouteHistoryReplay": [
+    "rollback_live",
+    "replay_live",
+    "replay_after_pop",
+    "replay_hit"
+  ],
+  "NativeRouteHistoryRetention": [
+    "retained_window",
+    "expired_retained",
+    "live_all",
+    "live_iff"
+  ],
+  "NativeRouteHistoryTrace": [
+    "typed_row",
+    "Sound.extend",
+    "Sound.pop",
+    "sound"
+  ],
+  "NativeRouteIndex": [
+    "window",
+    "positive",
+    "query_bytes",
+    "response",
+    "echo_iff",
+    "verify_shape",
+    "verify_iff"
+  ],
+  "NativeSameTrace": [
+    "Partition.identical"
+  ],
+  "NativeSettlement": [
+    "deriveRoot",
+    "fromHistory",
+    "exitOrGap",
+    "limits"
+  ],
+  "NativeSetupCalls": [
+    "header_size",
+    "registered_size",
+    "capacity",
+    "image_space",
+    "input_injective",
+    "missed_iff",
+    "pay_recorded",
+    "pay",
+    "exact_gap"
+  ],
+  "NativeSimple": [
+    "count",
+    "initialized",
+    "reverse_order",
+    "lanes"
+  ],
+  "NativeStatement": [
+    "header_width",
+    "block_width",
+    "no_delegation",
+    "nonzero_delegation",
+    "it_products",
+    "term_bound",
+    "local_limit",
+    "memory_iff"
+  ],
+  "NativeStatementChallenge": [
+    "limbs",
+    "work_bits",
+    "challengeOK_iff",
+    "raw_length",
+    "canonical_draw"
+  ],
+  "NativeStatementColumns": [
+    "read_at",
+    "agrees",
+    "recognized",
+    "canonical_header"
+  ],
+  "NativeStatementDraw": [
+    "draw_at",
+    "lane_at",
+    "challenge_at",
+    "matched",
+    "column",
+    "unique"
+  ],
+  "NativeStatementFold": [
+    "machine_loop",
+    "delegation_loop",
+    "exact_message",
+    "same_seed",
+    "agreement"
+  ],
+  "NativeStatementSampler": [
+    "input",
+    "concrete",
+    "accepted_work",
+    "coefficient_words",
+    "tower",
+    "possible",
+    "exact_preimage"
+  ],
+  "NativeStatementTrace": [
+    "machine_step",
+    "delegation_step"
+  ],
+  "NativeSubmission": [
+    "job_matches",
+    "exact_path",
+    "curve"
+  ],
+  "NativeSubmissionBlake": [
+    "Replay.blake_at"
+  ],
+  "NativeSubmissionCheck": [
+    "Replay.equations",
+    "decoded"
+  ],
+  "NativeSubmissionGates": [
+    "generated_selection",
+    "splitAtCall",
+    "Replay.unified_positions",
+    "Replay.generated_at"
+  ],
+  "NativeSubmissionTrace": [
+    "replay",
+    "from_execution"
+  ],
+  "NativeSubmissionWeights": [
+    "measured_pair",
+    "Replay.pair_iff",
+    "Replay.path_price",
+    "terminal_iff",
+    "Replay.pair_count",
+    "Replay.completed_price",
+    "Replay.measured_steps"
+  ],
+  "NativeTowerAccumulator": [
+    "running",
+    "updated",
+    "machine_valid",
+    "blake_valid",
+    "final_valid"
+  ],
+  "NativeTowerBlocks": [
+    "unified_input",
+    "blake_input",
+    "unified_step",
+    "blake_step"
+  ],
+  "NativeTowerField": [
+    "raw_value",
+    "decode_mk",
+    "triple_product",
+    "model_mul",
+    "field_mul",
+    "output_packet"
+  ],
+  "NativeTowerInitial": [
+    "unit_valid",
+    "rows_eq",
+    "initial_eq",
+    "validity"
+  ],
+  "NativeTowerInputs": [
+    "inputs",
+    "exact_inputs",
+    "check_from_inputs"
+  ],
+  "NativeTowerPair": [
+    "Rep.unique",
+    "stored_eleven",
+    "pair_product",
+    "pair_twist",
+    "Rep.plus",
+    "Rep.minus",
+    "Rep.product",
+    "Rep.twist"
+  ],
+  "NativeTowerPlan": [
+    "check_products_iff",
+    "unchanged",
+    "field_iff",
+    "accepted"
+  ],
+  "NativeTowerProduct": [
+    "mk_join",
+    "same",
+    "corresponds",
+    "canonical_product"
+  ],
+  "NativeTowerSpan": [
+    "fold_agrees",
+    "span_agrees",
+    "extend_agrees",
+    "same_update"
+  ],
+  "NativeTowerSquare": [
+    "Rep.square",
+    "square_agrees",
+    "square_eq_mul",
+    "square_field"
+  ],
+  "NativeTowerWalk": [
+    "machines_agree",
+    "blakes_agree",
+    "both",
+    "terminal",
+    "both_streams",
+    "checked"
+  ],
+  "NativeTowerWide": [
+    "wide_add",
+    "wide_mult",
+    "wide_twist",
+    "norm_mult",
+    "base_limb",
+    "from_pair",
+    "represented",
+    "reduced"
+  ],
+  "NativeTowerWords": [
+    "split_join"
+  ],
+  "NativeUnified": [
+    "reduce_raw",
+    "canonical_iff",
+    "read_iff",
+    "fields_iff",
+    "initial_iff",
+    "start_iff"
+  ],
+  "NativeUnifiedBind": [
+    "observe",
+    "tape_lower",
+    "first"
+  ],
+  "NativeUnifiedBound": [
+    "accepted_callback",
+    "local_limit",
+    "windows"
+  ],
+  "NativeUnifiedBudget": [
+    "inferred_range",
+    "prefix_cost",
+    "limits",
+    "prefix_refinement"
+  ],
+  "NativeUnifiedExt": [
+    "horner_valid",
+    "eqs_len",
+    "radix",
+    "limb_val"
+  ],
+  "NativeUnifiedHash": [
+    "hashes"
+  ],
+  "NativeUnifiedLayers": [
+    "compression_width",
+    "first_saves",
+    "coeff_width",
+    "rounds_width"
+  ],
+  "NativeUnifiedLayout": [
+    "dimensions_match",
+    "main_match",
+    "accounting"
+  ],
+  "NativeUnifiedMain": [
+    "placement_permutation",
+    "gkr_width"
+  ],
+  "NativeUnifiedRound": [
+    "initial_shapes",
+    "first_coefficients",
+    "weighted_zero",
+    "weight_one"
+  ],
+  "NativeUnifiedSource": [
+    "source_sizes",
+    "source_entry",
+    "source_lookup",
+    "layout"
   ],
   "NativeUnwind": [
     "state_injective",
@@ -577,6 +2090,11 @@
     "Accepted.image_count",
     "outer_alternatives",
     "from_final"
+  ],
+  "NativeWeightControls": [
+    "layouts",
+    "attained",
+    "non_pair"
   ],
   "NativeWeights": [
     "budget_exact",
@@ -596,6 +2114,75 @@
     "Steps.telescope",
     "global_steps",
     "profile_steps"
+  ],
+  "NativeWeightsExact": [
+    "unpaired_value",
+    "exact_price",
+    "accepted_price",
+    "price_iff"
+  ],
+  "NativeWhirBound": [
+    "every_call",
+    "local_limit",
+    "accepted"
+  ],
+  "NativeWhirBudget": [
+    "round_cost",
+    "before_internal",
+    "refinement"
+  ],
+  "NativeWhirCoverage": [
+    "output_shape",
+    "power_count",
+    "covered",
+    "pairs"
+  ],
+  "NativeWhirDraw": [
+    "draw_exact",
+    "address",
+    "sorted",
+    "indices",
+    "within"
+  ],
+  "NativeWhirLeaf": [
+    "rise_eq",
+    "cap_roles",
+    "leaf_shape",
+    "interleaved"
+  ],
+  "NativeWhirProfile": [
+    "shape",
+    "layout"
+  ],
+  "NativeWhirRound": [
+    "scan_iff",
+    "round_iff",
+    "measured"
+  ],
+  "NativeWhirStart": [
+    "claim_valid",
+    "omitted_unique",
+    "preamble_iff",
+    "span"
+  ],
+  "NativeWhirValues": [
+    "roots",
+    "count"
+  ],
+  "OracleBudget": [
+    "at_root",
+    "trial",
+    "weighted",
+    "old_bound",
+    "resources",
+    "crude"
+  ],
+  "OracleChain": [
+    "stays",
+    "follows",
+    "prior_seen",
+    "mix",
+    "pair_mass"
   ],
   "Packed4": [
     "slot_bits",
@@ -656,6 +2243,92 @@
     "native_blake_packed",
     "native_blake_ledger"
   ],
+  "PinnedPairs": [
+    "flatten_same",
+    "input_output",
+    "pair_count",
+    "inside",
+    "absent",
+    "charged_pairs",
+    "agreed_iff",
+    "pay",
+    "two"
+  ],
+  "PinnedRoot": [
+    "from_wire",
+    "full_log"
+  ],
+  "PinnedScope": [
+    "order",
+    "length",
+    "lift_collision",
+    "covered",
+    "exact_gap",
+    "slice_event"
+  ],
+  "PrefixCost": [
+    "split_injective",
+    "short_price",
+    "padded_price"
+  ],
+  "PublicationEvents": [
+    "decompose",
+    "bound",
+    "query_curve"
+  ],
+  "PublicationKeccak": [
+    "exact_bytes",
+    "answer_eq",
+    "absent_iff",
+    "receipt_pair",
+    "keccak_gap"
+  ],
+  "PublicationScope": [
+    "blake_gap",
+    "scope_gap"
+  ],
+  "QueryAverage": [
+    "charge_eq",
+    "averaged",
+    "within_curve",
+    "width_mono"
+  ],
+  "QueryExamples": [
+    "two_tests",
+    "same_iff",
+    "genuinely_adaptive"
+  ],
+  "QueryHistory": [
+    "bounded_at",
+    "distinct_at",
+    "calls_at",
+    "before_update",
+    "fresh_prefix",
+    "chosen",
+    "static_eq",
+    "factor_at",
+    "accounting_at"
+  ],
+  "QueryLeaves": [
+    "depth_le",
+    "size",
+    "member",
+    "realize",
+    "continuations",
+    "from_start"
+  ],
+  "QueryMass": [
+    "fiber",
+    "total_eq",
+    "mass"
+  ],
+  "QueryMenus": [
+    "agree",
+    "branch_cap",
+    "first_menu",
+    "exact_width",
+    "exact_maxima"
+  ],
   "QueryOracle": [
     "count",
     "first",
@@ -665,6 +2338,40 @@
     "answer_cost",
     "distinct",
     "calls"
+  ],
+  "QueryReuse": [
+    "visit_before",
+    "visit_origin",
+    "hit_iff",
+    "first_observed",
+    "late_repeated",
+    "mass",
+    "covered",
+    "static_observed"
+  ],
+  "QuerySlots": [
+    "selected_cap",
+    "exact_selection",
+    "limits"
+  ],
+  "QueryTerminal": [
+    "recorded",
+    "length_bound",
+    "keys",
+    "fixed",
+    "initial_records",
+    "restart",
+    "cut_first",
+    "observed",
+    "transcript_iff",
+    "result_fixed"
+  ],
+  "RecordedCalls": [
+    "issuance_bound",
+    "issued_pair",
+    "earlier_pairs",
+    "prefix_recorded",
+    "agrees"
   ],
   "Reduction": [
     "next_point",
@@ -963,6 +2670,39 @@
   ],
   "SyscoinNative": [
     "V33.Group4.public_prefix_row"
+  ],
+  "TaggedModel": [
+    "branch_injective",
+    "valid",
+    "apart",
+    "same_stream",
+    "metered"
+  ],
+  "VerifierCalls": [
+    "joined",
+    "final_set",
+    "requested"
+  ],
+  "WhirCertificate": [
+    "Ledger.Whir.fits_iff",
+    "Ledger.Whir.upper_iff",
+    "Ledger.Whir.cert_sound",
+    "Ledger.Whir.check_sound",
+    "Ledger.Whir.sized",
+    "Ledger.Whir.all_certified",
+    "Ledger.Whir.all_exact",
+    "Ledger.Whir.table_exact",
+    "Ledger.Whir.query_value",
+    "Ledger.Whir.final_value",
+    "Ledger.Whir.batch_value",
+    "Ledger.Whir.ood_value",
+    "Ledger.Whir.shift_value",
+    "Ledger.Whir.fold_value",
+    "Ledger.Whir.valid_config",
+    "Ledger.Whir.termwise",
+    "Ledger.Whir.layout_floors",
+    "Ledger.Whir.component_floors",
+    "Ledger.Whir.component_charge"
   ],
   "WhirProgress": [
     "row_endpoints",

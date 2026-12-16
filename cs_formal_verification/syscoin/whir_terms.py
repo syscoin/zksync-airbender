@@ -57,6 +57,42 @@ def schedule(name):
         internal_rounds=[dict(zip(fields, values, strict=True)) for values in rounds])
 
 
+def check_lean(data, schedules):
+    """Bind the certificate to the six generated schedules and the budget row order."""
+    def tag(k):
+        return "l" + k.replace("/", "_")
+
+    def round_row(r, m, folds):
+        row = [r["lde_factor_log2"], m or 0, folds, r["folding_pow_bits"],
+               r["num_queries"], r["queries_pow_bits"], r.get("ood_pow_bits", 0)]
+        return "⟨" + ", ".join(map(str, row)) + "⟩"
+
+    keys = sorted(schedules)
+    lines = ["inductive Layout where"] + ["  | " + tag(k) for k in keys]
+    lines += ["", "def config : Layout → Schedule"]
+    for k in keys:
+        base, inner = schedules[k]["base_round"], schedules[k]["internal_rounds"]
+        width, columns = int(k.split("/")[0]), data["column_ceilings"][k]
+        rounds = [base, *inner]
+        counts = [base["fold_log2"], *(r["folding_log2"] for r in inner)]
+        rows = [round_row(*row) for row in zip(rounds, REGIMES[k], counts, strict=True)]
+        lines.append(f"  | .{tag(k)} => ⟨{width}, {columns}, {base['batching_pow_bits']}, {rows[0]},")
+        lines.append("      [" + ",\n       ".join(rows[1:]) + "]⟩")
+        # input_table.py sorts labels. The Lean formula builds the list in this order.
+        labels = [f"{family}(i={i})" for family in ("OOD", "Shift") for i in range(1, len(rows))]
+        labels += ["batching", "fin"]
+        labels += [f"fold(i={i},s={j})" for i, n in enumerate(counts) for j in range(1, n+1)]
+        assert labels == sorted(data["profiles"]["ff09"]["whir_floor_bits"][k]), k
+    lines += ["", "def saved : Layout → List Nat"]
+    lines += [f"  | .{tag(k)} => ff09_{k.replace('/', '_')}" for k in keys]
+    lines += ["", "def layout : Kind → Layout"]
+    lines += [f"  | .{name} => .{tag(row['profile'])}"
+              for name, row in sorted(data["component_shapes"].items())]
+    lines += ["", "def all : List Layout := [" + ", ".join("." + tag(k) for k in keys) + "]"]
+    lean = (ROOT / "proofs/WhirCertificate.lean").read_text()
+    assert lean.count("\n".join(lines) + "\n") == 1, "Refresh the Lean WHIR schedule"
+
+
 def calculator(path, data):
     checkout = path.resolve(strict=True)
     git = ["git", "--no-optional-locks", "-C", checkout]
@@ -89,7 +125,8 @@ def main():
         assert all(r["num_ood_samples"] == 1 for r in params["internal_rounds"])
     assert schedules.keys() == floors.keys() == REGIMES.keys()
     assert sum(map(len, floors.values())) == 188
-    print("Matched all 16 generated schedules to six layouts")
+    check_lean(data, schedules)
+    print("Matched 16 generated schedules to six Lean layouts and 188 term labels")
     if len(sys.argv) == 2:
         certify, field = calculator(Path(sys.argv[1]), data)
         for key, params in sorted(schedules.items()):
