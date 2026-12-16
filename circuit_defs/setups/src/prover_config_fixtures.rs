@@ -43,7 +43,8 @@ pub fn geometry_of(name: &str) -> CircuitGeometry {
         "mem_word_only" => <LoadStoreWordOnlyCircuit as RiscVCycleCircuit<F, true>>::geometry(),
         "shift_binop" => <ShiftBinaryCircuit as RiscVCycleCircuit<F, false>>::geometry(),
         "unified_reduced_machine" => {
-            <UnifiedReducedMachineCircuit as RiscVCycleCircuit<F, true>>::geometry()
+            // The archived Sec100 layout predates the native verifier's 2^24 machine.
+            <UnifiedReducedMachineCircuit<23> as RiscVCycleCircuit<F, true>>::geometry()
         }
         "unsigned_mul_div" => <UnsignedMulDivCircuit as RiscVCycleCircuit<F, false>>::geometry(),
         other => panic!("no circuit definition is registered for the fixture circuit {other}"),

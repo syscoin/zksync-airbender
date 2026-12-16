@@ -5,9 +5,31 @@ pub mod stats;
 
 pub trait U32WordNonDeterminismSource: Send + Sync {
     fn read_word(&mut self) -> u32;
+
+    #[inline(always)]
+    fn cached_sibling(
+        &mut self,
+        _cap: &[u32],
+        _depth: usize,
+        _level: usize,
+        _sibling: usize,
+    ) -> Option<[u32; 8]> {
+        None
+    }
 }
 
 pub trait NonDeterminismSource<F: ::field::PrimeField>: U32WordNonDeterminismSource {
+    /// A compact terminal source may reconstruct the last Ext6 coefficient before
+    /// the normal sumcheck and transcript commitment. Other sources read every word.
+    #[inline(always)]
+    fn sumcheck_coefficients(
+        &mut self,
+        _claim: ::field::baby_bear::ext6::BabyBearExt6,
+        _weight: Option<::field::baby_bear::ext6::BabyBearExt6>,
+    ) -> Option<[F; 24]> {
+        None
+    }
+
     /// Reads a field element in its raw representation.
     ///
     /// SAFETY (simulation): it may ONLY be used for the values that an honest prover provides

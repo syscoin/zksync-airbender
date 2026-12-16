@@ -21,6 +21,9 @@ for option in "$@"; do
     esac
 done
 
+# SYSCOIN: Explicit reproduction must run the layout and witness writers even on CI.
+unset CI
+
 # Generate crate layouts/SSAs and the compiler's no-cache layouts before their consumers.
 RUST_MIN_STACK=100000000 bash gkr_test.sh unified circuits
 RUST_MIN_STACK=100000000 cargo test -p witness_eval_generator --lib -- gen_for_gkr
@@ -31,7 +34,8 @@ RUST_MIN_STACK=100000000 cargo test -p witness_eval_generator --lib -- gen_for_g
 (RUST_MIN_STACK=100000000 cargo test -p unified_reduced_machine_proth120_2_22 --profile cli --lib \
     test::witness_eval_fn_matches_sibling -- --exact)
 
-(cd circuit_defs/setups && RUST_MIN_STACK=100000000 cargo test --release generate_delegation_circuits_artifacts)
+# SYSCOIN: Explicit regeneration must run under CI and on developer machines.
+(cd circuit_defs/setups && RUST_MIN_STACK=100000000 cargo test --release generate_delegation_circuits_artifacts -- --ignored)
 
 cargo run -p gpu_witness_eval_generator --bin regenerate_committed
 

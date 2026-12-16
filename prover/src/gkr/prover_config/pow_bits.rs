@@ -119,7 +119,14 @@ pub(super) fn lookup_challenges_pow_bits(
     let no_pow_bits = sampler
         .random_bits
         .saturating_sub(loss + ceil_log2(identity_degree as u128));
-    let pow_bits = security_bits.saturating_sub(no_pow_bits);
+    let mut pow_bits = security_bits.saturating_sub(no_pow_bits);
+    // Apply the ordinary NC1 margin after rounding, even when the old work was zero (CHI5).
+    if security_bits == native_ext6::TARGET_BITS
+        && (sampler.random_bits, sampler.max_preimages) == (192, 729)
+        && base == BaseSoundness::Ethproofs(ProximityRegime::UniqueDecoding)
+    {
+        pow_bits += 2;
+    }
     assert!(
         pow_bits <= sampler.max_pow_bits,
         "lookup PoW {pow_bits} exceeds the transcript limit of {} bits",

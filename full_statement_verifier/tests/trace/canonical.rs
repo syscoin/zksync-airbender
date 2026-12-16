@@ -3,7 +3,7 @@ use super::plan::{plan_unrolled_stream, RegionPlan, Section, StreamPlan};
 use super::{trace_verifier_prefix, Trace};
 use full_statement_verifier::host_utils::build_unrolled_stream;
 use full_statement_verifier::host_utils::cost_model::{riscv_order, CircuitId, DELEGATION_TYPES};
-use full_statement_verifier::program_proof::ProgramProof;
+use full_statement_verifier::program_proof::{delegation_order, ProgramProof};
 use prover::gkr::prover::GKRProof;
 use prover::merkle_trees::DefaultTreeConstructor;
 use prover::tests::gkr::orchestration::canonical_fixtures::CanonicalCircuit;
@@ -99,14 +99,8 @@ fn append_region(
     });
 }
 
-pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<u32>, StreamPlan) {
-    let (riscv_copies, delegation_copies) = match counts {
-        Counts::Three => (3, 3),
-        Counts::One => (1, 1),
-        Counts::RiscvOnly => (3, 0),
-        Counts::DelegationsOnly => (0, 3),
-    };
-    let mut proof = ProgramProof {
+pub fn empty_proof() -> ProgramProof {
+    ProgramProof {
         riscv_proofs: BTreeMap::new(),
         compiled_riscv_circuits: BTreeMap::new(),
         inits_and_teardown_proofs: Vec::new(),
@@ -126,7 +120,17 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         recursion_chain_preimage: None,
         pow_challenge: 0,
         num_it_circuits: None,
+    }
+}
+
+pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<u32>, StreamPlan) {
+    let (riscv_copies, delegation_copies) = match counts {
+        Counts::Three => (3, 3),
+        Counts::One => (1, 1),
+        Counts::RiscvOnly => (3, 0),
+        Counts::DelegationsOnly => (0, 3),
     };
+    let mut proof = empty_proof();
     // The inits proof is present even for a delegation-only stream. All
     // circuits must share its Ext6 challenges, including zero-copy families.
     let (inits, inits_circuit) = load(mode, CircuitId::InitsAndTeardowns);
@@ -227,7 +231,7 @@ pub fn stream(mode: SoundnessMode, program: FsvProgram, counts: Counts) -> (Vec<
         &proof.inits_and_teardown_proofs,
         proof.inits_and_teardowns_circuit.as_ref(),
     );
-    for &delegation in DELEGATION_TYPES {
+    for &delegation in delegation_order(program) {
         append_region(
             &mut stream,
             &mut regions,

@@ -180,13 +180,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compression_guests_decode_at_their_rom() {
+    fn native_guests_decode_at_their_rom() {
         use verifier_common::fsv_binaries::{FsvProfile, SoundnessMode, FSV_REGISTRY};
-        for entry in FSV_REGISTRY
-            .iter()
-            .filter(|entry| entry.descriptor.profile != FsvProfile::Standard)
-        {
+        assert_eq!(FSV_REGISTRY.len(), 3);
+        for entry in FSV_REGISTRY {
             let descriptor = entry.descriptor;
+            assert_eq!(descriptor.profile, FsvProfile::Standard);
+            assert_eq!(
+                descriptor.soundness_mode,
+                SoundnessMode::EthproofsSoundnessCalc
+            );
             let guest = load_fsv_exact(canonical_fsv_dir(), &descriptor);
             let words = descriptor.profile.rom().word_size();
             assert_eq!((guest.bin().len(), guest.text().len()), (words, words));
@@ -194,19 +197,8 @@ mod tests {
             assert!(guest.unpadded_text().len() <= words);
         }
         for &mode in SoundnessMode::ALL {
-            let wrap = FsvDescriptor::compression(mode, FsvProfile::L1Wrap);
-            let bytes = std::fs::read(canonical_fsv_dir().join(wrap.relative_path())).unwrap();
-            assert!(
-                matches!(
-                    read_elf_with_rom(
-                        &bytes,
-                        ElfReadMode::Legacy,
-                        common_constants::rom::REGULAR_ROM
-                    ),
-                    Err(riscv_transpiler::elf::ElfReadError::Layout(_))
-                ),
-                "{mode:?} wrap guest must reject the regular ROM geometry"
-            );
+            assert!(!FsvDescriptor::compression(mode, FsvProfile::L1Wrap).is_built());
+            assert!(!FsvDescriptor::compression(mode, FsvProfile::Compression).is_built());
         }
     }
 

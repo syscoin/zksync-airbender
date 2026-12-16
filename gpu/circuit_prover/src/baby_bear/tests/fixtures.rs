@@ -145,7 +145,14 @@ fn cpu_ext6_compiled_geometry() {
         .chain([CanonicalCircuit::Compression])
     {
         let typ = canonical_circuit_type(circuit);
-        let compiled = Arc::new(circuit.compiled_circuit(&test_artifact_path("")));
+        // The committed unified fixture has 2^23 rows for compression. Standard
+        // execution uses the 2^24 layout from the same circuit definition.
+        let compiled = Arc::new(match circuit {
+            CanonicalCircuit::UnifiedReducedMachine => {
+                unified_reduced_machine::get_circuit_for::<24>(true)
+            }
+            _ => circuit.compiled_circuit(&test_artifact_path("")),
+        });
         let profile = if circuit == CanonicalCircuit::Compression {
             ProofProfile::Compression
         } else {

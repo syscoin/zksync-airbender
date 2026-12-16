@@ -23,6 +23,29 @@ fn sample_e4(seed: u32) -> E4 {
     ])
 }
 
+#[test]
+#[cfg(not(no_cuda))]
+fn merge_packed_claims_matches_cpu_with_ext6_and_padding() {
+    let stream = CudaStream::default();
+    // Exercise all six limbs and a partial final group at every supported width.
+    let claims: Vec<_> = (1..=131).map(sample_e4).collect();
+    let mut d_claims = DeviceAllocation::<E4>::alloc(claims.len()).unwrap();
+    memory_copy_async(&mut d_claims, &claims, &stream).unwrap();
+    for pack_log2 in 1..=5 {
+        let coordinates: Vec<_> = (0..pack_log2).map(|i| sample_e4(200 + i)).collect();
+        let expected = prover::gkr::prover::merge_claims(&claims, &coordinates);
+        let mut d_coords = DeviceAllocation::<E4>::alloc(coordinates.len()).unwrap();
+        let mut d_merged = DeviceAllocation::<E4>::alloc(expected.len()).unwrap();
+        memory_copy_async(&mut d_coords, &coordinates, &stream).unwrap();
+        super::merge_packed_claims(&d_claims, &d_coords, pack_log2, &mut d_merged, &stream)
+            .unwrap();
+        let mut actual = vec![E4::ZERO; expected.len()];
+        memory_copy_async(&mut actual, &d_merged, &stream).unwrap();
+        stream.synchronize().unwrap();
+        assert_eq!(actual, expected, "pack_log2={pack_log2}");
+    }
+}
+
 /// Reference host-side implementation of the sumcheck Lagrange interpolant
 /// at (0, 1, random_point). Mirrors `whir_fold::special_lagrange_interpolate`,
 /// inlined here so this module's tests stay self-contained.

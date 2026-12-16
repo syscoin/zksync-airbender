@@ -6,7 +6,7 @@ use verifier::field::baby_bear::base::BabyBearField;
 use verifier::field::baby_bear::ext4::BabyBearExt4;
 use verifier::field::{Field, FieldExtension};
 use verifier::verifier_common::lazy_vec::LazyVec;
-use verifier::verifier_common::whir::WhirAccumulator;
+use verifier::verifier_common::whir::{fold_base_openings, WhirAccumulator};
 
 fn ext(seed: u32) -> BabyBearExt4 {
     <BabyBearExt4 as FieldExtension<BabyBearField>>::from_coeffs(core::array::from_fn(|i| {
@@ -87,6 +87,8 @@ fn whir_base_pow_entries_match_embedded_extension_entries() {
 
         let alpha = ext(40 + round as u32);
         fold_whir_accumulator(&mut base, alpha, &z_initial);
+        // SYSCOIN: The generated verifier folds the base entries after the round.
+        fold_base_openings(base.base_pow_entries.as_mut_slice(), &[alpha]);
         fold_whir_accumulator(&mut embedded, alpha, &z_initial);
         for (s, prefactor, _) in reference.iter_mut() {
             // eq(s, alpha) = (1 - s)(1 - alpha) + s alpha

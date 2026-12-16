@@ -68,9 +68,9 @@ impl<F: PrimeField, const LOG2: u32> circuit_common::RiscVCycleCircuit<F, true>
     }
 }
 
-/// log2 of the unified trace length, usable in `const` contexts. The source of
-/// truth is the circuit's `prover_config` (`trace_len_log2`); the
-/// `trace_len_matches_prover_config` test guards this literal against it.
+/// SYSCOIN: Native recursion uses the 2^24 trace. The committed compression
+/// layout uses 2^23 and must select that profile explicitly when generating
+/// its artifacts.
 pub const TRACE_LEN_LOG2: u32 = 24;
 pub const MAX_ROM_SIZE: usize = common_constants::rom::ROM_BYTE_SIZE;
 pub const ROM_ADDRESS_SPACE_SECOND_WORD_BITS: usize = common_constants::rom::ROM_SECOND_WORD_BITS;
@@ -139,8 +139,10 @@ mod test {
     fn generate() {
         skip_if_ci!();
 
+        // SYSCOIN: The checked compression fixture uses 2^23 rows. Native
+        // recursion constructs its 2^24 layout independently.
         circuit_common::generate_default_risc_v_with_mem_cycles_artifacts::<
-            UnifiedReducedMachineCircuit,
+            UnifiedReducedMachineCircuit<23>,
         >(true);
     }
 }

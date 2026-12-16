@@ -152,6 +152,10 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
             fold_whir_accumulator(accumulator, alpha, z_initial);
             round_idx += 1;
         }
+        ::verifier_common::whir::fold_base_openings(
+            accumulator.base_pow_entries.as_mut_slice(),
+            folding_challenges.as_slice(),
+        );
         const CAP_COMMIT_BUF: usize = WHIR_CAP_WORDS.next_multiple_of(BLAKE2S_BLOCK_SIZE_U32_WORDS);
         let intermediate_cap =
             read_commit_return_merkle_cap::<I, WHIR_CAP_WORDS, CAP_COMMIT_BUF>(ts, nd_source);
@@ -172,9 +176,12 @@ pub fn verify_initial_whir_round<I: NonDeterminismSource<BabyBearField>, E: Erro
             &ood_values,
             delinearization_challenge,
         );
-        let extended_generator = BabyBearField::TWO_ADICITY_GENERATORS[INITIAL_RS_DOMAIN_LOG2];
-        let extended_generator_inv =
-            BabyBearField::TWO_ADICITY_GENERATORS_INVERSED[INITIAL_RS_DOMAIN_LOG2];
+        let extended_generator = ::verifier_common::whir::QueryPowers::new(
+            BabyBearField::TWO_ADICITY_GENERATORS[INITIAL_RS_DOMAIN_LOG2],
+        );
+        let extended_generator_inv = ::verifier_common::whir::QueryPowers::new(
+            BabyBearField::TWO_ADICITY_GENERATORS_INVERSED[INITIAL_RS_DOMAIN_LOG2],
+        );
         let mut tree_indices: LazyVec<usize, INITIAL_NUM_QUERIES> = LazyVec::new();
         {
             let mut q = 0;
@@ -367,6 +374,10 @@ pub fn verify_internal_whir_round<I: NonDeterminismSource<BabyBearField>, E: Err
             fold_whir_accumulator(accumulator, alpha, z_initial);
             round += 1;
         }
+        ::verifier_common::whir::fold_base_openings(
+            accumulator.base_pow_entries.as_mut_slice(),
+            folding_challenges.as_slice(),
+        );
         const CAP_COMMIT_BUF: usize = WHIR_CAP_WORDS.next_multiple_of(BLAKE2S_BLOCK_SIZE_U32_WORDS);
         let intermediate_cap =
             read_commit_return_merkle_cap::<I, WHIR_CAP_WORDS, CAP_COMMIT_BUF>(ts, nd_source);
@@ -390,7 +401,9 @@ pub fn verify_internal_whir_round<I: NonDeterminismSource<BabyBearField>, E: Err
             delinearization_challenge,
         );
         let rs_domain_log2 = INTERNAL_RS_DOMAIN_LOG2[ir];
-        let extended_generator = BabyBearField::TWO_ADICITY_GENERATORS[rs_domain_log2];
+        let extended_generator = ::verifier_common::whir::QueryPowers::new(
+            BabyBearField::TWO_ADICITY_GENERATORS[rs_domain_log2],
+        );
         let num_cosets = INTERNAL_NUM_COSETS[ir];
         let num_cosets_log2 = INTERNAL_NUM_COSETS_LOG2[ir];
         let coset_tree_size = INTERNAL_COSET_TREE_SIZE[ir];
@@ -555,6 +568,10 @@ pub fn verify_final_whir_round<I: NonDeterminismSource<BabyBearField>, E: ErrorC
             fold_whir_accumulator(accumulator, alpha, z_initial);
             round += 1;
         }
+        ::verifier_common::whir::fold_base_openings(
+            accumulator.base_pow_entries.as_mut_slice(),
+            folding_challenges.as_slice(),
+        );
         debug_assert_eq!(
             accumulator.z_initial_idx + FINAL_MONOMIALS_LEN.trailing_zeros() as usize,
             z_initial.len(),
@@ -584,7 +601,9 @@ pub fn verify_final_whir_round<I: NonDeterminismSource<BabyBearField>, E: ErrorC
             FINAL_QUERY_INDEX_BITS,
             FINAL_DRAW_WORDS,
         );
-        let extended_generator = BabyBearField::TWO_ADICITY_GENERATORS[FINAL_RS_DOMAIN_LOG2];
+        let extended_generator = ::verifier_common::whir::QueryPowers::new(
+            BabyBearField::TWO_ADICITY_GENERATORS[FINAL_RS_DOMAIN_LOG2],
+        );
         let oracle_depth = WHIR_ORACLE_DEPTHS[FINAL_ORACLE_DEPTH_IDX];
         let mut monomial_weights = LazyVec::<BabyBearExt4, FINAL_VALUES_PER_LEAF>::new();
         precompute_monomial_tensor(folding_challenges.as_slice(), &mut monomial_weights);

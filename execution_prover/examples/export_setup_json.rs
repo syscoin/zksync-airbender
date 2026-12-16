@@ -3,6 +3,8 @@
 //! Export one actual native setup, with its circuit and selected program inputs.
 //!
 //! Usage: export_setup_json FAMILY IMAGE.bin TEXT.bin OUTPUT.json [--cached] [--reduced]
+//! SYSCOIN: `unified` selects native recursion (2^24 rows). The imported Lean
+//! compression fixture must explicitly request `unified23` (2^23 rows).
 //! Files contain little-endian u32 words; both input slices are padded exactly
 //! as for proving. Delegation families ignore the program arguments (use `-`).
 //! Use `--export-verifier-programs ELF_DIR OUTPUT_DIR` to extract the registered
@@ -14,7 +16,7 @@ use cs::gkr_circuits::{
     opcodes_for_full_machine_with_unsigned_mul_div_only_with_mem_word_access_specialization,
     opcodes_for_reduced_machine, process_binary_into_separate_tables_ext,
 };
-use execution_prover::setup::CanonicalCircuitSetup;
+use execution_prover::setup::{build_delegation_setup_with_cache_mode, CanonicalCircuitSetup};
 use execution_prover_model::circuit_type::{
     DelegationCircuitType as D, UnrolledCircuitType as U, UnrolledMemoryCircuitType as M,
     UnrolledNonMemoryCircuitType as N,
@@ -24,12 +26,6 @@ use field::baby_bear::base::BabyBearField as BF;
 use prover::gkr::prover::setup_artifact::SetupProgram;
 use riscv_transpiler::elf::{read_elf_from_path, ElfReadMode};
 use riscv_transpiler::ir::{FullUnsignedMachineDecoderConfig, ReducedMachineDecoderConfig};
-use setups::circuits::{
-    get_bigint_with_control_circuit_setup, get_blake2_g_function_circuit_setup,
-    get_blake2_with_compression_circuit_setup, get_keccak_chi5_circuit_setup,
-    get_keccak_column_parity_circuit_setup, get_keccak_special5_circuit_setup,
-    get_keccak_theta_rho_circuit_setup,
-};
 use setups::unrolled_circuits::{
     add_sub_lui_auipc_mop_circuit_setup, jump_branch_slt_circuit_setup,
     load_store_subword_only_circuit_setup, load_store_word_only_circuit_setup,
@@ -61,24 +57,6 @@ fn read_words(path: &str) -> io::Result<Vec<u32>> {
     Ok(words)
 }
 
-/// Select the circuit representation when exporting materialized setup.
-fn build_delegation_setup_with_cache_mode(
-    delegation_type: D,
-    use_caches: bool,
-    worker: &Worker,
-) -> CanonicalCircuitSetup {
-    let setup = match delegation_type {
-        D::BigIntWithControl => get_bigint_with_control_circuit_setup(use_caches, worker),
-        D::Blake2WithCompression => get_blake2_with_compression_circuit_setup(use_caches, worker),
-        D::Blake2GFunction => get_blake2_g_function_circuit_setup(use_caches, worker),
-        D::KeccakSpecial5 => get_keccak_special5_circuit_setup(use_caches, worker),
-        D::KeccakColumnParity => get_keccak_column_parity_circuit_setup(use_caches, worker),
-        D::KeccakThetaRho => get_keccak_theta_rho_circuit_setup(use_caches, worker),
-        D::KeccakChi5 => get_keccak_chi5_circuit_setup(use_caches, worker),
-    };
-    CanonicalCircuitSetup::Delegation(setup)
-}
-
 /// Explicit cache mode local to this artifact export binary.
 fn build_unrolled_setup_with_cache_mode(
     machine_type: MachineType,
@@ -101,12 +79,20 @@ fn build_unrolled_setup_with_cache_mode(
                 ),
             )
         }
+        U::Unified23 => {
+            return CanonicalCircuitSetup::Riscv(
+                unified_reduced_machine_circuit_setup::<Global, 23>(
+                    binary_image,
+                    text_section,
+                    use_caches,
+                    worker,
+                ),
+            )
+        }
         U::InitsAndTeardowns => {
             panic!("inits-and-teardowns is binary-independent and is set up as a common circuit")
         }
-        U::Unified23 | U::Unified22 => {
-            unreachable!("compression is outside the setup export scope")
-        }
+        U::Unified22 => unreachable!("2^22 is outside the setup export scope"),
     };
     let supported_csrs: Vec<u16> = D::get_delegation_types_for_machine_type(machine_type)
         .iter()
@@ -234,6 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "keccak-column-parity" => Some(D::KeccakColumnParity),
         "keccak-theta-rho" => Some(D::KeccakThetaRho),
         "keccak-chi5" => Some(D::KeccakChi5),
+        "sha256-group4" => Some(D::Sha256Group4),
         _ => None,
     };
     let (setup, program) = if args[0] == "inits-and-teardowns" {
@@ -274,10 +261,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "word-memory" => U::Memory(M::LoadStoreWordOnly),
             "subword-memory" => U::Memory(M::LoadStoreSubwordOnly),
             "unified" => U::Unified,
+            "unified23" => U::Unified23,
             _ => return Err("unknown setup family".into()),
         };
+        let unified = matches!(family, U::Unified | U::Unified23);
         if reduced
-            && (family == U::Unified
+            && (unified
                 || family == U::NonMemory(N::MulDivUnsigned)
                 || family == U::Memory(M::LoadStoreSubwordOnly))
         {
@@ -285,7 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let image = read_words(&args[1])?;
         let text = read_words(&args[2])?;
-        let machine = if reduced || family == U::Unified {
+        let machine = if reduced || unified {
             MachineType::Reduced
         } else {
             MachineType::FullUnsigned

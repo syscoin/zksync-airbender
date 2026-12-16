@@ -8,6 +8,7 @@ pub mod blake2_g_function;
 pub mod blake2_round_function;
 pub mod keccak_f1600;
 pub mod keccak_special5;
+pub mod sha256_group4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

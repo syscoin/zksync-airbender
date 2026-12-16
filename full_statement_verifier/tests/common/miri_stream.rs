@@ -1,71 +1,22 @@
 // The native input producer and interpreted verifier share this byte format.
 #![allow(dead_code)]
 
-#[path = "miri_mock.rs"]
-mod miri_mock;
-
 use full_statement_verifier::recursion_chain::RECURSION_CHAIN_REGISTER_WORDS;
-use full_statement_verifier::verifier_common::prover::definitions::SoundnessMode;
+pub mod miri_mock;
 
 /// Output of a statement: registers 10-25, then the recursion chain state (registers 26-29).
 pub type StatementOutput = ([u32; 16], [u32; RECURSION_CHAIN_REGISTER_WORDS]);
 const OUTPUT_WORDS: usize = 16 + RECURSION_CHAIN_REGISTER_WORDS;
 
-#[derive(Clone, Copy)]
-pub enum Chain {
-    Base,
-    Unrolled,
-    Unified,
-    UnrolledUnified,
-    Compression,
-}
-
-#[derive(Clone, Copy)]
-pub struct Selection {
-    pub mode: SoundnessMode,
-    pub chain: Chain,
-}
-
-impl Selection {
-    pub fn verify(self, nds: &mut (impl Iterator<Item = u32> + Send + Sync)) -> StatementOutput {
-        use full_statement_verifier::verifier_common::{
-            errors::DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS,
-        };
-        macro_rules! verify {
-            ($mode:ident) => {{
-                use full_statement_verifier::$mode::*;
-                match self.chain {
-                    Chain::Base => {
-                        verify_unrolled_base_layer::<_, DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS>(nds)
-                    },
-                    Chain::Unrolled => {
-                        verify_unrolled_recursion_layer::<_, DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS>(nds)
-                    },
-                    Chain::Unified | Chain::UnrolledUnified => {
-                        verify_unified_circuit_recursion_layer::<_, DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS>(nds)
-                    },
-                    Chain::Compression => unreachable!("compression statements use their mode-specific entry"),
-                }
-            }};
-        }
-        let output = match (self.mode, self.chain) {
-            (SoundnessMode::PessimisticConjecture, Chain::Compression) => {
-                full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_compression_final_pessimistic_conjecture::<_, DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS>(nds)
-            }
-            (SoundnessMode::EthproofsSoundnessCalc, Chain::Compression) => {
-                full_statement_verifier::unified_circuit_statement::verify_unified_circuit_recursion_layer_sec_100_compression_ethproofs_soundcalc::<_, DebugErrorCreator, USE_REDUCED_BLAKE2_ROUNDS>(nds)
-            }
-            (SoundnessMode::PessimisticConjecture, _) => verify!(pessimistic_conjecture),
-            (SoundnessMode::EthproofsSoundnessCalc, _) => verify!(ethproofs_soundcalc),
-        }
-        .expect("full statement verifier rejected input");
-        assert!(
-            nds.next().is_none(),
-            "full statement verifier left NDS words"
-        );
-        output
-    }
-}
+// Pin the public statement independently of the generated mock stream.
+pub const ERC20: StatementOutput = (
+    [
+        0x4682db5b, 0x913b8960, 0xafff68f7, 0x1514219f, 0x1a0b3525, 0x575bd0c5, 0xd333d221,
+        0x12360f5c, 0xc1eb09ff, 0x40969ee2, 0x3a395eaf, 0x875db87c, 0x42f8ea47, 0x36ff8861,
+        0xf1e396fe, 0xe39e7ab5,
+    ],
+    [0, 2, 0, 0xe601_0363],
+);
 
 pub fn encode(expected: &StatementOutput, nds: &[u32]) -> Vec<u8> {
     let (registers, counters) = expected;

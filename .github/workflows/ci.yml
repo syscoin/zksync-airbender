@@ -22,13 +22,24 @@ jobs:
     name: Host storage regression tests
     runs-on: ubuntu-latest
     env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
       ZKSYNC_USE_CUDA_STUBS: "1"
       RUST_MIN_STACK: 1073741824
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
+      - name: SHA-256 four-round delegation
+        run: |
+          cargo test --locked -p riscv_transpiler --test sha256_group4 -- --test-threads=1
+          cargo test --locked -p sha256_group4 --test proof --test witness -- --test-threads=1
+          cargo test --locked -p prover --features test --lib vector_lookup_accumulates_repeated_addresses -- --test-threads=1
+      - name: Check native proof counts and Merkle paths
+        run: |
+          cargo test --locked -p prover --features test --test leaf_inclusion
+          cargo test --locked -p full_statement_verifier --test native_count --test nc1_prefix_splice -- --test-threads=1
       - run: cargo test -p execution_prover --lib tracing::tracer::range_tests
       - run: cargo test -p execution_prover --lib workers::simulation_runner::tests -- --test-threads=1
       - run: cargo test -p execution_prover --lib prover::proth120::tests
@@ -42,13 +53,17 @@ jobs:
       cold: ${{ inputs.lean_mode == 'cold' }}
       kernel_replay: ${{ inputs.lean_mode == 'kernel_replay' }}
 
+  # SYSCOIN: Hosted Linux covers CPU checks. Keep proof generation on large runners.
   tests:
     if: github.event_name != 'workflow_dispatch'
     name: tests
-    runs-on: [matterlabs-ci-runner-high-performance]
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_BUILD_JOBS: "2"
+      RUST_TEST_THREADS: "1"
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
@@ -58,12 +73,14 @@ jobs:
           rustup target add riscv32im-unknown-none-elf
           rustup component add llvm-tools
       - name: Install cargo-binutils
-        run: cargo install cargo-binutils --locked
+        run: cargo install cargo-binutils --version '=0.4.0' --locked
       - name: Fixture inventory, prover configs and canonical encoding
         run: |
           cargo test -p proof_fixtures --profile cli
           cargo test -p setups --profile cli --lib prover_config_fixtures_are_current
           cargo test -p prover --features test --profile cli --test canonical_fixture_inputs canonical_fixture_encoding
+          cargo test -p prover --features test --profile cli --test leaf_inclusion
+          cargo test -p prover --features test --profile cli --lib vector_lookup_accumulates_repeated_addresses
       - name: GKR compiler feature tests
         env:
           RUST_MIN_STACK: 16777216
@@ -71,7 +88,7 @@ jobs:
       - name: Verifier census and fixture gates
         env:
           RUST_MIN_STACK: 1073741824
-        run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified
+        run: cargo test -p full_statement_verifier --profile cli --features host_utils,verifiers --lib --test cost_model_trace --test unified --test native_caps --test native_count --test nc1_prefix_splice
       - name: Embedded FSV binaries
         env:
           RUST_MIN_STACK: 1073741824
@@ -92,6 +109,14 @@ jobs:
         run: |
           cargo test -p verifier --profile cli --test native --test mop_montgomery
           cargo test -p verifier --profile cli --test corruption rejects_corrupted_folding_and_ood_pow_nonces_ethproofs_bigint_with_extended_control
+      # SYSCOIN: Reproducible guest bytes can still disagree with the host's proof encoding.
+      - name: Replay archived circuit proofs on both guest modes
+        env:
+          RUST_MIN_STACK: 134217728
+        run: |
+          (cd tools/gkr_verifier && ./dump_bin.sh --blake special_opcodes_extension --zk-exit add_sub_lui_auipc_mop_ethproofs_soundcalc)
+          cargo test --locked -p verifier --profile cli --test transpiler -- --include-ignored --test-threads=1
+          cargo test --locked -p riscv_transpiler --profile cli --lib elf::tests:: -- --test-threads=1
       - name: Guest memory runtime
         run: cargo test -p riscv_common
 
@@ -108,7 +133,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy
@@ -167,7 +192,7 @@ jobs:
     name: cargo fmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: rustfmt
@@ -213,7 +238,7 @@ jobs:
       ZKSYNC_USE_CUDA_STUBS: "1"
       RUST_MIN_STACK: 1073741824
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy
@@ -228,18 +253,18 @@ jobs:
   check_verifiers:
     if: github.event_name != 'workflow_dispatch'
     name: check_verifiers
-    runs-on: [matterlabs-ci-runner-ultra-performance]
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          components: rustfmt
+          # SYSCOIN: dump_recursive_verifiers.sh selects the root nightly for the native guests.
+          components: rustfmt, rust-src, llvm-tools-preview
+          target: riscv32i-unknown-none-elf
           rustflags: ""
       - name: Setup
         run: |
           rustup set profile default
-          # `cargo objcopy` for the guest dumps (tools/gkr_verifier/dump_bin.sh); the guest
-          # toolchain itself is installed on demand from tools/gkr_verifier/rust-toolchain.toml.
           cargo install cargo-binutils --version '=0.4.0' --locked
 
       - name: Build fresh verifiers
@@ -257,9 +282,9 @@ jobs:
   check_circuit_verifiers:
     if: github.event_name != 'workflow_dispatch'
     name: check_circuit_verifiers
-    runs-on: [matterlabs-ci-runner-ultra-performance]
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
@@ -284,9 +309,9 @@ jobs:
 
   guest_clippy:
     name: guest clippy
-    runs-on: [matterlabs-ci-runner-high-performance]
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           # rust-src: the root-workspace guest dependencies are linted with -Z build-std.
@@ -303,12 +328,12 @@ jobs:
   evm_verifier:
     if: github.event_name != 'workflow_dispatch'
     name: evm_verifier
-    runs-on: [matterlabs-ci-runner-c3d]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       RUST_MIN_STACK: 1073741824
     steps:
-      - uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
@@ -338,7 +363,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     name: cli_smoke_verify
     needs: fixture_build
-    runs-on: [matterlabs-ci-runner-high-performance]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
       image: ubuntu:24.04
@@ -348,18 +373,23 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install dependencies
+      # SYSCOIN: Use the same absolute workspace as the container that built the test binaries.
+      - name: Install test dependencies
         run: |
           apt-get update
-          # ca-certificates brings libssl3, which the CLI test executable loads.
-          apt-get install -y --no-install-recommends ca-certificates git python3
-      - uses: actions/checkout@v3
-      - uses: actions/download-artifact@v4
+          apt-get install -y --no-install-recommends ca-certificates git python3 time
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: fixture-executables
           path: fixture-executables/
       - name: CPU tests
-        run: |
+        env:
+          CPU_SUITE: hosted
+        run: &run_cpu_tests |
+          (cd fixture-executables && sha256sum --check cpu-tests.sha256)
           python3 - <<'PYTHON'
           import json, os, pathlib, subprocess
 
@@ -368,22 +398,31 @@ jobs:
           manifest = json.loads((artifacts / "cpu-tests.json").read_text())
           if manifest["workspace"] != str(workspace):
               raise SystemExit(f"CPU test build workspace {manifest['workspace']} differs from GITHUB_WORKSPACE {workspace}")
+          # SYSCOIN: The CPU prover library peaked at 25.45 GiB in a four-core run.
+          proof = "cpu-tests/lib-cpu_execution_prover"
+          suites = {"hosted": [], "proof": []}
           for test in manifest["tests"]:
+              suites["proof" if test["executable"] == proof else "hosted"].append(test)
+          if len(suites["proof"]) != 1 or not suites["hosted"]:
+              raise SystemExit("Expected one CPU prover library and the remaining CPU tests")
+          for test in suites[os.environ["CPU_SUITE"]]:
               executable = artifacts / test["executable"]
               executable.chmod(0o755)
               package_dir = workspace / test["package_dir"]
               print(f"Running {test['name']} ({test['kind'][0]}) in {package_dir}", flush=True)
-              subprocess.run([str(executable), "--test-threads=1"], cwd=package_dir, check=True)
+              subprocess.run(["/usr/bin/time", "-f", "Peak RSS %M KiB, elapsed %e s",
+                              str(executable), "--test-threads=1"], cwd=package_dir, check=True)
           PYTHON
 
   fixture_build:
     name: fixture_build
-    runs-on: [matterlabs-ci-runner-ultra-performance]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
       image: ubuntu:24.04
     env:
       RUST_MIN_STACK: 16777216
+      CARGO_BUILD_JOBS: "2"
     defaults:
       run:
         shell: bash
@@ -393,7 +432,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates cmake curl git libssl-dev pkg-config python3
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
@@ -415,6 +454,13 @@ jobs:
           shutil.copy2(executables[0], "fixture-executables/canonical-producer")
           PYTHON
           cp target/release-thin/cli target/release-thin/fixture-codec fixture-executables/
+      # SYSCOIN: libtest succeeds with zero matches, including after a rename.
+      - name: Check native Ext6 equality table orientation
+        run: |
+          set -euo pipefail
+          test_name=gkr::sumcheck::eq_poly::eq_lsb_orientation_tests::flat_ext6_split_matches_product
+          ./fixture-executables/canonical-producer "$test_name" --exact --test-threads=1 --color never | tee equality-test.log
+          grep -Fqx "test $test_name ... ok" equality-test.log
       - name: Build CPU test executables
         run: |
           cargo test --profile release-thin -p execution_prover_model -p execution_prover \
@@ -456,7 +502,9 @@ jobs:
           manifest = dict(workspace=str(workspace), tests=tests)
           (artifacts / "cpu-tests.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PYTHON
-      - uses: actions/upload-artifact@v4
+          # SYSCOIN: Both consumers must use the complete inventory checked above.
+          (cd fixture-executables && sha256sum cpu-tests.json > cpu-tests.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fixture-executables
           path: fixture-executables/
@@ -473,7 +521,10 @@ jobs:
       fail-fast: false
       matrix:
         mode: [pessimistic_conjecture, ethproofs_soundcalc]
-        stage: [circuits, base_unified, unrolled, compression]
+        stage: [circuits]
+        include:
+          - mode: ethproofs_soundcalc
+            stage: native
     defaults:
       run:
         shell: bash
@@ -481,10 +532,10 @@ jobs:
       - name: Install runtime dependencies
         run: |
           apt-get update
-          # ca-certificates brings libssl3, which the CLI loads.
-          apt-get install -y --no-install-recommends ca-certificates git
-      - uses: actions/checkout@v3
-      - uses: actions/download-artifact@v4
+          # SYSCOIN: The native lane also runs the timed CPU prover tests.
+          apt-get install -y --no-install-recommends ca-certificates git python3 time
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: fixture-executables
           path: fixture-executables/
@@ -494,7 +545,19 @@ jobs:
           export FIXTURE_CANONICAL_PRODUCER="$GITHUB_WORKSPACE/fixture-executables/canonical-producer"
           export FIXTURE_CODEC="$GITHUB_WORKSPACE/fixture-executables/fixture-codec"
           chmod +x fixture-executables/*
-          fixtures/regenerate.sh --check --mode "${{ matrix.mode }}" --stage "${{ matrix.stage }}"
+          if [[ "${{ matrix.stage }}" == native ]]; then
+            RUST_MIN_STACK=1073741824 bash .github/scripts/native_program.sh "$FIXTURE_CLI" cpu basic_fibonacci
+          else
+            fixtures/regenerate.sh --check --mode "${{ matrix.mode }}" --stage "${{ matrix.stage }}"
+          fi
+
+      # SYSCOIN: Run the full prover library once on the existing large native fixture runner.
+      - name: CPU prover tests
+        if: github.event_name != 'workflow_dispatch' && matrix.stage == 'native' && !cancelled()
+        env:
+          CPU_SUITE: proof
+          RUST_MIN_STACK: 1073741824
+        run: *run_cpu_tests
 
   # Keep branch protection tied to one stable check name even as the
   # underlying CI fan-out changes over time.
@@ -503,12 +566,14 @@ jobs:
     runs-on: ubuntu-latest
     if: always() && github.event_name != 'workflow_dispatch'
     needs:
+      - host_storage
       - lean
       - tests
       - formatting
       - warnings
       - check_verifiers
       - check_circuit_verifiers
+      - guest_clippy
       - evm_verifier
       - cli_smoke_verify
       - fixture_build

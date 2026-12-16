@@ -15,9 +15,12 @@ env:
 
 jobs:
   miri:
-    name: Miri verifiers (both modes)
-    runs-on: [matterlabs-ci-runner-high-performance]
-    timeout-minutes: 90
+    name: Miri verifiers (native statement and both circuit modes)
+    runs-on: ubuntu-24.04
+    # SYSCOIN: Run every case with bounded interpreter concurrency on a four-core VM.
+    timeout-minutes: 330
+    env:
+      MIRI_JOBS: "2"
     container:
       image: ubuntu:24.04
     defaults:
@@ -34,7 +37,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates cmake curl git libssl-dev pkg-config python3
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy, miri, rust-src
@@ -48,7 +51,7 @@ jobs:
           cp "$CARGO_TARGET_DIR/debug/examples/miri_circuit_input" "$CARGO_TARGET_DIR/debug/examples/miri_circuit_input_standard"
           cargo build -p verifier --no-default-features --features miri_compression_coverage --example miri_circuit_input
           cargo build -p full_statement_verifier --no-default-features --features host_utils,miri_fsv --example miri_input
-      - name: Verify every committed circuit proof and chain natively in parallel
+      - name: Verify the native Ext6 statement and committed circuit proofs
         run: |
           python3 - <<'PY'
           import concurrent.futures, os, pathlib, subprocess
@@ -57,7 +60,7 @@ jobs:
           circuit_inputs = pathlib.Path(os.environ['AIRBENDER_MIRI_CIRCUIT_INPUT_DIR'])
           statement_inputs = pathlib.Path(os.environ['AIRBENDER_MIRI_FSV_INPUT_DIR'])
           statement_inputs.mkdir(parents=True, exist_ok=True)
-          circuits, statements = {}, {}
+          circuits = {}
           for mode in ['ethproofs_soundcalc', 'pessimistic_conjecture']:
               fixtures = sorted((root / 'fixtures/circuits' / mode).glob('*.json.zlib'))
               # CompressionFinal is the chain's terminal proof; the repeatable
@@ -70,9 +73,8 @@ jobs:
                   producer = 'miri_circuit_input' if circuit == 'compression' else 'miri_circuit_input_standard'
                   circuits[circuit + '_' + mode] = [str(target / 'debug/examples' / producer), circuit, mode,
                                                     str(circuit_inputs / mode / (circuit + '.bin'))]
-              for chain in ['base', 'unrolled', 'unified', 'unrolled_unified', 'compression']:
-                  statements[mode + '_' + chain] = [str(target / 'debug/examples/miri_input'),
-                                                    str(statement_inputs / (mode + '_' + chain + '.bin')), mode, chain]
+          statements = {'native140_erc20': [str(target / 'debug/examples/miri_input'),
+                                            str(statement_inputs / 'native140_erc20.bin')]}
           def run(item):
               return item[0], subprocess.run(item[1], capture_output=True, text=True)
           with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
@@ -83,7 +85,6 @@ jobs:
                   print(result.stderr, end='', flush=True)
           assert all(result.returncode == 0 for _, result in results)
           (target / 'circuit-cases.txt').write_text('\n'.join(circuits) + '\n')
-          (target / 'statement-cases.txt').write_text('\n'.join(statements) + '\n')
           PY
       - name: Clippy on the targets that need the generated inputs
         run: |
@@ -95,12 +96,13 @@ jobs:
           cargo miri test -p full_statement_verifier --no-default-features --features miri_fsv --test miri_native --no-run
           cargo miri test -p verifier --no-default-features --features miri_circuits --test miri_circuits --no-run
           cargo miri test -p verifier --no-default-features --features miri_compression --test miri_compression --no-run
-      - name: Run every committed chain in both modes in parallel
+      - name: Check native statement and malformed inputs
         run: |
-          mapfile -t cases < "$CARGO_TARGET_DIR/statement-cases.txt"
           python3 .github/scripts/run_miri.py \
             --package full_statement_verifier --features miri_fsv --test-target miri_native \
-            --cases "${cases[@]}" --jobs 8 \
+            --cases native140_erc20 rejects_trailing_statement_word rejects_partial_statement_word \
+              rejects_missing_initialization rejects_noncanonical_mock_field rejects_mismatched_mock_challenge \
+            --jobs "$MIRI_JOBS" \
             --output "$CARGO_TARGET_DIR/results/statements"
       - name: Run all canonical circuit cases in parallel
         run: |
@@ -109,7 +111,7 @@ jobs:
             --package verifier --features miri_circuits --test-target miri_circuits \
             --case-config compression_pessimistic_conjecture miri_compression miri_compression \
             --case-config compression_ethproofs_soundcalc miri_compression miri_compression \
-            --cases "${cases[@]}" --jobs 29 \
+            --cases "${cases[@]}" --jobs "$MIRI_JOBS" \
             --output "$CARGO_TARGET_DIR/results/circuits"
       - name: Check verifier_common helpers
         run: cargo miri test -p verifier_common --no-default-features --lib

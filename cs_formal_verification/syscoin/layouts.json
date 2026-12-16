@@ -1,0 +1,201 @@
+{
+  "airbender": "e39610a689442d72f86576f8684bf3753fe11019",
+  "fields": "trace genericWidth generic range16 timestamp tables",
+  "rows": {
+    "add_sub_lui_auipc_mop": [
+      16777216,
+      8,
+      1,
+      6,
+      8,
+      1048576
+    ],
+    "bigint_with_extended_control": [
+      4194304,
+      3,
+      61,
+      32,
+      41,
+      1390592
+    ],
+    "blake2_g_function": [
+      4194304,
+      9,
+      19,
+      0,
+      21,
+      344896
+    ],
+    "blake2_with_extended_control": [
+      1048576,
+      6,
+      192,
+      0,
+      89,
+      606208
+    ],
+    "inits_and_teardowns": [
+      16777216,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "jump_branch_slt": [
+      16777216,
+      10,
+      5,
+      4,
+      8,
+      5505024
+    ],
+    "keccak_chi5": [
+      4194304,
+      11,
+      17,
+      0,
+      2,
+      1048697
+    ],
+    "keccak_column_parity": [
+      4194304,
+      8,
+      22,
+      0,
+      30,
+      1114356
+    ],
+    "keccak_special5": [
+      4194304,
+      8,
+      41,
+      0,
+      30,
+      1249281
+    ],
+    "keccak_theta_rho": [
+      4194304,
+      9,
+      50,
+      0,
+      2,
+      590066
+    ],
+    "mem_subword_only": [
+      16777216,
+      9,
+      3,
+      5,
+      8,
+      14286849
+    ],
+    "mem_word_only": [
+      16777216,
+      9,
+      2,
+      3,
+      8,
+      2097153
+    ],
+    "sha256_group4": [
+      1048576,
+      4,
+      416,
+      34,
+      57,
+      131072
+    ],
+    "shift_binop": [
+      16777216,
+      10,
+      6,
+      2,
+      8,
+      1573121
+    ],
+    "unified_reduced_machine": [
+      16777216,
+      10,
+      6,
+      13,
+      8,
+      3146113
+    ],
+    "unsigned_mul_div": [
+      8388608,
+      9,
+      9,
+      8,
+      8,
+      1318912
+    ]
+  },
+  "sources": {
+    "add_sub_lui_auipc_mop": [
+      "circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop/generated/layout.json",
+      "17e4cf0e7946fd67b4e45145c70f4a8331e7349f58fd93b3ad0ebcd6ec7ccc31"
+    ],
+    "bigint_with_extended_control": [
+      "circuit_defs/bigint_with_control/generated/layout.json",
+      "5b738695c1001892095d4a89cbf8d069cdd600bf79879f85aa8308ba4a18150f"
+    ],
+    "blake2_g_function": [
+      "circuit_defs/blake2_g_function/generated/layout.json",
+      "ed88f3fde0376a9d257d0d500c093cf69586619e67f42504b79a368588683f57"
+    ],
+    "blake2_with_extended_control": [
+      "circuit_defs/blake2_with_compression/generated/layout.json",
+      "385c160aebe98d8153b9d29680d07434dcd52af451021a1e6d73d7c220708c81"
+    ],
+    "inits_and_teardowns": [
+      "cs/compiled_circuits/inits_and_teardowns_layout_no_caches_gkr.json",
+      "de0f06874a6fe27c3f80e566f70062cce3627dad7879e8169998fca49ce9f4ab"
+    ],
+    "jump_branch_slt": [
+      "circuit_defs/unrolled_circuits/jump_branch_slt/generated/layout.json",
+      "2734b9f5a395d471fd0ce7864d7edf7e96946755e1077faf4611976a54e0ac95"
+    ],
+    "keccak_chi5": [
+      "circuit_defs/keccak_chi5/generated/layout.json",
+      "de83ce1a343de0ccb256eb8b250dd58ad1409b3c8ea91728dcff5b2751137ee0"
+    ],
+    "keccak_column_parity": [
+      "circuit_defs/keccak_column_parity/generated/layout.json",
+      "ca0640869cf0955887de3455dbfebae4e9d0bcdc6a5211e32dcf319280e8ee66"
+    ],
+    "keccak_special5": [
+      "circuit_defs/keccak_special5/generated/layout.json",
+      "97a0becbf1287ab60829c4f746e38ad32c18d04b627bb9e3eb54b6d709c901dd"
+    ],
+    "keccak_theta_rho": [
+      "circuit_defs/keccak_theta_rho/generated/layout.json",
+      "fa3feacb43fb19b2d57344ea35120ac9fbe965a357293232b12f5b8d5c9cbec1"
+    ],
+    "mem_subword_only": [
+      "circuit_defs/unrolled_circuits/load_store_subword_only/generated/layout.json",
+      "473033827380772a60230e21e977e419aaa9731e289d6493394d778589f2162f"
+    ],
+    "mem_word_only": [
+      "circuit_defs/unrolled_circuits/load_store_word_only/generated/layout.json",
+      "50906de93407334953c31a93fe44c902caa140a36d8aa526e0df6ccd0655e5ac"
+    ],
+    "sha256_group4": [
+      "sha256_group4 OUT_DIR/layout.json",
+      "05a6e3776bab0f4a5303ecc60b3f9c4b563249dc2f7f8a1f7109cde12cf3e071"
+    ],
+    "shift_binop": [
+      "circuit_defs/unrolled_circuits/shift_binary/generated/layout.json",
+      "12ce855ce7a0bff1408b7301bf36725e0f4e0ed836c8a6bffaa14ef824b42a8a"
+    ],
+    "unified_reduced_machine": [
+      "export_setup_json unified (no caches)",
+      "2016cbca46bbaba62429d9244f43d8e98b38b006e35e7ff233ba42e4c5db5ca6"
+    ],
+    "unsigned_mul_div": [
+      "circuit_defs/unrolled_circuits/mul_div_unsigned/generated/layout.json",
+      "2b18c78dcc58a003ee0e27753b35d55c669631bb59f913b807a478b06ac7bf97"
+    ]
+  },
+  "timestampBits": 19
+}

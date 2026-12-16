@@ -18,6 +18,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 use riscv_transpiler::witness::{
     MemoryOpcodeTracingDataWithTimestamp, NonMemoryOpcodeTracingDataWithTimestamp,
     UnifiedOpcodeTracingDataWithTimestamp,
@@ -56,6 +57,7 @@ struct DelegationProducers<A: HostTraceAllocator> {
     keccak_column_parity_producer: TracingDataProducer<KeccakColumnParityDelegationWitness, A>,
     keccak_theta_rho_producer: TracingDataProducer<KeccakThetaRhoDelegationWitness, A>,
     keccak_chi5_producer: TracingDataProducer<KeccakChi5DelegationWitness, A>,
+    sha256_group4_producer: TracingDataProducer<Sha256Group4DelegationWitness, A>,
     blake_g_function_producer: TracingDataProducer<Blake2sGFunctionDelegationWitness, A>,
 }
 
@@ -88,6 +90,11 @@ impl<A: HostTraceAllocator> DelegationProducers<A> {
                 free_allocators.clone(),
                 results.clone(),
             );
+        let sha256_group4_producer = TracingDataProducer::<Sha256Group4DelegationWitness, _>::new(
+            CircuitType::Delegation(DelegationCircuitType::Sha256Group4),
+            free_allocators.clone(),
+            results.clone(),
+        );
         let keccak_chi5_producer = TracingDataProducer::<KeccakChi5DelegationWitness, _>::new(
             CircuitType::Delegation(DelegationCircuitType::KeccakChi5),
             free_allocators.clone(),
@@ -106,6 +113,7 @@ impl<A: HostTraceAllocator> DelegationProducers<A> {
             keccak_column_parity_producer,
             keccak_theta_rho_producer,
             keccak_chi5_producer,
+            sha256_group4_producer,
             blake_g_function_producer,
         }
     }
@@ -143,6 +151,7 @@ impl<A: HostTraceAllocator> DelegationProducers<A> {
         self.keccak_column_parity_producer.finalize();
         self.keccak_theta_rho_producer.finalize();
         self.keccak_chi5_producer.finalize();
+        self.sha256_group4_producer.finalize();
         self.blake_g_function_producer.finalize();
     }
 }
@@ -305,6 +314,14 @@ impl<A: HostTraceAllocator> TracingDataProducers<A> for SplitTracingDataProducer
                         &mut trace_ranges.keccak_chi5_calls,
                     )
                 }
+                CounterType::Sha256Group4Delegation => {
+                    self.delegation.sha256_group4_producer.process_snapshot(
+                        snapshot_index,
+                        initial_count,
+                        final_count,
+                        &mut trace_ranges.sha256_group4_calls,
+                    )
+                }
                 CounterType::BlakeGFunctionDelegation => {
                     self.delegation.blake_g_function_producer.process_snapshot(
                         snapshot_index,
@@ -408,6 +425,14 @@ impl<A: HostTraceAllocator> TracingDataProducers<A> for UnifiedTracingDataProduc
                         &mut trace_ranges.keccak_column_parity_calls,
                         &mut trace_ranges.keccak_theta_rho_calls,
                         &mut trace_ranges.keccak_chi5_calls,
+                    )
+                }
+                CounterType::Sha256Group4Delegation => {
+                    self.delegation.sha256_group4_producer.process_snapshot(
+                        snapshot_index,
+                        initial_count,
+                        final_count,
+                        &mut trace_ranges.sha256_group4_calls,
                     )
                 }
                 CounterType::BlakeGFunctionDelegation => {

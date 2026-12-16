@@ -1,5 +1,6 @@
 use std::io::Write;
 
+use cs::gkr_compiler::GKRCircuitArtifact;
 use prover::field::{baby_bear::base::BabyBearField, FieldExtension};
 use prover::gkr::prover_config::SoundnessMode;
 use verifier_common::test_circuits::{verifier_dir_name, CircuitData, SecurityLevel, ALL_CIRCUITS};
@@ -13,10 +14,12 @@ fn write_and_fmt(path: &str, content: &proc_macro2::TokenStream) {
     let mut dst = std::fs::File::create(path).unwrap();
     dst.write_all(content.to_string().as_bytes()).unwrap();
     drop(dst);
-    std::process::Command::new("rustfmt")
+    // SYSCOIN: An unformatted, partially regenerated tree is not reproducible.
+    assert!(std::process::Command::new("rustfmt")
         .arg(path)
         .status()
-        .ok();
+        .expect("run rustfmt on the generated verifier")
+        .success());
 }
 
 fn generate_common<MW: FieldWrapper>() {
@@ -68,29 +71,6 @@ fn emit_common<MW: FieldWrapper>(max_fold_steps: usize, common_dir: &str) {
 
     std::fs::create_dir_all(common_dir).unwrap();
     write_and_fmt(&format!("{}/mod.rs", common_dir), &common);
-}
-
-fn generate_gkr_verifier<MW: FieldWrapper<BaseField = BabyBearField>>(
-    circuit: &CircuitData,
-    prover_config: &prover::gkr::prover_config::ProverConfig,
-    dir: &str,
-) -> GKRGeneratedFiles {
-    let compiled_circuit =
-        if MW::ChallengeField::DEGREE == 6 && circuit.name == "unified_reduced_machine" {
-            match prover_config.trace_len_log2 {
-                24 => unified_reduced_machine::get_circuit_for::<24>(true),
-                23 => unified_reduced_machine::get_circuit_for::<23>(true),
-                _ => unreachable!(),
-            }
-        } else {
-            circuit.compiled_circuit()
-        };
-
-    let files = gkr::generate_gkr_inlined::<MW>(&compiled_circuit, prover_config);
-
-    write_and_fmt(&format!("{}/constants.rs", dir), &files.constants);
-
-    files
 }
 
 fn generate_whir_verifier<MW: FieldWrapper>(
@@ -158,12 +138,17 @@ fn generate_standard_verifiers_for_circuit<MW: FieldWrapper<BaseField = BabyBear
     circuit: &CircuitData,
     level: SecurityLevel,
 ) {
+    let compiled = circuit.compiled_circuit();
     let parts: Vec<_> = SoundnessMode::ALL
         .iter()
         .map(|&mode| {
             let prover_config = circuit.prover_config_for_mode(level, mode);
-            let (dir, gkr) =
-                generate_verifier_parts::<MW>(circuit, prover_config, verifier_dir_name(mode));
+            let (dir, gkr) = generate_verifier_parts::<MW>(
+                circuit,
+                &compiled,
+                prover_config,
+                verifier_dir_name(mode),
+            );
             (mode, dir, gkr)
         })
         .collect();
@@ -193,10 +178,11 @@ fn generate_standard_verifiers_for_circuit<MW: FieldWrapper<BaseField = BabyBear
 /// into `verifier/src/generated/<circuit>/<dir_suffix>/`.
 fn generate_verifier_for_circuit_with_config<MW: FieldWrapper<BaseField = BabyBearField>>(
     circuit: &CircuitData,
+    compiled: &GKRCircuitArtifact<BabyBearField>,
     prover_config: &prover::gkr::prover_config::ProverConfig,
     dir_suffix: &str,
 ) {
-    let (dir, gkr) = generate_verifier_parts::<MW>(circuit, prover_config, dir_suffix);
+    let (dir, gkr) = generate_verifier_parts::<MW>(circuit, compiled, prover_config, dir_suffix);
     write_and_fmt(&format!("{dir}/gkr.rs"), &gkr);
     write_mod_rs::<MW>(&dir, quote::quote! { pub mod gkr; });
 }
@@ -206,6 +192,7 @@ fn generate_verifier_for_circuit_with_config<MW: FieldWrapper<BaseField = BabyBe
 /// verifier, which the caller places.
 fn generate_verifier_parts<MW: FieldWrapper<BaseField = BabyBearField>>(
     circuit: &CircuitData,
+    compiled: &GKRCircuitArtifact<BabyBearField>,
     prover_config: &prover::gkr::prover_config::ProverConfig,
     dir_suffix: &str,
 ) -> (String, proc_macro2::TokenStream) {
@@ -228,7 +215,8 @@ fn generate_verifier_parts<MW: FieldWrapper<BaseField = BabyBearField>>(
     }
     let dir = format!("{}/{}", circuit.generated_dir(), dir_suffix);
     std::fs::create_dir_all(&dir).unwrap();
-    let gkr_files = generate_gkr_verifier::<MW>(circuit, prover_config, &dir);
+    let gkr_files = gkr::generate_gkr_inlined::<MW>(compiled, prover_config);
+    write_and_fmt(&format!("{dir}/constants.rs"), &gkr_files.constants);
     generate_whir_verifier::<MW>(prover_config, &dir, &gkr_files);
     (dir, gkr_files.gkr)
 }
@@ -307,6 +295,7 @@ fn unified_reduced_machine_compression_final() {
     );
     generate_verifier_for_circuit_with_config::<DefaultBabyBearField>(
         &circuit,
+        &compiled,
         &prover_config,
         "pessimistic_conjecture_compression_final",
     );
@@ -338,6 +327,7 @@ fn unified_reduced_machine_compression() {
         }
         generate_verifier_for_circuit_with_config::<DefaultBabyBearField>(
             &circuit,
+            &compiled,
             &prover_config,
             &format!("{}_compression", mode.file_suffix()),
         );
@@ -361,12 +351,17 @@ verifier_common::gkr_circuits!(generate_circuit_tests);
 
 #[test]
 fn native140_catalogue() {
+    use circuit_common::DelegationCircuit;
     use prover::field::baby_bear::ext6::BabyBearExt6;
     use prover::gkr::prover_config::{example_configs::BasePacking, native140};
+    use sha256_group4::Sha256Group4DelegationCircuit as Sha;
 
     type Generator = DefaultBabyBearField<BabyBearExt6, false>;
+    // SHA is compiled from source and belongs only to the native base machine.
+    let sha = CircuitData::new("sha256_group4", "../circuit_defs/sha256_group4");
     let jobs: Vec<_> = ALL_CIRCUITS
         .iter()
+        .chain([&sha])
         .map(|c| (c, false))
         .chain(
             ALL_CIRCUITS
@@ -375,12 +370,14 @@ fn native140_catalogue() {
                 .map(|c| (c, true)),
         )
         .collect();
-    assert_eq!(jobs.len(), 16);
+    assert_eq!(jobs.len(), 17);
     for chunk in jobs.chunks(3) {
         std::thread::scope(|scope| {
             for &(circuit, compression) in chunk {
                 scope.spawn(move || {
-                    let compiled = if circuit.name == "unified_reduced_machine" {
+                    let compiled = if circuit.name == "sha256_group4" {
+                        Sha::get_circuit(true)
+                    } else if circuit.name == "unified_reduced_machine" {
                         if compression {
                             unified_reduced_machine::get_circuit_for::<23>(true)
                         } else {
@@ -389,7 +386,9 @@ fn native140_catalogue() {
                     } else {
                         circuit.compiled_circuit()
                     };
-                    let packing = if compression {
+                    let packing = if circuit.name == "sha256_group4" {
+                        <Sha as DelegationCircuit<BabyBearField>>::BASE_PACKING
+                    } else if compression {
                         assert_eq!(compiled.trace_len, 1 << 23);
                         BasePacking::NONE
                     } else {
@@ -413,7 +412,9 @@ fn native140_catalogue() {
                         "start {} {} trace={} packing={:?}",
                         circuit.name, label, cfg.trace_len_log2, packing
                     );
-                    generate_verifier_for_circuit_with_config::<Generator>(circuit, &cfg, label);
+                    generate_verifier_for_circuit_with_config::<Generator>(
+                        circuit, &compiled, &cfg, label,
+                    );
                     eprintln!(
                         "generated {} {} trace={} base_queries={} cap={}",
                         circuit.name,

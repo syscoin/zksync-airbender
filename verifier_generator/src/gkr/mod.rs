@@ -111,6 +111,18 @@ pub fn generate_gkr_common<MW: FieldWrapper>() -> TokenStream {
     // final step check operations
     let mul_rhs_eq = MW::mul_assign(quote! { rhs }, quote! { final_eq_prefactor });
 
+    let compact_round =
+        if <MW::ChallengeField as prover::field::FieldExtension<MW::BaseField>>::DEGREE == 6 {
+            quote! {
+                if let Some(coefficients) = nd_source.sumcheck_coefficients(claim, Some(eq_prefactor)) {
+                    for (i, value) in coefficients[..coeff_data_words].iter().enumerate() {
+                        commit_buf.data_write(i, value.as_u32_raw_repr());
+                    }
+                } else
+            }
+        } else {
+            TokenStream::new()
+        };
     let common_fns = quote! {
         #[inline(always)]
         pub fn verify_sumcheck_rounds<
@@ -133,7 +145,7 @@ pub fn generate_gkr_common<MW: FieldWrapper>() -> TokenStream {
             let mut commit_buf = CommitBuf::<COMMIT_BUF>::new();
 
             for round in 0..NUM_ROUNDS {
-                {
+                #compact_round {
                     let mut i = 0;
                     while i < coeff_data_words {
                         commit_buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());

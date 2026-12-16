@@ -6,6 +6,7 @@ pub mod simple_instruction_set;
 use self::decode::*;
 
 pub trait DecodingOptions: 'static + Sized {
+    const SUPPORT_SHA256_GROUP4: bool = false;
     const SUPPORT_SUBWORD_MEM_ACCESS: bool;
     const SUPPORT_MUL_DIV: bool;
     const SUPPORT_SIGNED_MUL_DIV: bool;
@@ -28,6 +29,7 @@ impl DecodingOptions for FullMachineDecoderConfig {
 pub struct FullUnsignedMachineDecoderConfig;
 
 impl DecodingOptions for FullUnsignedMachineDecoderConfig {
+    const SUPPORT_SHA256_GROUP4: bool = true;
     const SUPPORT_MOP: bool = true;
     const SUPPORT_MUL_DIV: bool = true;
     const SUPPORT_SIGNED_MUL_DIV: bool = false;

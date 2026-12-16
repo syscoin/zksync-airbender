@@ -27,30 +27,38 @@ src_tar() { # rev out.tar: what actions/checkout gives the job (only the paths t
   local jsons  # the circuit JSONs the Lean sources and the lakefile name (the tests also read a cached layout)
   jsons=$(git -C "$REPO" grep -ohE '(cs/compiled_circuits/[A-Za-z0-9_.-]+|circuit_defs/([A-Za-z0-9_-]+/)+generated/layout)\.json' "$1" -- cs_formal_verification/lean |
     sort -u)
-  local linked  # the files outside cs_formal_verification that its guides link (the review check resolves them)
-  linked=$(python3 - "$REPO" "$1" <<'PY'
-import posixpath, re, subprocess, sys
+  python3 - "$REPO" "$1" "$2" "$jsons" <<'PY'
+import json, posixpath, re, subprocess, sys
 repo, rev = sys.argv[1], sys.argv[2]
 git = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout
-out = set()
+out = set(sys.argv[4].splitlines())
+# SYSCOIN: The supplemental checks read verifier sources and layouts even
+# when the upstream Lean sources and their guides do not reference them.
+prefix = 'cs_formal_verification/syscoin/'
+if git("cat-file", "-t", f"{rev}:{prefix}check.py").strip():
+    out.update(json.loads(git("show", f"{rev}:{prefix}source_hashes.json")))
+    layouts = json.loads(git("show", f"{rev}:{prefix}layouts.json"))
+    for family, (path, _) in layouts["sources"].items():
+        if family not in {"sha256_group4", "unified_reduced_machine"}:
+            out.add(path)
 for f in git("ls-tree", "-r", "--name-only", rev, "cs_formal_verification").split():
     if f.endswith(".md"):
         for t in re.findall(r"\]\(([^)\s#]+)", git("show", f"{rev}:{f}")):
             p = posixpath.normpath(posixpath.join(posixpath.dirname(f), t))
             if "://" not in t and not p.startswith(("cs_formal_verification", "..")) and git("cat-file", "-t", f"{rev}:{p}").strip():
                 out.add(p)
-print("\n".join(sorted(out)))
+subprocess.run(["git", "-C", repo, "--literal-pathspecs", "archive", "--format=tar", "-o", sys.argv[3],
+                rev, "--", "cs_formal_verification", *sorted(out)], check=True)
 PY
-)
-  # shellcheck disable=SC2086
-  git -C "$REPO" archive --format=tar -o "$2" "$1" cs_formal_verification $(printf '%s\n' $jsons $linked | sort -u)
 }
 
 case "${1:-}" in
   image)
     docker build -t "$IMAGE" "$HERE" ;;
   run)
-    store=$2 cpus=$3 mem=$4 threads=$5 rev=$6 from=$7 to=$8 log=${9:-/dev/stdout}
+    store=$2 cpus=$3 mem=$4 threads=$5 from=$7 to=$8 log=${9:-/dev/stdout}
+    # SYSCOIN: Resolve a moving branch once for the inputs, archive and result.
+    rev=$(git -C "$REPO" rev-parse --verify --end-of-options "$6^{commit}")
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     src_tar "$rev" "$tmp/src.tar"
     if [[ "$store" == /* ]]; then

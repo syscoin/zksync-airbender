@@ -229,6 +229,21 @@ fn commit_memory_inner<'a, A: GoodAllocator>(
                 >(compiled_circuit, trace, memory, stream)?;
             }
             (
+                CircuitType::Delegation(circuit_type),
+                Some(TracingDataDevice::Delegation(DelegationTracingDataDevice::Sha256Group4(
+                    trace,
+                ))),
+            ) => {
+                assert_eq!(
+                    circuit_type,
+                    crate::witness::circuit_type::DelegationCircuitType::Sha256Group4
+                );
+                generate_memory_values_delegation::<
+                    _,
+                    { crate::witness::circuit_type::DelegationCircuitType::Sha256Group4 as u16 },
+                >(compiled_circuit, trace, memory, stream)?;
+            }
+            (
                 CircuitType::Unrolled(UnrolledCircuitType::NonMemory(circuit_type)),
                 Some(TracingDataDevice::Unrolled(UnrolledTracingDataDevice::NonMemory(trace))),
             ) => {

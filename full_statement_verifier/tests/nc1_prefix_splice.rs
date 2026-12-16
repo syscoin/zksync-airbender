@@ -5,7 +5,7 @@ use full_statement_verifier::{
     verifier_common::prover::definitions::FinalRegisterValue,
 };
 
-// Only the final register slice and chain splice are under test. Counts come from the two measured ERC-20 batches.
+// Historical ERC-20 end parameters exercise the count and chain splice independently of the active verifier guest.
 #[test]
 fn observed_counted_prefix_shapes() {
     check(&[40, 27, 13, 6, 4, 2], 92);

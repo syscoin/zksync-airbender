@@ -226,13 +226,7 @@ fn only_registered_native_setups_are_required() {
 #[test]
 fn native_erc20_statement_and_counts() {
     use full_statement_verifier::native_count::Count;
-    let bytes =
-        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/native/erc20_3840.le32"))
-            .unwrap();
-    assert_eq!(bytes.len(), 1_403_572);
-    let (words, tail) = bytes.as_chunks::<4>();
-    assert!(tail.is_empty());
-    let mut words: Vec<_> = words.iter().copied().map(u32::from_le_bytes).collect();
+    let mut words = proof_fixtures::native_erc20();
     let verify = |stream| {
         native_verify_unified_in_mode(stream, false, SoundnessMode::EthproofsSoundnessCalc)
     };
@@ -240,20 +234,20 @@ fn native_erc20_statement_and_counts() {
     assert_eq!(
         &output[..8],
         &[
-            1333992052, 3645913128, 797161842, 1622187212, 3841231146, 3004290895, 1056154965,
-            2881378707
+            1182980955, 2436598112, 2952751351, 353640863, 436942117, 1465635013, 3543388705,
+            305532764
         ]
     );
     assert_eq!(
         &output[8..],
         &[
-            3886192289, 266163962, 4287547793, 989073610, 216254472, 703603512, 1161000579,
-            3443420274
+            3253406207, 1083612898, 976838319, 2271066236, 1123609159, 922716257, 4058224382,
+            3818814133
         ]
     );
     let (state, components) = Count::decode(raw);
-    assert_eq!(state, [0, 5, 0, 3]);
-    assert_eq!((components, Count::programs(state)), (735, 8));
+    assert_eq!(state, [0, 2, 0, 3]);
+    assert_eq!((components, Count::programs(state)), (54, 5));
     words.push(0);
     assert!(verify(words).unwrap_err().contains("trailing"));
 }
