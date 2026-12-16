@@ -74,13 +74,13 @@ private theorem origin (core : coreProfile out r n)
     exact ⟨s.unified,total,by rw [inherited,← pre],rnd,size⟩
 
 private theorem specialize_at {k total : Nat}
-    (inh : NC1.inherit (unified h + b.toNat) (child h).wire = some (⟨0,k,0,3⟩,total))
+    (inherited : NC1.inherit (unified h + b.toNat) (child h).wire = some (⟨0,k,0,3⟩,total))
     (sz : k+1 < 2^32) :
     full c digest h b xs = some out ↔
     finish c digest h b xs = some out ∧ clean (k+1) (image xs) := by
   have ready : (3:Nat) / 2 % 2 = 1 := rfl
   have early : (3:Nat) / 4 % 2 ≠ 1 := by decide
-  simp only [full,finish,inh,Bind.bind,Option.bind_some,ne_eq,
+  simp only [full,finish,inherited,Bind.bind,Option.bind_some,ne_eq,
     write,ready,early, Nat.not_le.mpr sz,not_true_eq_false,or_false,and_false,
     ite_false,ite_true]
   by_cases clean0 : clean (k+1) (image xs)
@@ -111,11 +111,11 @@ theorem full_iff (core : coreProfile out r n) :
     finish c digest h b xs = some out ∧ clean r (image xs) := by
   constructor
   · intro ok
-    obtain ⟨k,_,inh,rfl,sz⟩ := origin core (.inl ok)
-    exact (specialize_at inh sz).mp ok
+    obtain ⟨k,_,inherited,rfl,sz⟩ := origin core (.inl ok)
+    exact (specialize_at inherited sz).mp ok
   · rintro ⟨ok,extra⟩
-    obtain ⟨k,_,inh,rfl,sz⟩ := origin core (.inr ok)
-    exact (specialize_at inh sz).mpr ⟨ok,extra⟩
+    obtain ⟨k,_,inherited,rfl,sz⟩ := origin core (.inr ok)
+    exact (specialize_at inherited sz).mpr ⟨ok,extra⟩
 
 theorem to_finish (core : coreProfile out r n) (ok : full c digest h b xs = some out) :
     finish c digest h b xs = some out :=

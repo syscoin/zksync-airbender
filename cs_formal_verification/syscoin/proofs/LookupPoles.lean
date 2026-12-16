@@ -90,17 +90,17 @@ theorem layout_exceptions {k : Kind} {xs : List (L × Tuple k)}
   rw [exceptions]
   split
   · rename_i mismatch
-    obtain ⟨v,mis⟩ := mismatch
+    obtain ⟨v,weightMismatch⟩ := mismatch
     have width : 2 ≤ (lookupLayout k).width := by
       rcases layout_active k with zero|h
       · have nil : xs = [] := List.eq_nil_of_length_eq_zero (by omega)
-        simp [tupleWeight,nil] at mis
+        simp [tupleWeight,nil] at weightMismatch
       · exact h
     have cols : ∀ t ∈ projectTuples xs, t.2.natDegree < (lookupLayout k).width := by
       intro t ht
       obtain ⟨z,_,rfl⟩ := List.mem_map.mp ht
       exact rlc_degree _ (by omega)
-    apply (include_poles encoding _ _ width cols (layout_fixed size mis).nonzero).trans
+    apply (include_poles encoding _ _ width cols (layout_fixed size weightMismatch).nonzero).trans
     rw [n,← lookup_degree]
     exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ size))
   · apply (pole_count encoding _).trans
