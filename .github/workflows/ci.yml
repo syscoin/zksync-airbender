@@ -31,6 +31,16 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ""
+      - name: Check x86-64 JIT against the interpreter
+        shell: bash
+        run: |
+          cargo test --locked -p riscv_transpiler --lib -- --exact --test-threads=1 \
+            jit::tests::jit_unsigned_division_matches_vm \
+            jit::tests::jit_indirect_word_run_entries_match_vm \
+            jit::tests::vm_word_group_widths_match_jit_cycle_boundaries \
+            jit::tests::test_jit_preserves_counters_across_nondeterminism_callbacks \
+            jit::tests::test_jit_sha256_group4_matches_vm | tee "$RUNNER_TEMP/jit.log"
+          grep -Fq '5 passed; 0 failed;' "$RUNNER_TEMP/jit.log"
       - name: SHA-256 four-round delegation
         run: |
           cargo test --locked -p riscv_transpiler --test sha256_group4 -- --test-threads=1

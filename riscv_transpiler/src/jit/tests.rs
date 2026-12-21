@@ -1220,17 +1220,23 @@ fn test_jit_sha256_group4_matches_vm() {
         text.extend([(group << 20) | 0x613, 0x7d20_1073]);
     }
     text.push(0x0000_006f);
+    let (jit, reads) = run_checked_jit(&text);
+    assert_eq!(jit.as_replayer_state().counters.sha256_group4_calls, 16);
+    assert_eq!(reads, 16 * 24);
+}
+
+fn run_checked_jit(text: &[u32]) -> (MachineState, usize) {
     let (jit, memory, trace) = JittedCode::<_>::run_alternative_simulator_with_last_snapshot(
-        &text,
+        text,
         &mut (),
-        &text,
+        text,
         None,
         MopField::BabyBear,
         JitRunnerRam::Tiny,
     );
     let (state, ram, snapshots) = run_reference_for_num_cycles_with_snapshots(
-        &text,
-        &text,
+        text,
+        text,
         (),
         jit.timestamp,
         false,
@@ -1238,13 +1244,82 @@ fn test_jit_sha256_group4_matches_vm() {
     );
     assert_jit_matches_reference(&jit, &memory, &state, &ram);
     assert_eq!(jit.as_replayer_state().counters, state.counters);
-    assert_eq!(state.counters.sha256_group4_calls, 16);
     let (words, timestamps) = trace.data();
-    assert_eq!(words.len(), 16 * 24);
     assert_eq!(words.len(), snapshots.reads_buffer.len());
+    assert_eq!(timestamps.len(), words.len());
     for ((&word, &ts), &(old, (lo, hi))) in
         words.iter().zip(timestamps).zip(&snapshots.reads_buffer)
     {
         assert_eq!((word, ts), (old, lo as u64 | (hi as u64) << 32));
+    }
+    (jit, words.len())
+}
+
+#[test]
+#[serial_test::serial]
+fn jit_unsigned_division_matches_vm() {
+    let text = [
+        "addi x5, x0, -1",
+        "addi x6, x0, 4",
+        "divu x10, x5, x6",
+        "remu x11, x5, x6",
+        "addi x6, x6, -4",
+        "divu x12, x5, x6",
+        "remu x13, x5, x6",
+        "divu x14, x0, x0",
+        "remu x15, x0, x0",
+        "addi x5, x0, 27",
+        "remu x5, x5, x6",
+        "divu x6, x5, x6",
+        "jal x0, 0",
+    ]
+    .map(assemble_single_instruction);
+    let regs = run_checked_jit(&text).0.materialized_registers();
+    assert_eq!(
+        &regs[10..16],
+        &[u32::MAX / 4, 3, u32::MAX, u32::MAX, u32::MAX, 0]
+    );
+    assert_eq!(&regs[5..7], &[27, u32::MAX]);
+}
+
+#[test]
+#[serial_test::serial]
+fn jit_indirect_word_run_entries_match_vm() {
+    for width in [2, 4] {
+        for entry in 0..width {
+            for jump_to_load in [false, true] {
+                // Keeping the jump indirect makes every access eligible for fusion.
+                let mut text = vec![0x0040_02b7, assemble_single_instruction("addi x6, x0, 42")];
+                for load in [false, true] {
+                    if load == jump_to_load {
+                        let target = 4 * (text.len() + 2 + entry);
+                        text.push(assemble_single_instruction(&format!(
+                            "addi x7, x0, {target}"
+                        )));
+                        text.push(assemble_single_instruction("jalr x0, 0(x7)"));
+                    }
+                    for i in 0..width {
+                        let offset = 4 * i;
+                        let op = if load {
+                            format!("lw x{}, {offset}(x5)", 10 + i)
+                        } else {
+                            format!("sw x6, {offset}(x5)")
+                        };
+                        text.push(assemble_single_instruction(&op));
+                    }
+                }
+                text.push(assemble_single_instruction("jal x0, 0"));
+                let instructions =
+                    preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>(&text);
+                let tape = SimpleTape::new(&instructions);
+                let widths = tape.word_group_widths(JitRunnerRam::Tiny);
+                let head = if jump_to_load { 4 + width } else { 4 };
+                assert_eq!(usize::from(widths[head]), width);
+                let regs = run_checked_jit(&text).0.materialized_registers();
+                for i in 0..width {
+                    assert_eq!(regs[10 + i], if i < entry { 0 } else { 42 });
+                }
+            }
+        }
     }
 }
