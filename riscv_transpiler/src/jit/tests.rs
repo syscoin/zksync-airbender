@@ -782,7 +782,9 @@ fn run_reference_for_num_cycles_with_snapshots(
         );
 
     let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
-    let mut snapshotter = SimpleSnapshotter::<_, {common_constants::rom::ROM_SECOND_WORD_BITS }>::new_with_cycle_limit(1 << 31, state);
+    // The reference Vec grows on demand. Reserving 2^31 reads up front asks
+    // Linux for 24 GiB even for a two-instruction trace.
+    let mut snapshotter = SimpleSnapshotter::<_, { common_constants::rom::ROM_SECOND_WORD_BITS }>::new_with_cycle_limit(MAX_TRACE_CHUNK_LEN, state);
 
     VM::<DelegationsAndFamiliesCounters>::run_by_timestamp_bound::<_, _, _, BabyBearField>(
         &mut state,
