@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""SYSCOIN. Extract exact native140 Rust spans for Lean without a second source copy."""
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent
+TREE = ROOT.parent.parent
+GEN = "verifier/src/generated/unified_reduced_machine/native140/"
+DGEN = "verifier/src/generated/blake2_with_extended_control/native140/"
+DGKR = DGEN + "gkr.rs"
+SPARSE = "full_statement_verifier/src/native_sidecar/sparse.rs"
+GKR = GEN + "gkr.rs"
+WHIR = GEN + "whir.rs"
+CONFIG = GEN + "constants.rs"
+COMMON = "verifier/src/generated/common_native140/mod.rs"
+
+
+def pick(path, rows):
+    return [(path, i, i) for i in rows]
+
+
+def require(ok, msg):
+    if not ok:
+        raise SystemExit(msg)
+
+
+def spans():
+    # Inclusive line numbers in the frozen source. Compare the whole source
+    # digest before slicing, even if a change is outside a rendered span.
+    return {
+        "gate_poly.rs": [(DGKR, 230, 12228)],
+        "gate_vector_columns.rs": [(DGKR, 12231, 12238)],
+        "gate_vector_terms.rs": [(DGKR, 12239, 12245)],
+        "gate_simple.rs": [(DGKR, a, b) for a, b in [
+            (12256, 12998), (13309, 13617), (13883, 14041), (14282, 14364),
+            (14594, 14638), (14863, 14887), (15106, 15127), (15346, 15355),
+        ]],
+        "gate_scalar.rs": [(DGKR, 17535, 17625)],
+        "gate_scalar_terms.rs": [(DGKR, 17626, 17889)],
+        "gate_multi.rs": [(DGKR, 17914, 18106)],
+        "gate_multi_columns.rs": [(DGKR, 18108, 19255)],
+        "gate_multi_terms.rs": [(DGKR, 19257, 20781)],
+        "gate_special.rs": [(DGKR, 20818, 20818)],
+        "gate_special_terms.rs": [(DGKR, 20819, 20820)],
+        "gate_permutation.rs": [(DGKR, 20842, 25987)],
+        "gate_timestamp.rs": [(DGKR, 15668, 15696)],
+        "blake_setup.rs": [
+            ("common_constants/src/lib.rs", 32, 32),
+            ("common_constants/src/delegation_types/blake2s_with_control.rs", 5, 5),
+            ("circuit_defs/setups/generated/delegation_parameters_ethproofs_soundcalc.rs", 4, 171),
+        ],
+        "blake_widths.rs": [
+            (DGEN + "constants.rs", 15, 24), (DGEN + "constants.rs", 82, 83),
+            ("blake2s_u32/src/lib.rs", 24, 24), ("blake2s_u32/src/lib.rs", 26, 26),
+            ("field/src/baby_bear/ext6.rs", 647, 648), ("verifier_common/src/lib.rs", 49, 49),
+        ],
+        "blake_lookup.rs": [("verifier_common/src/whir/mod.rs", 167, 170), (DGKR, 15706, 15722)],
+        "blake_reductions.rs": pick(DGKR, [i for i in range(15832, 16831)
+                                           if (i - 15832) % 66 in (0, 4, 8)]),
+        "blake_stages.rs": pick(DGKR, [i for i in range(16883, 17212)
+                                      if (i - 16883) % 45 in (0, 1, 5, 9, 13)]
+                             + [17234, 26010, 26011]),
+        "blake_descriptors.rs": [(DGKR, a, b) for a, b in [
+            (25, 214), (13193, 13292), (13812, 13866), (14236, 14265),
+            (14559, 14577), (14833, 14846), (15082, 15089), (15322, 15329),
+        ]],
+        "blake_layout.rs": [(DGKR, 17261, 17520)],
+        "blake_initial.rs": (
+            pick(DGEN + "constants.rs", (70, 71, 72, 74, 77, 78, 89, *range(91, 98)))
+            + pick(DGEN + "whir.rs", (194, 195, *range(201, 207), 312, 316, 317, 321, 322, 326,
+                                      327, 329, 334, 338, 339, 343, 344, 348, 349, 351, 356,
+                                      360, 361, 365, 366, 370, 371, 373))
+            + pick("field/src/baby_bear/base.rs", (485,))
+        ),
+        "classify.rs": [(SPARSE, 3, 22)],
+        "group.rs": [(SPARSE, 79, 110)],
+        "widths.rs": [
+            (GEN + "constants.rs", 15, 24), (GEN + "constants.rs", 82, 83),
+            ("blake2s_u32/src/lib.rs", 24, 24), ("blake2s_u32/src/lib.rs", 26, 26),
+            ("field/src/baby_bear/ext6.rs", 647, 648), ("verifier_common/src/lib.rs", 49, 49),
+        ],
+        "initial.rs": [("verifier_common/src/gkr/mod.rs", 224, 238)],
+        "lookup.rs": [("verifier_common/src/whir/mod.rs", 167, 170), (GKR, 6849, 6865)],
+        "dimension_calls.rs": [(GKR, i, i) for layer in range(20)
+                               for i in (7034 + 66 * layer, 7038 + 66 * layer, 7042 + 66 * layer)],
+        "main_calls.rs": [(GKR, i, i) for x in (8349, 8394, 8439, 8707)
+                          for i in (x, x + 1, x + 5, x + 9, x + 13) + ((x + 36,) if x >= 8439 else ())]
+                         + [(GKR, 9399, 9400)],
+        "whir_profile.rs": (
+            pick(CONFIG, (70, 71, 72, 74, 77, 78, 89, 91, 92, 94, 95))
+            + pick(WHIR, (97, 98, *range(104, 110)))
+            + pick(COMMON, (580, 584))
+            + pick("field/src/baby_bear/base.rs", (485,))
+        ),
+        "whir_openings.rs": pick(WHIR, [
+            i + offset for offset in (0, 17, 34) for i in (239, 242, 243, 247, 248, 250)
+        ]),
+    }
+
+
+CONSTANTS = """CLAIM_POINT_CAPACITY WHIR_FOLD_STEPS WHIR_QUERIES WHIR_POW_BITS WHIR_FOLDING_POW_BITS
+WHIR_NUM_OOD_SAMPLES WHIR_OOD_POW_BITS MAX_POW_ENTRIES FINAL_MONOMIALS_LEN WHIR_ORACLE_DEPTHS
+WHIR_CAP_SIZE WHIR_CAP_WORDS""".split()
+PROGRAM = """NUM_INTERNAL_ROUNDS INTERNAL_QUERY_INDEX_BITS INTERNAL_NUM_COSETS INTERNAL_NUM_COSETS_LOG2
+INTERNAL_COSET_TREE_SIZE INTERNAL_RS_DOMAIN_LOG2 INTERNAL_DRAW_WORDS MAX_INTERNAL_NUM_QUERIES
+MAX_INTERNAL_DRAW_WORDS FINAL_FOLD_STEPS FINAL_NUM_QUERIES FINAL_VALUES_PER_LEAF FINAL_QUERY_INDEX_BITS
+FINAL_RS_DOMAIN_LOG2 FINAL_NUM_COSETS FINAL_NUM_COSETS_LOG2 FINAL_COSET_TREE_SIZE FINAL_DRAW_WORDS
+FINAL_POW_BITS FINAL_FOLDING_POW_BITS FINAL_ORACLE_DEPTH_IDX""".split()
+
+def later(dest, data):
+    # Only the selected constants and buffer size differ in the shared tail.
+    starts = [417, 434, 447, 450, 451, 531, 552, 560, 616, 628, 655, 661, 718, 739, 747, 898, 915, 929, 975]
+    masked = []
+    for label, folder, offset in [("unified", GEN, 0), ("blake", DGEN, 75)]:
+        body = data[folder + "whir.rs"]
+        marker = b"pub fn verify_internal_whir_round"
+        require(body.count(marker) == 1, "internal phase count " + label)
+        sites = [1 + body[:m.start()].count(b"\n")
+                 for m in re.finditer(rb"\bnd_source\b", body) if m.start() >= body.index(marker)]
+        require(sites == [i + offset for i in starts], "later WHIR reader drift " + label)
+        tail = body.split(b"pub const NUM_INTERNAL_ROUNDS:", 1)[1]
+        parts = []
+        for name, keys in [("constants.rs", CONSTANTS), ("whir.rs", PROGRAM)]:
+            for key in keys:
+                grammar = rb"^(?:pub )?const " + key.encode() + rb": [^=]+?=\s*[^;]+;\n"
+                rows = re.findall(grammar, data[folder + name], flags=re.M)
+                require(len(rows) == 1, "ambiguous WHIR constant " + key)
+                parts.append(rows[0])
+                if name == "whir.rs":
+                    tail = tail.replace(rows[0], b"<" + key.encode() + b">\n")
+        masked.append(re.sub(rb"pub const WHIR_HASH_BUF_SIZE: usize = \d+usize;", b"WHIR_HASH_BUF_SIZE", tail))
+        (dest / f"later_{label}.rs").write_bytes(b"".join(parts))
+    require(masked[0] == masked[1], "different later-round code")
+    print("PASS both later WHIR schedules and 19 ordered access sites per generated tail")
+
+
+def gates(dest, data):
+    # Compare the repeated dispatch bodies independently from their numeric
+    # inputs. The latter are decoded from the two source files in Lean.
+    (dest / "gate_unified.rs").write_bytes(data[GKR])
+    kinds = {key: set() for key in ("simple", "sc", "vs", "vl")}
+    for name, simple_count, vl_count in ((GKR, 5, 2), (DGKR, 8, 1)):
+        src = data[name].decode()
+        simple = re.findall(r"while _sg > 0(.*?^    \})$", src, re.M | re.S)
+        require(len(simple) == simple_count, "number of simple gate sites")
+        kinds["simple"].update(simple)
+        for tag in ("sc", "vs", "vl"):
+            loops = re.findall(r"let mut _" + tag + r" = 0;.*?_" + tag + r" \+= 1;\s*\}", src, re.S)
+            require(len(loops) == (vl_count if tag == "vl" else 1), "gate loop count " + tag)
+            for loop in loops:
+                line = re.sub(r"\s+", " ", loop).strip()
+                kinds[tag].add(re.sub(r"\b\d+(usize|u32|u64)?\b", "?", line))
+    for key, bodies in kinds.items():
+        require(len(bodies) == 1, "different dispatch body " + key)
+    print("PASS four shared gate dispatch families")
+
+
+def extract(dest):
+    pins = json.loads((ROOT / "source_hashes.json").read_text())
+    ranges = spans()
+    names = {p for groups in ranges.values() for p, _, _ in groups}
+    names.add("prover/src/definitions/mod.rs")
+    anchors = {key: "full_statement_verifier/src/native_sidecar/" + key + ".anchor"
+               for key in ("unified", "blake")}
+    names.update(anchors.values())
+    data = {p: (TREE / p).read_bytes() for p in names}
+    for name, raw in data.items():
+        require(sha256(raw).hexdigest() == pins[name], "Rust source drift in " + name)
+    for key, src in anchors.items():
+        require(len(data[src]) == 65536 * 32, "incorrect anchor length " + key)
+        (dest / (key + ".hex")).write_bytes(data[src].hex().encode("ascii"))
+    lines = {name: raw.splitlines(keepends=True) for name, raw in data.items()
+             if name not in anchors.values()}
+    for name, parts in ranges.items():
+        (dest / name).write_bytes(b"".join(
+            line for path, start, end in parts for line in lines[path][start - 1:end]))
+    later(dest, data)
+    gates(dest, data)
+    check_layout(data)
+
+
+def check_layout(data):
+    rust = data[GKR].decode()
+    lines = rust.splitlines(keepends=True)
+    first = "".join(lines[7027:7093])
+    for j in range(20):
+        i, n = 23 - j, 4 + j
+        actual = "".join(lines[7027 + 66 * j:7093 + 66 * j])
+        generated = (first.replace("23usize", f"{i}usize")
+                     .replace("INDICES_23", f"INDICES_{i}").replace("LAYER 23", f"LAYER {i}")
+                     .replace("I, E, 4usize", f"I, E, {n}usize")
+                     .replace("fc_len = 4usize", f"fc_len = {n}usize"))
+        require(actual == generated, f"unexpected layer {i} body")
+
+    def array(label):
+        values = re.findall(r"const " + label + r": [^=]*= \[(.*?)\];", rust, re.S)
+        return [[int(i) for i in re.findall(r"(\d+)usize", x)] for x in values]
+
+    for i in range(4, 24):
+        expected = [6, 7, 0, 1, 2, 3, 4, 5, 8, 9] if i == 4 else list(range(10))
+        require(array(f"DIM_REDUCE_INDICES_{i}") == [expected], f"dimension map {i}")
+    rows = array("DESCS")
+    require(len(rows) == 4, "main descriptors")
+    for i, (row, end) in enumerate(zip(rows, [72, 25, 16, 10])):
+        out = []
+        for j in range(0, len(row), 3):
+            n, a, b = row[j:j + 3]
+            require(n in (1, 2), "unexpected descriptor")
+            out.extend([a, b][:n])
+        require(out == list(range(end)), f"claim ordering {i}")
+    require(array("EXTRA_POS") == [[k for i in range(40) for k in (8 + i, i)]], "layer 1 merge")
+    kinds, positions = array("LAYOUT_KIND")[0], array("LAYOUT_POS")[0]
+    indices = [k * 111 + p for k, p in zip(kinds, positions)]
+    order = [111, 112, 58, 59, 113, *range(60, 67), 114, 115, *range(67, 91),
+             *range(58), *range(116, 126), *range(91, 111)]
+    require(len(kinds) == len(positions) and indices == order, "layer 0 merge")
+    print("PASS 20 normalized 66-line Rust layer bodies and index permutations")
+    print("PASS 4 main claim selectors and 2 cached evaluation merge orders")
+
+    nd = [s.strip() for s in lines[6848:9480] if "nd_source" in s]
+    sequence = [
+        "read_and_verify_pow::<I>(ts, LOOKUP_CHALLENGES_POW_BITS, nd_source);",
+        ".data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());",
+    ]
+    for i in range(23, -1, -1):
+        sequence.extend([
+            "nd_source,",
+            "eval_buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());",
+        ])
+        if i in (1, 0):
+            sequence.append("read_reduced_field_el::<I>(nd_source).as_u32_raw_repr(),")
+    sequence.append("read_and_verify_pow::<I>(ts, BATCHED_PROXIMITY_POW_BITS, nd_source);")
+    require(nd == sequence, "unaccounted for or reordered source access in verify_gkr")
+    main = "".join(lines[8347:9398])
+    require(main.count("let next_batching = draw_single_field_el(ts);") == 4, "main draw schedule")
+    require(main.count("ts.commit(&mut eval_buf, data_words);") == 2, "base schedule")
+    commit = "ts.commit(&mut eval_buf, data_words + NUM_EXTRA_EVALS * EXT_DEGREE);"
+    require(main.count(commit) == 2, "cache evaluation schedule")
+    print("PASS", len(sequence), "ordered nd_source references, 4 main commitment and draw sites")
+    reads = [i for i, row in enumerate(data[WHIR].splitlines()[110:358], 111) if b"nd_source" in row]
+    require(reads == [124, 148, 161, 164, 165, 254, 271, 288, 303, 317, 331], "initial WHIR reads")
+    print("PASS initial WHIR opening roles and ordered reader sites")
+    check_blake(data)
+
+
+def check_blake(data):
+    rust = data["blake2s_u32/src/lib.rs"].decode()
+    lean = (ROOT / "proofs" / "NativeUnifiedHash.lean").read_text()
+
+    def iv(text):
+        return re.findall("0x[0-9A-Fa-f]{8}", text)[:8]
+
+    def sigmas(text, start, end):
+        return list(map(int, re.findall(r"\b\d+\b", text.split(start, 1)[1].split(end, 1)[0])))
+
+    require(len(iv(rust)) == 8 and iv(rust) == iv(lean), "BLAKE IV")
+    matrix = sigmas(rust, "; 10] = [", "];")
+    require(len(matrix) == 160 and matrix == sigmas(lean, "Array (Array Nat) := #[", "def rotr"),
+            "BLAKE sigma")
+    flag = b"pub const USE_REDUCED_BLAKE2_ROUNDS: bool = false;"
+    require(flag in data["prover/src/definitions/mod.rs"], "ten-round requirement")
+    print("PASS ten-round alias, BLAKE IV and 160 permutation indices")
+
+
+if __name__ == "__main__":
+    extract(Path(sys.argv[1]))

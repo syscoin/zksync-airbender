@@ -48,11 +48,16 @@ def find(mod: str, roots: list[Path]) -> Path | None:
     return None
 
 
+# SYSCOIN: These modules are compiled separately after the main proof suite.
+# Request their transitive cache entries and build any missing direct imports.
+SUPPLEMENTAL = ROOT.parent / "syscoin" / "proofs"
+
+
 def cache_args() -> int:
     """`--cache-args`: the modules of Mathlib's cache (Mathlib and the packages it ships) that our build imports
     directly from outside Mathlib (our files, Clean, the Sail model). `lake exe cache get <these>` unpacks them and
     their imports: what the build needs, not all of Mathlib (anything missed would be built from source)."""
-    ours = [ROOT / d for d in OURS]
+    ours = [ROOT / d for d in OURS] + [SUPPLEMENTAL]
     deps = package_dirs()
     shipped = ("Mathlib", "Batteries", "Aesop", "Qq", "ProofWidgets", "Plausible", "ImportGraph", "LeanSearchClient")
     roots = [".".join(p.relative_to(r).with_suffix("").parts) for r in ours for p in r.rglob("*.lean")]
@@ -107,6 +112,9 @@ def main() -> int:
             clean.update(i for i in imports(p) if i == "Clean" or i.startswith("Clean."))
     # `+Mod` names a module (`Qq` and `Aesop` are also library names)
     print("SailRV32")
+    # SYSCOIN: Supplemental imports need oleans only, not linked C objects.
+    for m in sorted({i for p in SUPPLEMENTAL.glob("*.lean") for i in imports(p) if i.startswith("Mathlib.")}):
+        print(f"+{m}:olean")
     for m in sorted(clean):
         print(f"+{m}")
     for m in sorted(dep_mods):

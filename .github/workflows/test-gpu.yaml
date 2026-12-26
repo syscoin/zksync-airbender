@@ -96,25 +96,24 @@ jobs:
         run: |
           mkdir artifacts
           # Build for A100 (sm_80), L4 (sm_89), H100 (sm_90), and RTX PRO 6000 Blackwell (sm_120).
-          cargo +"$RUST_TOOLCHAIN" build -p cli --features gpu --profile release-thin --target x86_64-unknown-linux-gnu --timings
-          cargo +"$RUST_TOOLCHAIN" build -p proof_fixtures --bin fixture-codec --profile release-thin --target x86_64-unknown-linux-gnu --timings
+          cargo +"$RUST_TOOLCHAIN" build --locked -p cli --features gpu,embedded_fsv --profile release-thin --target x86_64-unknown-linux-gnu --timings
           cp target/x86_64-unknown-linux-gnu/release-thin/cli artifacts/cli
-          cp target/x86_64-unknown-linux-gnu/release-thin/fixture-codec artifacts/fixture-codec
 
       - name: Compile GPU tests
         shell: bash
         run: |
-          cargo +"$RUST_TOOLCHAIN" test -p gpu_circuit_prover --profile release-thin --target x86_64-unknown-linux-gnu --no-run --timings --message-format=json > test-build.json
+          cargo +"$RUST_TOOLCHAIN" test -p gpu_circuit_prover -p gpu_gkr --lib --profile release-thin --target x86_64-unknown-linux-gnu --no-run --timings --message-format=json > test-build.json
           python3 - <<'PYTHON'
           import json, shutil
           with open("test-build.json") as source:
               artifacts = [json.loads(line) for line in source]
-          executables = [a["executable"] for a in artifacts
-                         if a.get("reason") == "compiler-artifact"
-                         and a["target"]["name"] == "gpu_circuit_prover"
-                         and a["profile"]["test"] and a.get("executable")]
-          assert len(executables) == 1, executables
-          shutil.copy2(executables[0], "artifacts/gpu_circuit_prover_tests")
+          for crate in ("gpu_circuit_prover", "gpu_gkr"):
+              executables = [a["executable"] for a in artifacts
+                             if a.get("reason") == "compiler-artifact"
+                             and a["target"]["name"] == crate
+                             and a["profile"]["test"] and a.get("executable")]
+              assert len(executables) == 1, (crate, executables)
+              shutil.copy2(executables[0], f"artifacts/{crate}_tests")
           PYTHON
 
       - name: GPU crate CPU tests
@@ -198,6 +197,15 @@ jobs:
           name: zksync-airbender-${{ matrix.cuda }}-${{ matrix.ubuntu }}-gpu
           path: zksync-airbender-gpu/
 
+      - name: Packed Ext6 claims match CPU with padding
+        if: matrix.shard == 'chains'
+        shell: bash
+        run: |
+          binary=./zksync-airbender-gpu/gpu_gkr_tests
+          chmod +x "$binary"
+          timeout 20m "$binary" --exact baby_bear::gkr_ops::tests::merge_packed_claims_matches_cpu_with_ext6_and_padding --test-threads=1 | tee packed-claims.txt
+          grep -Fq 'test result: ok. 1 passed;' packed-claims.txt
+
       - name: Canonical circuit proof parity in both soundness modes
         if: matrix.shard == 'chains'
         shell: bash
@@ -221,58 +229,15 @@ jobs:
           done
           exit "$failed"
 
-      - name: Trusted parameter setup caps agree with CPU
-        if: matrix.shard == 'chains'
-        shell: bash
-        run: |
-          cli="$GITHUB_WORKSPACE/zksync-airbender-gpu/cli"
-          chmod +x "$cli"
-          records="$GITHUB_WORKSPACE/trusted-params/basic_fibonacci"
-          mkdir -p "$records"
-          for mode in pessimistic_conjecture ethproofs_soundcalc; do
-            common=(--bin examples/basic_fibonacci/app.bin --soundness-mode "${mode//_/-}" --target compression)
-            "$cli" trusted-params "${common[@]}" --backend cpu --output "$records/$mode-cpu.json"
-            "$cli" trusted-params "${common[@]}" --backend gpu --output "$records/$mode-gpu.json"
-            cmp "$records/$mode-cpu.json" "$records/$mode-gpu.json"
-            cp "$records/$mode-gpu.json" "$records/${mode//_/-}-compression-trusted-params.json"
-          done
-
-      - name: Program-proof chain parity in both soundness modes
-        if: matrix.shard == 'chains'
+      # Keep both circuit matrices above. Only the program pipeline uses counted Ext6.
+      - name: Compare CPU and GPU parameters, prove and verify the native program
         shell: bash
         env:
-          FIXTURE_BACKEND: gpu
           RUST_MIN_STACK: 1073741824
-        run: |
-          export FIXTURE_CLI="$GITHUB_WORKSPACE/zksync-airbender-gpu/cli"
-          export FIXTURE_CODEC="$GITHUB_WORKSPACE/zksync-airbender-gpu/fixture-codec"
-          export FIXTURE_TRUSTED_PARAMS="$GITHUB_WORKSPACE/trusted-params/basic_fibonacci"
-          chmod +x "$FIXTURE_CLI" "$FIXTURE_CODEC"
-          failed=0
-          for mode in pessimistic_conjecture ethproofs_soundcalc; do
-            stages=(base_unified unrolled compression l1)
-            for stage in "${stages[@]}"; do
-              fixtures/regenerate.sh --check --mode "$mode" --stage "$stage" || failed=1
-            done
-          done
-          exit "$failed"
-
-      - name: Prove, continue and verify on GPU in every soundness mode
-        if: matrix.shard == 'smoke'
-        env:
-          # The lowest allowed switch threshold (MIN_UNIFIED_SWITCH_CYCLES): unrolled recursion runs while
-          # the estimated verifier cost stays at or above it. EXPECT_UNROLLED checks that this workload
-          # proves an unrolled layer in every mode.
-          RECURSION_UNIFIED_SWITCH_CYCLES: "16777216"
-          INPUT_FILE: output/hashed_fibonacci_input.txt
-          DIRECT: "1"
-          EXPECT_UNROLLED: "1"
+          PROGRAM: ${{ matrix.shard == 'chains' && 'basic_fibonacci' || 'hashed_fibonacci' }}
         run: |
           chmod +x zksync-airbender-gpu/cli
-          mkdir -p output
-          printf '0000000f00124f80' > "$INPUT_FILE"
-          .github/scripts/soundness_mode_smoke.sh zksync-airbender-gpu/cli \
-            examples/hashed_fibonacci/app.bin gpu
+          bash .github/scripts/native_program.sh zksync-airbender-gpu/cli gpu "$PROGRAM"
 
       - name: Record GPU identity and ECC counters after a failure
         if: failure()

@@ -1,18 +1,14 @@
 use ::prover::gkr::witness_gen::delegation_circuits::evaluate_gkr_witness_for_delegation_circuit;
 use circuit_common::DelegationCircuit;
 use common_constants::keccak_f1600::{
-    keccak_f1600_permutations, KECCAK_CHI5_CSR_REGISTER, KECCAK_COLUMN_PARITY_CSR_REGISTER,
-    KECCAK_THETA_RHO_CSR_REGISTER, NUM_KECCAK_F1600_CHI5_CALLS,
-    NUM_KECCAK_F1600_COLUMN_PARITY_CALLS, NUM_KECCAK_F1600_THETA_RHO_CALLS,
+    keccak_f1600_permutations, NUM_KECCAK_F1600_CHI5_CALLS, NUM_KECCAK_F1600_COLUMN_PARITY_CALLS,
+    NUM_KECCAK_F1600_THETA_RHO_CALLS,
 };
 use common_constants::TimestampScalar;
 use common_constants::ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX;
-use common_constants::BIGINT_OPS_WITH_CONTROL_CSR_REGISTER;
-use common_constants::BLAKE2S_DELEGATION_CSR_REGISTER;
 use common_constants::INITIAL_PC;
 use common_constants::INITIAL_TIMESTAMP;
 use common_constants::JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX;
-use common_constants::KECCAK_SPECIAL5_CSR_REGISTER;
 use common_constants::LOAD_STORE_SUBWORD_ONLY_CIRCUIT_FAMILY_IDX;
 use common_constants::LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX;
 use common_constants::MUL_DIV_CIRCUIT_FAMILY_IDX;
@@ -54,6 +50,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakChi5AbiDescription, KeccakColumnParityAbiDescription, KeccakThetaRhoAbiDescription,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5AbiDescription;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4AbiDescription;
 use riscv_transpiler::witness::DelegationAbiDescription;
 use riscv_transpiler::witness::*;
 use setups::DelegationCircuitSetup;
@@ -390,33 +387,6 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         &mut family_chunk_sizes,
     );
 
-    let mut delegation_chunk_sizes = HashMap::new();
-    fn get_delegation_chunk_size<C: circuit_common::DelegationCircuit<BabyBearField>>(
-        dst: &mut HashMap<u16, usize>,
-    ) {
-        assert!(dst
-            .insert(C::DELEGATION_TYPE_ID, 1 << C::trace_len_log2())
-            .is_none());
-    }
-    get_delegation_chunk_size::<crate::setups::BigIntDelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-    get_delegation_chunk_size::<crate::setups::Blake2sWithCompressionDelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-    get_delegation_chunk_size::<crate::setups::KeccakSpecial5DelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-    get_delegation_chunk_size::<crate::setups::KeccakThetaRhoDelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-    get_delegation_chunk_size::<crate::setups::KeccakColumnParityDelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-    get_delegation_chunk_size::<crate::setups::KeccakChi5DelegationCircuit>(
-        &mut delegation_chunk_sizes,
-    );
-
     let (
         (final_pc, final_timestamp),
         snapshotter,
@@ -535,107 +505,68 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             counters,
         ),
     );
-    let blake_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <Blake2sRoundFunctionAbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(BLAKE2S_DELEGATION_CSR_REGISTER as u16)],
-        counters,
-        |c| c.blake_calls,
+    // Each replay scans the entire tape. Skip unused delegations, including
+    // the application's SHA slot on every recursive pass.
+    macro_rules! replay_delegation {
+        ($circuit:ty, $abi:ty, $calls:expr) => {{
+            let calls = $calls;
+            if calls == 0 {
+                Vec::new()
+            } else {
+                replay_delegation_circuit::<
+                    DelegationsAndFamiliesCounters,
+                    { <$abi as DelegationAbiDescription>::DELEGATION_TYPE },
+                    _,
+                    _,
+                    _,
+                    _,
+                >(
+                    DelegationsAndFamiliesCounters::default(),
+                    &snapshotter,
+                    &tape,
+                    cycles_bound,
+                    &expected_final_state,
+                    1 << <$circuit as DelegationCircuit<BabyBearField>>::trace_len_log2(),
+                    counters,
+                    |_| calls,
+                )
+            }
+        }};
+    }
+    let blake_circuits = replay_delegation!(
+        setups::Blake2sWithCompressionDelegationCircuit,
+        Blake2sRoundFunctionAbiDescription,
+        counters.blake_calls
     );
-    let bigint_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <BigintAbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(BIGINT_OPS_WITH_CONTROL_CSR_REGISTER as u16)],
-        counters,
-        |c| c.bigint_calls,
+    let bigint_circuits = replay_delegation!(
+        setups::BigIntDelegationCircuit,
+        BigintAbiDescription,
+        counters.bigint_calls
     );
-    let keccak_special5_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <KeccakSpecial5AbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(KECCAK_SPECIAL5_CSR_REGISTER as u16)],
-        counters,
-        |c| c.keccak_calls,
+    let keccak_special5_circuits = replay_delegation!(
+        setups::KeccakSpecial5DelegationCircuit,
+        KeccakSpecial5AbiDescription,
+        counters.keccak_calls
     );
-    let keccak_theta_rho_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <KeccakThetaRhoAbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(KECCAK_THETA_RHO_CSR_REGISTER as u16)],
-        counters,
-        |_| keccak_f1600_permutations * NUM_KECCAK_F1600_THETA_RHO_CALLS,
+    let keccak_theta_rho_circuits = replay_delegation!(
+        setups::KeccakThetaRhoDelegationCircuit,
+        KeccakThetaRhoAbiDescription,
+        keccak_f1600_permutations * NUM_KECCAK_F1600_THETA_RHO_CALLS
     );
-    let keccak_column_parity_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <KeccakColumnParityAbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(KECCAK_COLUMN_PARITY_CSR_REGISTER as u16)],
-        counters,
-        |_| keccak_f1600_permutations * NUM_KECCAK_F1600_COLUMN_PARITY_CALLS,
+    let keccak_column_parity_circuits = replay_delegation!(
+        setups::KeccakColumnParityDelegationCircuit,
+        KeccakColumnParityAbiDescription,
+        keccak_f1600_permutations * NUM_KECCAK_F1600_COLUMN_PARITY_CALLS
     );
-    let keccak_chi5_circuits = replay_delegation_circuit::<
-        DelegationsAndFamiliesCounters,
-        { <KeccakChi5AbiDescription as DelegationAbiDescription>::DELEGATION_TYPE },
-        _,
-        _,
-        _,
-        _,
-    >(
-        DelegationsAndFamiliesCounters::default(),
-        &snapshotter,
-        &tape,
-        cycles_bound,
-        &expected_final_state,
-        delegation_chunk_sizes[&(KECCAK_CHI5_CSR_REGISTER as u16)],
-        counters,
-        |_| keccak_f1600_permutations * NUM_KECCAK_F1600_CHI5_CALLS,
+    let keccak_chi5_circuits = replay_delegation!(
+        setups::KeccakChi5DelegationCircuit,
+        KeccakChi5AbiDescription,
+        keccak_f1600_permutations * NUM_KECCAK_F1600_CHI5_CALLS
+    );
+    let sha256_group4_circuits = replay_delegation!(
+        setups::Sha256Group4DelegationCircuit,
+        Sha256Group4AbiDescription,
+        counters.sha256_group4_calls
     );
 
     for (k, v) in non_mem_circuits.iter() {
@@ -669,6 +600,11 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         setups::get_keccak_column_parity_circuit_setup(use_caches, worker);
     let keccak_chi5_setup = setups::get_keccak_chi5_circuit_setup(use_caches, worker);
 
+    let sha256_group4_setup = (!sha256_group4_circuits.is_empty()).then(|| {
+        setups::make_setup_for_delegation_circuit::<setups::Sha256Group4DelegationCircuit>(
+            use_caches, worker,
+        )
+    });
     for el in [
         &blake_round_function_setup,
         &bigint_setup,
@@ -676,7 +612,10 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
         &keccak_theta_rho_setup,
         &keccak_column_parity_setup,
         &keccak_chi5_setup,
-    ] {
+    ]
+    .into_iter()
+    .chain(sha256_group4_setup.as_ref())
+    {
         program_proof
             .compiled_delegation_circuits
             .insert(el.delegation_type as u32, el.compiled_circuit.clone());
@@ -831,123 +770,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
     #[cfg(feature = "timing_logs")]
     let now = std::time::Instant::now();
     let mut delegation_memory_trees = BTreeMap::new();
-    {
-        type DelegationDescription = Blake2sRoundFunctionAbiDescription;
-        let delegation_type = <setups::Blake2sWithCompressionDelegationCircuit as DelegationCircuit<BabyBearField>>::DELEGATION_TYPE_ID;
-        let delegation_circuits = &blake_circuits;
-        let setup = &blake_round_function_setup;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let twiddles_for_size = twiddles_for(&prover_config);
-
-            let mut per_tree_set = vec![];
-            for el in delegation_circuits.iter() {
-                let caps = commit_memory_tree_for_delegation_circuit::<
-                    BabyBearField,
-                    BabyBearExt6,
-                    DefaultTreeConstructor,
-                    A,
-                    A,
-                    DelegationDescription,
-                    _,
-                    _,
-                    _,
-                    _,
-                    _,
-                >(
-                    backend,
-                    &setup.compiled_circuit,
-                    el,
-                    &*twiddles_for_size,
-                    &prover_config,
-                    worker,
-                );
-                per_tree_set.push(caps);
-            }
-
-            delegation_memory_trees.insert(delegation_type, per_tree_set);
-        }
-    }
-    {
-        type DelegationDescription = BigintAbiDescription;
-        let delegation_type = <setups::BigIntDelegationCircuit as DelegationCircuit<
-            BabyBearField,
-        >>::DELEGATION_TYPE_ID;
-        let delegation_circuits = &bigint_circuits;
-        let setup = &bigint_setup;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let twiddles_for_size = twiddles_for(&prover_config);
-
-            let mut per_tree_set = vec![];
-            for el in delegation_circuits.iter() {
-                let caps = commit_memory_tree_for_delegation_circuit::<
-                    BabyBearField,
-                    BabyBearExt6,
-                    DefaultTreeConstructor,
-                    A,
-                    A,
-                    DelegationDescription,
-                    _,
-                    _,
-                    _,
-                    _,
-                    _,
-                >(
-                    backend,
-                    &setup.compiled_circuit,
-                    el,
-                    &*twiddles_for_size,
-                    &prover_config,
-                    worker,
-                );
-                per_tree_set.push(caps);
-            }
-
-            delegation_memory_trees.insert(delegation_type, per_tree_set);
-        }
-    }
-    {
-        type DelegationDescription = KeccakSpecial5AbiDescription;
-        let delegation_type = <setups::KeccakSpecial5DelegationCircuit as DelegationCircuit<
-            BabyBearField,
-        >>::DELEGATION_TYPE_ID;
-        let delegation_circuits = &keccak_special5_circuits;
-        let setup = &keccak_special5_setup;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let twiddles_for_size = twiddles_for(&prover_config);
-
-            let mut per_tree_set = vec![];
-            for el in delegation_circuits.iter() {
-                let caps = commit_memory_tree_for_delegation_circuit::<
-                    BabyBearField,
-                    BabyBearExt6,
-                    DefaultTreeConstructor,
-                    A,
-                    A,
-                    DelegationDescription,
-                    _,
-                    _,
-                    _,
-                    _,
-                    _,
-                >(
-                    backend,
-                    &setup.compiled_circuit,
-                    el,
-                    &*twiddles_for_size,
-                    &prover_config,
-                    worker,
-                );
-                per_tree_set.push(caps);
-            }
-
-            delegation_memory_trees.insert(delegation_type, per_tree_set);
-        }
-    }
-
-    macro_rules! commit_keccak_delegation {
+    macro_rules! commit_delegation {
         ($circuit:ty, $abi:ty, $traces:ident, $setup:ident) => {{
             type DelegationDescription = $abi;
             let delegation_type =
@@ -987,24 +810,50 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             }
         }};
     }
-    commit_keccak_delegation!(
+    commit_delegation!(
+        setups::Blake2sWithCompressionDelegationCircuit,
+        Blake2sRoundFunctionAbiDescription,
+        blake_circuits,
+        blake_round_function_setup
+    );
+    commit_delegation!(
+        setups::BigIntDelegationCircuit,
+        BigintAbiDescription,
+        bigint_circuits,
+        bigint_setup
+    );
+    commit_delegation!(
+        setups::KeccakSpecial5DelegationCircuit,
+        KeccakSpecial5AbiDescription,
+        keccak_special5_circuits,
+        keccak_special5_setup
+    );
+    commit_delegation!(
         setups::KeccakThetaRhoDelegationCircuit,
         KeccakThetaRhoAbiDescription,
         keccak_theta_rho_circuits,
         keccak_theta_rho_setup
     );
-    commit_keccak_delegation!(
+    commit_delegation!(
         setups::KeccakColumnParityDelegationCircuit,
         KeccakColumnParityAbiDescription,
         keccak_column_parity_circuits,
         keccak_column_parity_setup
     );
-    commit_keccak_delegation!(
+    commit_delegation!(
         setups::KeccakChi5DelegationCircuit,
         KeccakChi5AbiDescription,
         keccak_chi5_circuits,
         keccak_chi5_setup
     );
+    if let Some(setup) = &sha256_group4_setup {
+        commit_delegation!(
+            setups::Sha256Group4DelegationCircuit,
+            Sha256Group4AbiDescription,
+            sha256_group4_circuits,
+            setup
+        );
+    }
 
     #[cfg(feature = "timing_logs")]
     println!(
@@ -1513,111 +1362,10 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
 
     // all the same for delegation circuit
     let mut aux_delegation_memory_trees = vec![];
-    let mut delegation_proofs = vec![];
     let delegation_proving_start = std::time::Instant::now();
     let mut delegation_proofs_count = 0;
 
-    {
-        type DelegationDescription = Blake2sRoundFunctionAbiDescription;
-        let delegation_type = <setups::Blake2sWithCompressionDelegationCircuit as DelegationCircuit<BabyBearField>>::DELEGATION_TYPE_ID;
-        let delegation_circuits = blake_circuits;
-        let setup = &blake_round_function_setup;
-        let witness_eval_fn = setups::blake2_with_compression_witness_eval_fn;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let (proofs, per_tree_set) =
-                prove_delegation_circuit::<Global, DelegationDescription, _, _, _, _, _, _>(
-                    &delegation_circuits[..],
-                    &external_challenges,
-                    setup,
-                    witness_eval_fn,
-                    delegation_type,
-                    &mut permutation_argument_accumulator,
-                    &mut delegation_proofs_count,
-                    &*twiddles_for(&prover_config),
-                    &prover_config,
-                    backend,
-                    gkr_backend,
-                    worker,
-                );
-
-            program_proof
-                .delegation_proofs
-                .insert(delegation_type as u32, proofs.clone());
-
-            aux_delegation_memory_trees.push((delegation_type as u32, per_tree_set));
-            delegation_proofs.push((delegation_type, proofs));
-        }
-    }
-    {
-        type DelegationDescription = BigintAbiDescription;
-        let delegation_type = <setups::BigIntDelegationCircuit as DelegationCircuit<
-            BabyBearField,
-        >>::DELEGATION_TYPE_ID;
-        let delegation_circuits = bigint_circuits;
-        let setup = &bigint_setup;
-        let witness_eval_fn = setups::bigint_witness_eval_fn;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let (proofs, per_tree_set) =
-                prove_delegation_circuit::<Global, DelegationDescription, _, _, _, _, _, _>(
-                    &delegation_circuits[..],
-                    &external_challenges,
-                    setup,
-                    witness_eval_fn,
-                    delegation_type,
-                    &mut permutation_argument_accumulator,
-                    &mut delegation_proofs_count,
-                    &*twiddles_for(&prover_config),
-                    &prover_config,
-                    backend,
-                    gkr_backend,
-                    worker,
-                );
-
-            program_proof
-                .delegation_proofs
-                .insert(delegation_type as u32, proofs.clone());
-
-            aux_delegation_memory_trees.push((delegation_type as u32, per_tree_set));
-            delegation_proofs.push((delegation_type, proofs));
-        }
-    }
-    {
-        type DelegationDescription = KeccakSpecial5AbiDescription;
-        let delegation_type = <setups::KeccakSpecial5DelegationCircuit as DelegationCircuit<
-            BabyBearField,
-        >>::DELEGATION_TYPE_ID;
-        let delegation_circuits = keccak_special5_circuits;
-        let setup = &keccak_special5_setup;
-        let witness_eval_fn = setups::keccak_special5_witness_eval_fn;
-        if !delegation_circuits.is_empty() {
-            let prover_config = setup.prover_config_in_mode(security_level, soundness_mode);
-            let (proofs, per_tree_set) =
-                prove_delegation_circuit::<Global, DelegationDescription, _, _, _, _, _, _>(
-                    &delegation_circuits[..],
-                    &external_challenges,
-                    setup,
-                    witness_eval_fn,
-                    delegation_type,
-                    &mut permutation_argument_accumulator,
-                    &mut delegation_proofs_count,
-                    &*twiddles_for(&prover_config),
-                    &prover_config,
-                    backend,
-                    gkr_backend,
-                    worker,
-                );
-
-            program_proof
-                .delegation_proofs
-                .insert(delegation_type as u32, proofs.clone());
-
-            aux_delegation_memory_trees.push((delegation_type as u32, per_tree_set));
-            delegation_proofs.push((delegation_type, proofs));
-        }
-    }
-    macro_rules! prove_keccak_delegation {
+    macro_rules! prove_delegation {
         ($circuit:ty, $abi:ty, $traces:ident, $setup:ident, $witness_eval_fn:path) => {{
             type DelegationDescription = $abi;
             let delegation_type =
@@ -1633,7 +1381,7 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
                         &external_challenges,
                         setup,
                         witness_eval_fn,
-                        delegation_type as u16,
+                        delegation_type,
                         &mut permutation_argument_accumulator,
                         &mut delegation_proofs_count,
                         &*twiddles_for(&prover_config),
@@ -1651,27 +1399,57 @@ pub fn prove_unrolled_execution_with_replayer_in_mode<
             }
         }};
     }
-    prove_keccak_delegation!(
+    prove_delegation!(
+        setups::Blake2sWithCompressionDelegationCircuit,
+        Blake2sRoundFunctionAbiDescription,
+        blake_circuits,
+        blake_round_function_setup,
+        setups::blake2_with_compression_witness_eval_fn
+    );
+    prove_delegation!(
+        setups::BigIntDelegationCircuit,
+        BigintAbiDescription,
+        bigint_circuits,
+        bigint_setup,
+        setups::bigint_witness_eval_fn
+    );
+    prove_delegation!(
+        setups::KeccakSpecial5DelegationCircuit,
+        KeccakSpecial5AbiDescription,
+        keccak_special5_circuits,
+        keccak_special5_setup,
+        setups::keccak_special5_witness_eval_fn
+    );
+    prove_delegation!(
         setups::KeccakThetaRhoDelegationCircuit,
         KeccakThetaRhoAbiDescription,
         keccak_theta_rho_circuits,
         keccak_theta_rho_setup,
         setups::keccak_theta_rho_witness_eval_fn
     );
-    prove_keccak_delegation!(
+    prove_delegation!(
         setups::KeccakColumnParityDelegationCircuit,
         KeccakColumnParityAbiDescription,
         keccak_column_parity_circuits,
         keccak_column_parity_setup,
         setups::keccak_column_parity_witness_eval_fn
     );
-    prove_keccak_delegation!(
+    prove_delegation!(
         setups::KeccakChi5DelegationCircuit,
         KeccakChi5AbiDescription,
         keccak_chi5_circuits,
         keccak_chi5_setup,
         setups::keccak_chi5_witness_eval_fn
     );
+    if let Some(setup) = &sha256_group4_setup {
+        prove_delegation!(
+            setups::Sha256Group4DelegationCircuit,
+            Sha256Group4AbiDescription,
+            sha256_group4_circuits,
+            setup,
+            setups::sha256_group4_witness_eval_fn
+        );
+    }
 
     if delegation_proofs_count > 0 {
         println!(

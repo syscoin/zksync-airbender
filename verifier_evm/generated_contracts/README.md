@@ -1,5 +1,18 @@
 # L1 wrap EVM verifiers
 
+These historical Sec100 proofs bind the exit PC of a specific guest.
+Both the generation tests and GPU controls read `verifier_evm/tests/fixtures/<mode>/wrap.elf`.
+The bytes come from [6bfa8e4b](https://github.com/syscoin/zksync-airbender/commit/6bfa8e4b6dd98cd872e44ecc3d6691598d6a0d6c)
+under `tools/gkr_verifier/full_statement_verifiers/<mode>/`.
+
+| Mode | Git blob | Exit PC |
+| --- | --- | --- |
+| ethproofs_soundcalc | `e91da475a76eef42210d5d21f92e36dc4995bbbe` | 278032 |
+| pessimistic_conjecture | `98e62b3a962dbde69ec05201ca17c3092f21d202` | 264264 |
+
+Keep these fixtures together with their proof bundles. The native zkSYS registry
+selects three Sec152 guests and has no L1 wrap stage.
+
 The wrap verifier checks the GKR and WHIR parts of the L1 wrap proof in one
 transaction. The canonical proof and operation mode come from the `.l1` bundle
 of `fixtures/chains/<mode>/l1.json.zlib`, where `<mode>` is

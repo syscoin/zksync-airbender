@@ -228,7 +228,11 @@ pub fn verify_sumcheck_rounds<
     let coeff_data_words = SUMCHECK_POLY_COEFFS * EXT_DEGREE;
     let mut commit_buf = CommitBuf::<COMMIT_BUF>::new();
     for round in 0..NUM_ROUNDS {
-        {
+        if let Some(coefficients) = nd_source.sumcheck_coefficients(claim, Some(eq_prefactor)) {
+            for (i, value) in coefficients[..coeff_data_words].iter().enumerate() {
+                commit_buf.data_write(i, value.as_u32_raw_repr());
+            }
+        } else {
             let mut i = 0;
             while i < coeff_data_words {
                 commit_buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());
@@ -577,7 +581,11 @@ pub fn verify_whir_sumcheck_step<I: NonDeterminismSource<BabyBearField>, E: Erro
     const WHIR_SC_COMMIT_BUF: usize = WHIR_SC_DATA_WORDS
         .next_multiple_of(::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS);
     let mut buf = CommitBuf::<WHIR_SC_COMMIT_BUF>::new();
-    {
+    if let Some(coefficients) = nd_source.sumcheck_coefficients(claim, None) {
+        for (i, value) in coefficients[..WHIR_SC_DATA_WORDS].iter().enumerate() {
+            buf.data_write(i, value.as_u32_raw_repr());
+        }
+    } else {
         let mut i = 0;
         while i < WHIR_SC_DATA_WORDS {
             buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());

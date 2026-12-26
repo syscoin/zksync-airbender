@@ -51,6 +51,18 @@ pub fn generate_whir_common<MW: FieldWrapper>(max_fold_steps: usize) -> TokenStr
     let mul_entry_prefactor_eq = MW::mul_assign(quote! { entry.prefactor }, quote! { eq });
     let square_current_scalar = MW::square(quote! { entry.current_scalar });
 
+    let compact_round =
+        if <MW::ChallengeField as prover::field::FieldExtension<MW::BaseField>>::DEGREE == 6 {
+            quote! {
+                if let Some(coefficients) = nd_source.sumcheck_coefficients(claim, None) {
+                    for (i, value) in coefficients[..WHIR_SC_DATA_WORDS].iter().enumerate() {
+                        buf.data_write(i, value.as_u32_raw_repr());
+                    }
+                } else
+            }
+        } else {
+            TokenStream::new()
+        };
     quote! {
         #[inline(always)]
         pub fn compute_tree_index(
@@ -86,7 +98,7 @@ pub fn generate_whir_common<MW: FieldWrapper>(max_fold_steps: usize) -> TokenStr
                 .next_multiple_of(::verifier_common::blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS);
 
             let mut buf = CommitBuf::<WHIR_SC_COMMIT_BUF>::new();
-            {
+            #compact_round {
                 let mut i = 0;
                 while i < WHIR_SC_DATA_WORDS {
                     buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());

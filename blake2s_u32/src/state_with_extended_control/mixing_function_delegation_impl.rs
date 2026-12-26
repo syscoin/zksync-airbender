@@ -1,6 +1,5 @@
 use super::*;
 use common_constants::delegation_types::blake2s_g_function::*;
-use core::mem::MaybeUninit;
 
 impl Blake2RoundFunctionEvaluator {
     pub const SUPPORT_SPEC_SINGLE_ROUND: bool = false;
@@ -16,36 +15,6 @@ impl Blake2RoundFunctionEvaluator {
         _dst: *mut [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS],
     ) {
         unreachable!("unsupported")
-    }
-
-    /// NOTE: caller must explicitly "reset" before using if use mode is not compression
-    #[allow(invalid_value)]
-    #[allow(clippy::new_without_default, clippy::uninit_assumed_init)]
-    pub fn new() -> Self {
-        unsafe {
-            // NOTE: it would only be used in RISC-V simulated machine with zero-by-default state,
-            // where all memory is initialized and physical, so "touching" memory slots is not required
-            let mut new: Self = MaybeUninit::uninit().assume_init();
-            new.t = 0;
-
-            // we will copy-over the initial state to avoid complications
-            new.reset();
-
-            new
-        }
-    }
-
-    #[inline(always)]
-    pub fn reset(&mut self) {
-        unsafe {
-            crate::spec_memcopy_u32_nonoverlapping(
-                CONFIGURED_IV.as_ptr().cast::<u32>(),
-                self.state.as_mut_ptr().cast::<u32>(),
-                8,
-            );
-        }
-
-        self.t = 0;
     }
 
     /// caller must fill the buffer (do not forget to zero-pad),

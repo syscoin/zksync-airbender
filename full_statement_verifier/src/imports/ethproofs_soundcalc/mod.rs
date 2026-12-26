@@ -13,6 +13,8 @@ pub mod keccak_special5;
 pub mod keccak_theta_rho;
 pub mod mem_subword_only;
 pub mod mem_word_only;
+#[cfg(feature = "verifiers")]
+pub mod sha256_group4;
 pub mod shift_binop;
 pub mod unified_reduced_machine;
 pub mod unsigned_mul_div;

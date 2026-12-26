@@ -13,7 +13,11 @@ using namespace ::airbender::trace::witness::trace::delegation;
 
 namespace airbender::trace::witness::circuits::NAME {
 
+#ifdef GENERATED_DELEGATION_HEADER
+#include GENERATED_DELEGATION_HEADER
+#else
 #include CIRCUIT_INCLUDE(NAME)
+#endif
 
 KERNEL(NAME, ORACLE)
 

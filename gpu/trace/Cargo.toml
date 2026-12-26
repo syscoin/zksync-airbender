@@ -12,6 +12,7 @@ build = "build.rs"
 links = "gpu_trace_native"
 
 [dependencies]
+sha256_group4 = { workspace = true }
 gpu_core = { workspace = true }
 gpu_ntt = { workspace = true }
 gpu_ops = { workspace = true }

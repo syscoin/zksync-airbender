@@ -659,7 +659,8 @@ pub(crate) fn vector_lookup_as_flattened_relation<
             let mut t = challenge;
             t.mul_assign_by_base(coeff);
 
-            assert!(result.insert(*a, t).is_none());
+            // A lookup can reuse the same address in multiple columns.
+            result.entry(*a).or_insert(E::ZERO).add_assign(&t);
         }
         let mut t = challenge;
         t.mul_assign_by_base(&column.constant);
@@ -773,4 +774,20 @@ pub(crate) fn fill_setup_column<E: Field>(
             });
         }
     });
+}
+
+#[test]
+fn vector_lookup_accumulates_repeated_addresses() {
+    use cs::definitions::gkr::LinearRelation;
+    use field::baby_bear::{base::BabyBearField as F, ext6::BabyBearExt6 as E};
+
+    let address = GKRAddress::BaseLayerWitness(0);
+    let column = LinearRelation::<F>::from_single_input(address);
+    let lookup = VectorLookupRelation {
+        columns: Box::new([column.clone(), column]),
+        lookup_set_index: 0,
+    };
+    let ext = |n| E::from_base(F::from_u32_unchecked(n));
+    let (terms, _) = vector_lookup_as_flattened_relation::<_, _, false>(&lookup, ext(2), E::ZERO);
+    assert_eq!(terms[&address], ext(3));
 }

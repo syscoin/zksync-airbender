@@ -12,6 +12,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 use riscv_transpiler::witness::{
     MemoryOpcodeTracingDataWithTimestamp, NonMemoryOpcodeTracingDataWithTimestamp,
     UnifiedOpcodeTracingDataWithTimestamp, WitnessTracer,
@@ -119,6 +120,7 @@ pub(crate) struct SplitTracer<A: HostTraceAllocator> {
     keccak_column_parity_calls: TracerRanges<KeccakColumnParityDelegationWitness, A>,
     keccak_theta_rho_calls: TracerRanges<KeccakThetaRhoDelegationWitness, A>,
     keccak_chi5_calls: TracerRanges<KeccakChi5DelegationWitness, A>,
+    sha256_group4_calls: TracerRanges<Sha256Group4DelegationWitness, A>,
     blake_g_function_calls: TracerRanges<Blake2sGFunctionDelegationWitness, A>,
     add_sub_family: TracerRanges<NonMemoryOpcodeTracingDataWithTimestamp, A>,
     binary_shift_csr_family: TracerRanges<NonMemoryOpcodeTracingDataWithTimestamp, A>,
@@ -139,6 +141,7 @@ impl<A: HostTraceAllocator> Tracer<A> for SplitTracer<A> {
             keccak_column_parity_calls: TracerRanges::new(trace_ranges.keccak_column_parity_calls),
             keccak_theta_rho_calls: TracerRanges::new(trace_ranges.keccak_theta_rho_calls),
             keccak_chi5_calls: TracerRanges::new(trace_ranges.keccak_chi5_calls),
+            sha256_group4_calls: TracerRanges::new(trace_ranges.sha256_group4_calls),
             blake_g_function_calls: TracerRanges::new(trace_ranges.blake_g_function_calls),
             add_sub_family: TracerRanges::new(trace_ranges.add_sub_family),
             binary_shift_csr_family: TracerRanges::new(trace_ranges.binary_shift_csr_family),
@@ -172,12 +175,15 @@ macro_rules! impl_write_delegation {
                 VARIABLE_OFFSETS,
             >,
         ) {
-            // SAFETY: `unreachable_unchecked` covers the upstream
-            // `WitnessTracer::write_delegation` contract (DELEGATION_TYPE outside
-            // the enumerated set). `write_type_unchecked` is sound because each
+            // SAFETY: `write_type_unchecked` is sound because each
             // arm pairs a const DELEGATION_TYPE with the matching witness type T
             // by construction.
             unsafe {
+                if const {
+                    DELEGATION_TYPE == DelegationCircuitType::Sha256Group4.get_delegation_type_id()
+                } {
+                    return self.sha256_group4_calls.write_type_unchecked(data);
+                }
                 if const { DELEGATION_TYPE == BLAKE_DELEGATION_TYPE_ID } {
                     self.blake_calls.write_type_unchecked(data)
                 } else if const { DELEGATION_TYPE == BIGINT_DELEGATION_TYPE_ID } {
@@ -193,7 +199,7 @@ macro_rules! impl_write_delegation {
                 } else if const { DELEGATION_TYPE == BLAKE_G_FUNCTION_DELEGATION_TYPE_ID } {
                     self.blake_g_function_calls.write_type_unchecked(data)
                 } else {
-                    core::hint::unreachable_unchecked()
+                    unreachable!("unsupported delegation {DELEGATION_TYPE}")
                 };
             }
         }
@@ -264,6 +270,7 @@ pub(crate) struct UnifiedTracer<A: HostTraceAllocator> {
     keccak_column_parity_calls: TracerRanges<KeccakColumnParityDelegationWitness, A>,
     keccak_theta_rho_calls: TracerRanges<KeccakThetaRhoDelegationWitness, A>,
     keccak_chi5_calls: TracerRanges<KeccakChi5DelegationWitness, A>,
+    sha256_group4_calls: TracerRanges<Sha256Group4DelegationWitness, A>,
     blake_g_function_calls: TracerRanges<Blake2sGFunctionDelegationWitness, A>,
     cycles: TracerRanges<UnifiedOpcodeTracingDataWithTimestamp, A>,
 }
@@ -279,6 +286,7 @@ impl<A: HostTraceAllocator> Tracer<A> for UnifiedTracer<A> {
             keccak_column_parity_calls: TracerRanges::new(trace_ranges.keccak_column_parity_calls),
             keccak_theta_rho_calls: TracerRanges::new(trace_ranges.keccak_theta_rho_calls),
             keccak_chi5_calls: TracerRanges::new(trace_ranges.keccak_chi5_calls),
+            sha256_group4_calls: TracerRanges::new(trace_ranges.sha256_group4_calls),
             blake_g_function_calls: TracerRanges::new(trace_ranges.blake_g_function_calls),
             cycles: TracerRanges::new(trace_ranges.cycles),
         }

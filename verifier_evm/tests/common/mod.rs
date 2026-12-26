@@ -14,7 +14,6 @@ use prover::gkr::prover_config::ProverConfig;
 use prover::merkle_trees::keccak256_for_everything_tree::Keccak256MerkleTreeWithCap;
 use std::path::{Path, PathBuf};
 use trace_and_split::setups::program_setups::find_binary_exit_point;
-use verifier_common::fsv_binaries::{FsvDescriptor, FsvProfile};
 
 pub type Circuit = GKRCircuitArtifact<Proth120>;
 pub type Proof = GKRProof<Proth120, Proth120, Keccak256MerkleTreeWithCap>;
@@ -67,16 +66,23 @@ pub fn load(mode: SoundnessMode) -> (Circuit, Proof, OperationMode) {
     (circuit, bundle.proof, bundle.operation_mode)
 }
 
-pub fn final_pc(mode: SoundnessMode) -> u32 {
-    let descriptor = FsvDescriptor::compression(mode, FsvProfile::L1Wrap);
-    let elf = Path::new("../tools/gkr_verifier/full_statement_verifiers")
-        .join(descriptor.relative_path());
-    let image = riscv_transpiler::elf::read_elf_from_path_with_rom(
+// SYSCOIN: The archived EVM proofs bind their own Sec100 images. Looking up
+// the current native registry would mix profiles and change the exit PC.
+pub fn wrap_image(mode: SoundnessMode) -> riscv_transpiler::elf::ElfImage {
+    let elf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(mode.file_suffix())
+        .join("wrap.elf");
+    riscv_transpiler::elf::read_elf_from_path_with_rom(
         &elf,
         riscv_transpiler::elf::ElfReadMode::Legacy,
         riscv_transpiler::common_constants::rom::L1_WRAP_ROM,
     )
-    .expect("wrap FSV image");
+    .expect("archived wrap FSV image")
+}
+
+pub fn final_pc(mode: SoundnessMode) -> u32 {
+    let image = wrap_image(mode);
     find_binary_exit_point(image.objcopy_binary_words().expect("legacy wrap ROM image"))
 }
 

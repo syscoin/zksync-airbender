@@ -3,7 +3,7 @@
 use crate::recursion_chain::ChainMilestones;
 
 const V1: u32 = 0xe601_0000;
-pub const MAX_COMPONENTS: u32 = 1024;
+pub const MAX_COMPONENTS: u32 = (1 << 12) - 1;
 pub const MAX_PROGRAMS: u32 = 10;
 
 #[derive(Debug, Default)]

@@ -288,10 +288,14 @@ pub fn verify_merkle_multiproof_leaf<I: U32WordNonDeterminismSource, const MAX_D
         }
         {
             let proof_buf = hasher.get_merkle_path_proof_buffer(is_right);
-            let mut i = 0;
-            while i < BLAKE2S_DIGEST_SIZE_U32_WORDS {
-                proof_buf[i] = nd_source.read_word();
-                i += 1;
+            if let Some(digest) = nd_source.cached_sibling(cap, depth, level, node ^ 1) {
+                *proof_buf = digest;
+            } else {
+                let mut i = 0;
+                while i < BLAKE2S_DIGEST_SIZE_U32_WORDS {
+                    proof_buf[i] = nd_source.read_word();
+                    i += 1;
+                }
             }
             hasher.compress_node::<USE_REDUCED_BLAKE2_ROUNDS>(is_right);
         }

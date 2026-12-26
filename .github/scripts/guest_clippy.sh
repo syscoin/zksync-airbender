@@ -5,7 +5,7 @@
 # the workspace it runs in, so the guest runs compile those crates without linting them.
 #
 # tools/gkr_verifier: every Blake mode (they are mutually exclusive), once with caches and once
-# with no_caches and modular_fma. tools/gkr_verifier_l1_wrap: its only configuration.
+# with no_caches and modular_fma. Sec100 full statements and L1 wrap guests are retired.
 # examples/*: no features, then each feature alone (the examples' features are Blake modes).
 # The verifier guests build like dump_bin.sh: RUSTC_BOOTSTRAP=1 unlocks the unstable options on
 # their pinned stable toolchain, and RUSTFLAGS stays unset so .cargo/config.toml applies.
@@ -18,14 +18,30 @@ declare -A dependency_runs=()
 guest() {
     local dir=$1
     shift
-    local cargo=(cargo) locked=() unstable=()
+    local cargo=(cargo) locked=() unstable=() bins=(--bins)
     case $dir in
     tools/*) cargo=(env RUSTC_BOOTSTRAP=1 cargo) locked=(--locked) unstable=(-Z panic-immediate-abort -Z build-std=core,alloc) ;;
     # Some examples keep their lockfile out of the repository.
     *) if git ls-files --error-unmatch "$dir/Cargo.lock" > /dev/null 2>&1; then locked=(--locked); fi ;;
     esac
+    if [[ $dir == tools/gkr_verifier ]]; then
+        # SYSCOIN: Only Sec152 statement entry points exist. Both standalone circuit
+        # modes still build. Keep bin selection out of cargo metadata below.
+        bins=(
+            --bin fsv_unrolled_base_layer_sec_152_ethproofs_soundcalc
+            --bin fsv_unrolled_recursion_layer_sec_152_ethproofs_soundcalc
+            --bin fsv_unified_recursion_layer_sec_152_ethproofs_soundcalc
+            --bin fsv_unified_recursion_layer_sec_152_compression_ethproofs_soundcalc
+        )
+        local path mode name
+        for path in "$dir"/src/bin/circuit_verifiers/*/*.rs; do
+            mode=${path%/*}
+            name=${path##*/}
+            bins+=(--bin "${name%.rs}_${mode##*/}")
+        done
+    fi
     echo "==> $dir $*"
-    (cd "$dir" && "${cargo[@]}" clippy "${locked[@]}" --release "${unstable[@]}" --bins "$@" -- -D warnings)
+    (cd "$dir" && "${cargo[@]}" clippy "${locked[@]}" --release "${unstable[@]}" "${bins[@]}" "$@" -- -D warnings)
     local run
     run=$(cd "$dir" && "${cargo[@]}" metadata "${locked[@]}" --format-version 1 --filter-platform "$target" "$@" |
         python3 "$root/.github/scripts/guest_dependencies.py" "$root" "$root/$dir/.cargo/config.toml")
@@ -37,7 +53,6 @@ for blake in blake2_with_compression mop_extension special_opcodes_extension; do
         guest tools/gkr_verifier --no-default-features --features "${blake}${extra}"
     done
 done
-guest tools/gkr_verifier_l1_wrap
 
 for manifest in examples/*/Cargo.toml; do
     dir=$(dirname "$manifest")

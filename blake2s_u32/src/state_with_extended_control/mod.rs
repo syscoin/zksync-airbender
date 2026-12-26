@@ -48,14 +48,41 @@ pub struct Blake2RoundFunctionEvaluator {
         all(target_arch = "riscv32", feature = "blake2_g_function")
     ))]
     pub extended_state: [u32; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS], // represents scratch space for evaluation
-    // there is no input buffer, and we will use registers to actually pass control flow flags
-    // there will be special buffer for witness to write into, that
-    // we will take care to initialize, even though we will use only half of it
     pub input_buffer: AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>,
     pub t: u32, // we limit ourselves to <4Gb inputs
 }
 
 impl Blake2RoundFunctionEvaluator {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self {
+            state: CONFIGURED_IV,
+            #[cfg(all(target_arch = "riscv32", feature = "blake2_g_function"))]
+            _aligner: A64,
+            #[cfg(all(
+                target_arch = "riscv32",
+                any(feature = "blake2_with_compression", feature = "blake2_g_function")
+            ))]
+            extended_state: [0; BLAKE2S_EXTENDED_STATE_WIDTH_IN_U32_WORDS],
+            input_buffer: AlignedArray64::from_value(0),
+            t: 0,
+        }
+    }
+
+    #[inline(always)]
+    pub fn reset(&mut self) {
+        // SAFETY: the IV and state are disjoint, aligned arrays of the same length.
+        unsafe {
+            crate::spec_memcopy_u32_nonoverlapping(
+                CONFIGURED_IV.as_ptr().cast::<u32>(),
+                self.state.as_mut_ptr().cast::<u32>(),
+                BLAKE2S_STATE_WIDTH_IN_U32_WORDS,
+            );
+        }
+
+        self.t = 0;
+    }
+
     #[inline(always)]
     pub const fn read_state_for_output(&self) -> [u32; BLAKE2S_DIGEST_SIZE_U32_WORDS] {
         [

@@ -7,6 +7,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakThetaRhoDelegationWitness,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5DelegationWitness;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 use riscv_transpiler::witness::{
     MemoryOpcodeTracingDataWithTimestamp, NonMemoryOpcodeTracingDataWithTimestamp,
     UnifiedOpcodeTracingDataWithTimestamp,
@@ -127,6 +128,7 @@ pub(crate) struct SplitDataTraceRanges<A: HostTraceAllocator> {
     pub keccak_column_parity_calls: VecDeque<PtrRange<KeccakColumnParityDelegationWitness, A>>,
     pub keccak_theta_rho_calls: VecDeque<PtrRange<KeccakThetaRhoDelegationWitness, A>>,
     pub keccak_chi5_calls: VecDeque<PtrRange<KeccakChi5DelegationWitness, A>>,
+    pub sha256_group4_calls: VecDeque<PtrRange<Sha256Group4DelegationWitness, A>>,
     pub blake_g_function_calls: VecDeque<PtrRange<Blake2sGFunctionDelegationWitness, A>>,
     pub add_sub_family: VecDeque<PtrRange<NonMemoryOpcodeTracingDataWithTimestamp, A>>,
     pub binary_shift_csr_family: VecDeque<PtrRange<NonMemoryOpcodeTracingDataWithTimestamp, A>>,
@@ -146,6 +148,7 @@ pub(crate) struct UnifiedDataTraceRanges<A: HostTraceAllocator> {
     pub keccak_column_parity_calls: VecDeque<PtrRange<KeccakColumnParityDelegationWitness, A>>,
     pub keccak_theta_rho_calls: VecDeque<PtrRange<KeccakThetaRhoDelegationWitness, A>>,
     pub keccak_chi5_calls: VecDeque<PtrRange<KeccakChi5DelegationWitness, A>>,
+    pub sha256_group4_calls: VecDeque<PtrRange<Sha256Group4DelegationWitness, A>>,
     pub blake_g_function_calls: VecDeque<PtrRange<Blake2sGFunctionDelegationWitness, A>>,
     pub cycles: VecDeque<PtrRange<UnifiedOpcodeTracingDataWithTimestamp, A>>,
 }

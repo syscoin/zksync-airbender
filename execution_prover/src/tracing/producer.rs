@@ -15,6 +15,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakChi5DelegationWitness, KeccakColumnParityDelegationWitness,
     KeccakThetaRhoDelegationWitness,
 };
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4DelegationWitness;
 use riscv_transpiler::witness::{
     MemoryOpcodeTracingDataWithTimestamp, NonMemoryOpcodeTracingDataWithTimestamp,
     UnifiedOpcodeTracingDataWithTimestamp,
@@ -52,6 +53,7 @@ macro_rules! impl_delegation_tracing_data_producer {
         }
     )+};
 }
+impl_delegation_tracing_data_producer!(Sha256Group4DelegationWitness);
 impl_delegation_tracing_data_producer!(
     BigintDelegationWitness,
     Blake2sGFunctionDelegationWitness,

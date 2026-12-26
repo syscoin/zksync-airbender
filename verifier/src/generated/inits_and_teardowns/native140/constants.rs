@@ -69,9 +69,9 @@ pub const DRAW_BUF_CAPACITY: usize = {
 };
 pub const WHIR_FOLD_STEPS: [usize; 6usize] = [1usize, 5usize, 5usize, 5usize, 4usize, 3usize];
 pub const WHIR_QUERIES: [usize; 6usize] = [328usize, 150usize, 38usize, 30usize, 25usize, 23usize];
-pub const WHIR_POW_BITS: [u32; 6usize] = [19u32, 16u32, 15u32, 15u32, 15u32, 15u32];
+pub const WHIR_POW_BITS: [u32; 6usize] = [21u32, 18u32, 17u32, 17u32, 17u32, 17u32];
 #[doc = r" Per round: PoW bits gating each folding-challenge draw (0 = plain draws)."]
-pub const WHIR_FOLDING_POW_BITS: [u32; 6usize] = [7u32, 17u32, 17u32, 17u32, 17u32, 17u32];
+pub const WHIR_FOLDING_POW_BITS: [u32; 6usize] = [7u32, 19u32, 19u32, 19u32, 19u32, 19u32];
 #[doc = r" Per intermediate oracle: its out-of-domain sample count and the PoW"]
 #[doc = r" bits gating the OOD point draw (0 = a plain draw)."]
 pub const WHIR_NUM_OOD_SAMPLES: [usize; 5usize] = [1usize, 1usize, 1usize, 1usize, 1usize];

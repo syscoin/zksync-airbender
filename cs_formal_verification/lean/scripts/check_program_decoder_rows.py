@@ -22,6 +22,13 @@ import tempfile
 POOLED_FAMILIES = ("add-sub", "jump-branch", "shift-binop", "word-memory", "mul-div", "subword-memory")
 REDUCED_FAMILIES = POOLED_FAMILIES[:4]
 FAMILIES = POOLED_FAMILIES + ("unified",)
+# SYSCOIN: FSV_REGISTRY selects the regular-ROM Sec152 programs. Retired
+# ELFs can still exist on disk, so check the names and decoder mode together.
+VERIFIER_PROGRAMS = {
+    f"fsv_{layer}_layer_sec_152_blake2_with_compression_ethproofs_soundcalc": mode
+    for layer, mode in (("unrolled_base", "reduced"), ("unrolled_recursion", "reduced"),
+                        ("unified_recursion", "unified"))
+}
 FIELD_MODULUS = 2013265921
 SMALL_PROGRAMS = {
     "one": (0x13, 0xC0001073, 0x00408093, 0x6F, 0x007181B3),
@@ -273,9 +280,9 @@ def main():
                 "committed verifier export",
             )
             exported = list(csv.reader(manifest.splitlines(), delimiter="\t"))
+            if len(exported) != len(VERIFIER_PROGRAMS) or dict(exported) != VERIFIER_PROGRAMS:
+                raise ValueError("expected the three registered Syscoin verifier programs and decoder modes")
             verifier_configs = {output / f"{name}.text": config for name, config in exported}
-            if len(verifier_configs) != len(exported) or sorted(verifier_configs.values()) != ["reduced"] * 4 + ["unified"] * 7:
-                raise ValueError("expected four reduced and seven unified verifier programs")
             programs = [(text, text.with_suffix(".bin")) for text in verifier_configs]
         elif args.program:
             programs = [(text, text.with_suffix(".bin")) for text in args.program]

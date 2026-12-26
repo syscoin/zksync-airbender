@@ -12,6 +12,7 @@ use riscv_transpiler::witness::delegation::keccak_f1600::{
     KeccakChi5AbiDescription, KeccakColumnParityAbiDescription, KeccakThetaRhoAbiDescription,
 };
 use riscv_transpiler::witness::delegation::keccak_special5::KeccakSpecial5AbiDescription;
+use riscv_transpiler::witness::delegation::sha256_group4::Sha256Group4AbiDescription;
 use riscv_transpiler::witness::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -101,6 +102,11 @@ pub type KeccakChi5DelegationOracle<'a> = DelegationOracle<
 >;
 
 impl<'a> DelegationOracleMarker<'a> for KeccakChi5DelegationOracle<'a> {}
+
+pub type Sha256Group4DelegationOracle<'a> =
+    DelegationOracle<'a, Sha256Group4AbiDescription, 3, 0, 24, 0>;
+
+impl<'a> DelegationOracleMarker<'a> for Sha256Group4DelegationOracle<'a> {}
 
 impl<
         'a,

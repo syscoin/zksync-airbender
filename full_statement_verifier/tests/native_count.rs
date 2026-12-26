@@ -46,8 +46,21 @@ fn measured_shape_includes_the_two_top_level_components() {
 #[test]
 fn illustrative_shape_reaches_both_inclusive_limits() {
     let mut loads = [[6, 0, 4]; MAX_PROGRAMS as usize];
-    loads[0] = [600, 12, 322];
+    loads[0] = [4000, 1, 12];
+    loads[1] = [5, 1, 4];
+    loads[9] = [1, 0, 1];
     assert_eq!(trace("example", &loads), (MAX_COMPONENTS, MAX_PROGRAMS));
+}
+
+#[test]
+fn maximum_native_exit_fits_nc1() {
+    let state = [0, 7, 0, 3];
+    let mut count = Count::default();
+    count.add(MAX_COMPONENTS);
+    let encoded = count.finish(state);
+    assert_eq!(encoded[3], 0xe601_fff3);
+    assert_eq!(Count::decode(encoded), (state, MAX_COMPONENTS));
+    assert_eq!(Count::programs(state), MAX_PROGRAMS);
 }
 
 #[test]

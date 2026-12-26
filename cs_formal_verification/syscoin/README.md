@@ -1,0 +1,587 @@
+# Native verification for zkSYS
+
+**The largest scheduled FF09 subtotal is 140.403488 modeled bits.** Charging
+lookups at full cost gives 138.144399 with the same WHIR and memory assumptions.
+The [term-by-term ledger](LOOKUP_BUDGET.md) gives all six WHIR layouts, all
+16 circuit families, the shared memory term and the limits of this calculation.
+
+This directory supplements the [Airbender formalization](../README.md). It
+covers selected mathematical models of the native, counted proof path.
+The [upstream scope](../docs/VERIFICATION_STATUS.md) still applies. No result
+here derives a full execution or security guarantee from acceptance of a
+production proof.
+
+## Two entry points for review
+
+* [`Submission.decoded`](proofs/NativeSubmissionCheck.lean) starts with
+  successful execution of the modeled singleton settlement call on a
+  coherent parent view. It recovers the publication, decoded words,
+  terminal calls and equations. The transaction supplies the previous
+  record and pending batch.
+* [`HistoryRun.audit`](proofs/HistorySetup.lean) counts modeled submissions
+  with no bounded execution of the given guest. It separates failures
+  covered by the query experiment from the full remaining mass. The
+  caller supplies a program with a checked layout, a step budget and
+  a bounded procedure. There is no bound here on the remaining mass
+  for the deployed hash functions.
+
+## Receipt verification
+
+Start with [the public input and application result](proofs/GuestValid.lean)
+and [the verifier entry point](proofs/NativeRelease.lean). The former
+specifies a run independently of the proof reader. The latter fixes the
+terminal plan, hash functions and cache for NC4, native140, FF09.
+
+| Question | Checked in Lean | Boundary |
+| --- | --- | --- |
+| Which inputs agree? | `Release.all_outputs` and `Release.all_inputs` compare the machine-width reader with the reference on every byte string, including rejection. The word counter is at least 32 bits. | Both sides are Lean programs. The Rust implementation, FFI, pointer and panic semantics still need refinement. |
+| What was checked? | [`components_of_wire`](proofs/NativeComponents.lean) derives the actual modeled terminal invocations, their replay in both encodings and all seven memory columns. [`machine_counts`](proofs/NativeCounter.lean) derives the inherited and local components and the final program count from that input. | The final sidecar admits at most six local components. Its inherited total can be much larger. Replaying a verifier does not derive its circuit witness. |
+| What did the caller read? | [`Release.from_hit`](proofs/NativePublication.lean) finds the historical publication behind an adapter hit. Its returned words match the requested identity and statement, or give two different inputs with the same Keccak digest. | Requires the modeled history, its corresponding retained database and an authenticated Core/NEVM pairing. |
+| Which program and setup? | [`Anchors.accepted`](proofs/NativeAnchorTerminal.lean) identifies the Unified exit PC and setup cap, or records a precise digest disagreement. [Array equality](proofs/NativeAnchorArray.lean) holds for the entire table. | The compiled images and the two complete heap comparisons use executable checks outside the kernel. |
+| What remains inside? | [`Release.admission`](proofs/NativePublication.lean) derives the outer occurrence. [`Events.bound`](proofs/PublicationEvents.lean) keeps uncovered cases as an explicit residual in a finite experiment. | The child evidence, corresponding base execution, binding of queries and reduction to the real transcript still require proofs. |
+
+`Release.plan` uses no inner proof oracle. The placeholder relation on
+unopened children cannot authorize a successful read. The kernel checks
+`audit_irrelevant` for every such relation. A supplied projection becomes
+relevant only when following the chosen occurrence beyond the terminal
+invocation.
+
+## What to check
+
+| Area | Checked result | Remaining premises |
+| --- | --- | --- |
+| [Decoder](proofs/AppDecoder.lean) and [public rows](proofs/AppRows.lean) | The four-round SHA instruction has a distinct encoding. The decoder projection preserves the existing entries and gives the selected public rows. | The exported rows and the executing guest must match the model. |
+| [SHA step](proofs/SHA4Execution.lean), [memory history](proofs/SHA4History.lean) and [guest inventory](proofs/SHA4Guest.lean) | On a valid call the active worker equations and frame conditions characterize the entire successor. The 24 word updates have an RV memory history. | Valid addresses, group selector, prior stamps, global ordering and correspondence with the emitted rows. |
+| [SHA ports](proofs/SHA4Ports.lean), [pointer guards](proofs/SHA4Guards.lean) and [row projection](proofs/SHA4Columns.lean) | The decoded selector and pointer constraints give the group and valid buffer ranges. A matching slice of the memory history fixes the input and output words and the unchanged part of the state. | Active row, canonical register and buffer limbs, lookup membership, RAM upper bounds, worker relation, and a contiguous realization of the 27 accesses in the global history. |
+| [SHA worker](proofs/SHA4Worker.lean), [caller](proofs/SHA4Caller.lean) and [streaming](proofs/SHA4Prefix.lean) | The selected round equations, carry and byte constraints, grouped compression and cached prefix agree under their input relations. | Correct table membership, memory routing, padding and transcript callers. |
+| [Challenge sampling](proofs/Sampler.lean) and [field](proofs/BabyBear6.lean) | Six reduced words have at most 729 preimages for a field point. The field model and its encoding are explicit. | Uniform fresh source words and agreement with the implementation. |
+| [Main layers](proofs/NativeCircuit.lean), [implicit zero slots](proofs/ImplicitZero.lean) and [packing](proofs/Packed4Stage.lean) | Bounds on the reduction and layer games, including adaptive messages, slot order, zero claims and the four-way packing term. | Gate and coefficient interpretation, initial discrepancy and the commitment continuation. |
+| [Lookup families](proofs/LookupFamily.lean), [power check](proofs/LookupWork.lean) and [memory charge](proofs/SharedCharge.lean) | A nonzero signed field weight gives a nonzero cleared polynomial. The [count with poles](proofs/LookupPoles.lean) includes every denominator of the signed list. | Complete lists, the aggregate field discrepancy for regular agreement, the memory argument and the Fiat–Shamir reduction. |
+| [Adaptive trials](proofs/FreshTrials.lean) | An adaptive schedule of ideal lookup and memory trials pays for each fresh draw through its first exceptional event. | Bind the real transcript and query count to those trials. The component limit counts included proofs only. |
+| [Consistent queries](proofs/QueryOracle.lean) | Over all finite uniform answer tables, even adaptive or discarded calls are covered by charging each distinct input once. | The test must be fixed by its input. Match the protocol to that oracle and bound all distinct queries, including final verification. |
+| [Tests chosen from history](proofs/QueryHistory.lean) and [reuse](proofs/QueryReuse.lean) | The first test on each key can use all prior replies. A repeated test that hits only on a known answer incurs a separate loss. | Establish consistency of later tests or bound that loss. |
+| [Chained lookup](proofs/LookupExperiment.lean) | One finite random function supplies the first two digests. First queries pay for the layout, work check and prior child queries. | Transcript and tuple binding, the query budget, memory draws and residual faults. |
+| [NC1](proofs/NC1.lean), [recursion](proofs/NativeChain.lean) and [billing](proofs/NativeWeights.lean) | A modeled valid chain charges each component once, including the final pair. Repeated programs count. The cumulative caps are 4,095 and ten. | Each execution and its links must be valid. The projection from the verifier must cover every occurrence. The ledger leaves additional errors explicit. |
+| [NC4](proofs/NC4Wire.lean), [raw replay](proofs/NC4RawReplay.lean) and [WHIR rows](proofs/WhirProgress.lean) | The modeled sparse wire and omitted coefficient replay preserve the specified input and state transitions. | Canonical decoding, exact setup, deterministic callbacks, Merkle binding, the WHIR estimates and correspondence to the Rust reader. |
+
+The [source manifest](source_hashes.json) pins the verifier, field arithmetic,
+the CPU lookup helper, SHA constants and selected VM, replay and witness
+sources used for correspondence checks. [profile.py](profile.py) reads the generated constants and
+reconstructs the reduction and layer routing, columns, degree charges and
+lookup work. [main_slots.py](main_slots.py) checks the indexing of 81
+main layers, including 49,617 projected pairs. These are structural
+correspondence tests. They do not prove the Rust compiler or the value of
+every generated coefficient.
+
+## Reproduce
+
+Use the pinned Lean 4.35.0 workspace and Python 3.11 or later. From the
+repository root, follow the [normal setup](../README.md). After building
+the main workspace, run the supplemental check.
+
+```sh
+cd cs_formal_verification
+./verify.sh
+cd lean
+export PATH="$(lean --print-prefix)/bin:$PATH"
+python3 ../ci/dep_targets.py | grep ':olean$' | xargs lake build
+python3 -IB ../syscoin/check.py . --kernel
+```
+
+The check requires an exact match for the [declaration inventory](roots.json).
+It compiles into a fresh directory, treats warnings as errors and checks each
+printed axiom report. It also imports all modules together to detect
+conflicting declarations across independent branches. With `--kernel`, [the replay driver](replay_kernel.lean)
+checks the resolved object path and invokes LeanChecker’s
+`replayFromImports` on every fresh module. Only `propext`, `Classical.choice`
+and `Quot.sound` are allowed. An axiom report says nothing about mathematical
+assumptions in a theorem’s arguments.
+
+[The public registry](v33-programs.json) stores the same data as the
+release worker’s `trusted.json`. The checker restores the original JSON
+format and checks SHA-256
+`19ffd4b1e5f1fcd9b54ab7c097eee76169b30c68103b19c579e6f2f7dd6aa57d`.
+[The renderer](trusted_programs.py) selects each program by its identity.
+The bridge and repeating verifier both use the unified machine.
+Every proposed compression step is recomputed in the kernel, including
+block lengths and the last-block flag. The four generated
+`CapSteps*.endpoint` roots are checked in addition to the source inventory.
+[The eight slots](proofs/NativeRegistered.lean) produce the registered
+identity `0x5a752aa7920add421d7ed8c1608cda26ecc8aafcc465c86bce268e54175f99c0`.
+
+Use this command for a release comparison with local files. The directory
+must contain `app.bin` and `app.text`. The input is the decoded prover tape,
+the registers are 64 bytes in little-endian x10–x25 order and the carrier
+includes its type byte. Both `--input` and `--sidecar` may be repeated.
+
+```sh
+python3 -IB ../syscoin/check.py . --kernel \
+  --guest "$GUEST" --trusted "$REGISTRY" --input "$TAPE" \
+  --sidecar "$NC4" "$REGISTERS" "$CARRIER"
+```
+
+`--trusted` requires a byte-for-byte registry match. With `--guest`,
+[the program driver](inspect_program.lean) recomputes the four program
+identities and exit PCs using the application and three pinned verifier
+ELFs. On both recursive images it checks the instruction words and
+failure target against the text section and the loaded ROM. Changing a
+byte in the first instruction or in the trap must break this check.
+[The anchor driver](inspect_anchors.lean) checks every anchor byte
+and rebuilds both upper heaps. These are interpreter results.
+The kernel checks the consequences of the closed comparison
+`checkedCaps = true`.
+
+[The NC4 driver](inspect_nc4.lean) checks the return words and typed
+identifier directly from the sidecar. `--sidecar` also requires the
+registered program identity. For historical fixtures, `--archive-sidecar`
+reports whether the identity agrees. A successful archive comparison
+may have a different identity. None of these invocations establishes that
+a supplied tape produced a given proof or that settlement occurred.
+
+### Compiled guest and SHA execution
+
+For the release guest at zkOS `fe795895`, pass the directory containing
+`app.bin` and `app.text`. From `cs_formal_verification/lean` run
+
+```sh
+python3 -IB ../syscoin/check.py . --kernel --guest /path/to/canonical_frame_5757
+```
+
+The checker pins both SHA-256 digests and passes copies of the checked
+bytes to [the driver](inspect_guest.lean). It tests that the text is a
+word-aligned prefix of the loaded image and scans its 310,676 words for
+the exact 64 ordered instruction sites. Both CI replay jobs require the
+guest built from the pinned zkOS revision. A local run without `--guest`
+reports a skipped inventory and cannot qualify the release image.
+The driver runs Lean code outside the kernel. The
+kernel checks what follows when that predicate holds for a given image.
+
+For an instruction fetched at a listed site, the extension reads x10–x12
+and checks both memory ranges and the group number. Its step preserves
+existing successful RV steps. With valid inputs it advances the PC by
+four, preserves the register file, ROM and input, and confines stores
+to the state and schedule words. Given an aligned instruction tick, the
+write occurs at tick + 3. The event time includes the initialization
+offset and equals tick + 4. Recovering every bit of a previous stamp
+requires a value below 2⁴⁸. The upstream memory history checks addresses
+and values. Its clock labels require the separate clock theorem.
+
+For one active row, `V33.Group4.Columns.guest_step` connects the decoded
+columns to a supplied instruction site and matching history slice. It sets
+the boundary program counters explicitly. Reaching that site during a
+full execution remains a separate requirement.
+
+The selector constraints imply
+that x12 is below 16. The pointer equations and range lookups establish
+the ROM floor, 32-byte state alignment, 64-byte schedule alignment and
+nonoverlap, given the machine's aligned upper memory bound. The history
+slice consists of three register reads, eight state accesses and sixteen
+schedule accesses. These events can appear in any order within that slice.
+
+[The export check](sha4_layout.py) compares the port map, 58 polynomials
+and four range expressions with the pinned Rust layout. It resolves
+variable placements and compares coefficients in Montgomery form. This
+external check covers the selected equations. Lean starts from decoded
+field elements and assumes the worker relation and matching history.
+Deriving those hypotheses from an accepted proof, connecting every clock
+to that history and checking the entire guest execution remain open.
+
+#### Registered v33 guest output
+
+[ValidExecution](proofs/GuestValid.lean) describes a run from PC zero on
+a supplied image and word tape. Success requires the exact exit loop, the
+complete statement in x10–x17 and zeroes in x18–x25. The tape may have
+unused words. [The replay theorem](proofs/GuestBridge.lean) proves that
+some tape passes a deterministic check at the step limit exactly when a
+run finishes within that limit and the recorded statement, CPU words
+and typed receipt all match. The exit loop preserves the output.
+
+[The ABI](proofs/GuestABI.lean) fixes 5757, settlement chain 57 and DA
+scheme 5. [The field layout](proofs/GuestSource.lean) gives identical
+304-byte output preimages for matching primitive inputs. With the pinned
+recursion identity, [equal receipt IDs](proofs/GuestKeccak.lean) imply
+equal represented batches or a collision in one of the listed Keccak
+inputs. The batch fields include commitments, not their openings.
+
+With `--guest`, [the output driver](inspect_guest_output.lean) checks the
+source fragments, first three instructions and [exit sequence](proofs/GuestExit.lean).
+Two synthetic RAM fixtures exercise the 31 steps before the exit loop.
+[The loader](proofs/GuestBoot.lean) reaches the end of the program copy
+at step 75,698. [The input cut](proofs/GuestInputCut.lean) then consumes
+ten header words by step 76,076. With `--input`, the interpreter checks
+the saved suffix and the resulting 5757 configuration.
+For the single-block response layout, [the metadata proof](proofs/GuestMetadataCut.lean)
+reaches PC `0x2f154` after 76,538 steps. It checks 37 metadata words in RAM
+and leaves the exact unread suffix. [The timestamp](proofs/GuestMetadataStatement.lean)
+comes from that state. The other batch fields still need independent
+derivation. The driver checks the two archived inputs with this layout.
+
+[`JobTape.exact_job`](proofs/GuestJobBound.lean) states what would suffice
+to connect the same serialized input and the same final state to the
+receipt. `body` requires a run after that header, with the remaining
+step budget, reaching the exit with aligned pointers, the right output
+buffer and zero padding. A matching header alone does not identify a
+job. Proving that the accepted proof establishes this intermediate
+execution, and that the guest implements the intended state transition,
+remains open.
+
+#### Replaying SHA rows
+
+The [Rust test](../../circuit_defs/sha256_group4/tests/proof.rs) encodes
+the padded `abc` block as 16 records of 440 bytes each and checks the
+SHA-256 digest after feed-forward. The [semantic replay](proofs/SHA4Replay.lean)
+checks four rounds per record, including the state and schedule between
+groups. The [field replay](proofs/SHA4Fields.lean) pairs these records
+with one pinned compression from the Rust witness evaluator. Each row
+contains 159 memory words and 648 local witness words in little-endian
+canonical field representation.
+
+The field check covers the memory projection, selector and pointer gates.
+It checks only the range of W53–647 and omits the global multiplicities
+W648–650. The drivers run outside the kernel. The kernel checks what follows
+from acceptance of the supplied bytes. These tests do not establish their
+provenance from a recursive proof or a global memory history.
+
+### From the receipt to the application
+
+[The receipt model](proofs/NativeReceipt.lean) follows the byte order in
+[Core](https://github.com/syscoin/syscoin/blob/6d0deb02a6d31c14c78779d4f00be7480ecb1747/src/native/src/lib.rs#L6-L22)
+and the comparison in the
+[Era adapter](https://github.com/syscoin/era-contracts/blob/03ddca0860f8f40ffb3d527ec829ecce1b23354f/l1-contracts/contracts/state-transition/verifiers/ZKsyncOSGkrVerifier.sol#L28-L34).
+The 64 input bytes contain eight little-endian words of recursion identity
+followed by eight of application output. Core checks the counter registers
+separately. The carrier prefixes the 32-byte digest with `0x02`.
+
+[`Release.from_hit`](proofs/NativePublication.lean) starts with a modeled
+successful call on the parent view. The witness is an earlier canonical
+publication, within the 50,001-block window, with a matching typed
+carrier. Its checked wire determines the replay. The history model
+requires a corresponding retained database and authenticated paired
+blocks. It does not require the original sidecar to remain locally
+available after pruning.
+
+[The finalized Server read](proofs/NativeFinalizedRead.lean) models the
+164-byte call and distinguishes absence from a failed check. For a
+direct singleton batch the [sender](proofs/NativeFinalizedPayload.lean)
+encodes a 900-byte call with a 705-byte payload. The [Era projection](proofs/NativeFinalizedBatch.lean)
+rebuilds the 304-byte output preimage. [Execution](proofs/NativeFinalizedLink.lean)
+uses the later transaction's parent. A positive read carries forward
+under the [retention conditions](proofs/NativeFinalizedRetention.lean),
+including a coherent extension and the age limit. The [runtime digest](proofs/NativeFinalizedImage.lean)
+covers the 856-byte adapter with the three key slots filled. Contract
+compilation, deployment, EVM execution and the on-disk index are outside
+these proofs.
+
+[Memory replay](proofs/NativeReplayHit.lean) starts with a modeled hit
+and derives the partition from its recorded invocation. For either
+encoding the [raw callback blocks](proofs/NativeTowerInputs.lean) give
+the full message and both products using the host word operations. The
+[extension arithmetic](proofs/NativeTowerField.lean) uses six coefficients
+in the same order as the reference field. The host model follows the
+non-RV32 arithmetic. It does not certify a Rust compiler or a GPU binary.
+
+[The terminal plan](proofs/NativeFinalPlan.lean) checks the unused image
+slots before updating the selected slot. Under the positive-round guard
+the accepted trace projects to the earlier normalized terminal path.
+[The word-level counter](proofs/NC1Decode.lean) agrees with the natural
+number model on success and rejection for every input register tuple.
+The private count is bounded by the successful updates from zero.
+
+[The compiled counter check](proofs/CountFinish.lean) covers 63 instructions
+at `0xbfe4` in Unified and 62 at `0x5654` in Bridge, including the failure
+branch targets. For any starting state at the selected PC with the
+[specified code](proofs/CountImage.lean), `Program.all_inputs` accounts
+for failed loads and traps as well as the successful x10 word. With aligned
+pointers and a total already bounded by 4,095, `Program.placement` agrees
+with the natural-number finish operation.
+The [next five instructions](proofs/CountStore.lean) in each program
+load four words and store the packed word. The model rejects a target
+in ROM. In RAM the readback is the value calculated by the counter.
+[`compiled_child_store`](proofs/CountChildStore.lean) identifies it with
+the child word in the accepted terminal trace.
+
+[`Submission.from_execution`](proofs/NativeSubmissionTrace.lean) takes
+a successful modeled direct call, paired history and the corresponding
+database. It obtains a single publication and decomposes its terminal
+invocation once. The callbacks used to replay the memory check are
+exactly the calls added to the inherited counter. The child store result
+is conditional on reaching its instruction window with the specified
+code, register values and memory layout. Earlier accumulation, entry
+reachability and return to x26–x29 still need execution proofs.
+
+For an accepted final sidecar with `u` unified and `b` Blake calls, the
+[expanded lower bound](proofs/NativeBlakeComplete.lean) is
+`343 + 83258u + 77132b` words. The 524,288-word limit implies
+`u + b ≤ 6`. The cumulative count adds those calls once to the inherited
+count and is at most 4,095. The final program count is three plus the
+unified repeat count and lies between four and ten. Neither bound
+limits the number of trials made while producing a proof.
+
+[Deterministic replay](proofs/NativeSameTrace.lean) fixes the accumulator
+states as well as the call lists. Every proposed extraction of this
+publication must use the [same terminal slice and counts](proofs/NativeReadback.lean).
+At each [Unified position](proofs/NativeSubmissionGates.lean) the release
+plan selects the generated equations directly. At each
+[Blake position](proofs/NativeSubmissionBlake.lean) the same call supplies
+the 24 stages, final cache checks, opening reads and accumulator update.
+Both encodings give the same result and events and leave the specified
+suffix. This establishes which equations the reader checks. It still
+takes a separate argument to derive an execution witness from them.
+
+[The measured terminal counts](proofs/NativeSubmissionWeights.lean) give
+the specific two-component shape exactly when `u = 1` and `b = 1`.
+An increment of two can also mean two Unified calls. On a completed
+projection, both cases imply the tighter cost inequality. A single
+Unified call still has the [general bound](proofs/NativeWeightsExact.lean).
+[Arithmetic controls](proofs/NativeWeightControls.lean) cover all 21
+positive-Unified count combinations with at most six calls. They do
+not assert that each combination has a realizable wire.
+
+[Following the selected occurrence](proofs/NativeReadRoot.lean) now
+starts at the child named by this replay. A selection needs to identify
+an occurrence even when several invocations have identical outputs.
+The model preserves missing selections, missing openings and conflicting
+image preimages as distinct outcomes. When every required opening is
+present and the images agree, accounting reaches a checked base
+statement. The base statement still needs a corresponding guest run.
+A bound on image positions along one path is not a bound on queries
+made during proving.
+
+### Challenges and query accounting
+
+[Lookup flattening](proofs/LookupFlatten.lean) proves that grouping terms
+by address and including the column constants preserves the ordered
+polynomial plus the initial additive challenge (zero when disabled).
+Every occurrence contributes, including repeats within and across
+columns. The theorem assumes the field embedding and
+represents missing map entries by zero. It does not check the Rust compiler
+or implementation of field arithmetic.
+
+[Draw layout](proofs/DrawLayout.lean) checks nonce order, work-word
+placement, the chained digest iterator and the six-word coefficient
+groups at the word level. The lookup draw consumes 13 of 16 words. The
+19-bit memory draw consumes 43 of 48. With a fixed hash, every chained
+stream is determined by its first 256-bit digest. The raw lookup pair
+therefore has support of size at most 2²⁵⁶ versus 2³⁸⁴ for twelve independent
+words. This rules out a direct uniformity argument for a fixed function.
+It gives no concrete false-proof cost.
+
+[The joint experiment](proofs/PublicationEvents.lean) starts with an
+accepted modeled hit and absence of `ValidExecution` at the supplied
+budget. It counts finite oracle tables, including the work discarded
+before the final choice. `Events.bound` adds the full number of uncovered
+tables. These include missing child openings, incomplete guest runs and
+actual hash inputs without a corresponding priced transcript entry.
+The history-dependent strategy, resource bounds and correspondence to
+the real hash functions remain external.
+
+[The memory draw](proofs/NativeStatementSampler.lean) ties the seven
+extension-field values to their six raw lanes, including columns that
+cross digest boundaries. [Exact multiplicities](proofs/NativePolynomialMass.lean)
+give three lifts for residues below 268,435,454 and two for the rest.
+[Fixed polynomials](proofs/NativePolynomialTight.lean) attain the
+`729 × degree` bound at degrees two and three. The count is over raw
+six-word tuples. It does not imply that any fixed digest function
+reaches all of them with equal probability.
+
+The 4,095 cap counts accepted components. Bounding the terms above still
+needs a reduction from the actual transcript to the ideal oracle,
+including shared queries and discarded work, and a bound for failures
+outside that reduction. These lemmas do not turn the FF09 subtotal into a
+security level for the whole system.
+
+[`Submission.curve`](proofs/NativeSubmission.lean) starts at the
+direct singleton call on the parent view. Eligibility requires a
+nonzero diamond and consecutive batch numbers without wrap. The job
+comes from the prior record and pending fields. Record admission,
+deployment and dispatch remain external. Failure here means a positive
+modeled execution with a coherent publication history and no
+`ValidExecution` for that batch within the supplied step budget.
+
+[`HistoryRun.curve`](proofs/HistorySubmission.lean) restricts the
+submission and the retained tests to the output of one bounded procedure.
+Two tables that agree on the visited answers produce the same transcript
+and output. [Repeated queries](proofs/QueryTerminal.lean) reuse their
+earlier answers and consume budget. Early termination leaves the remaining
+entries unobserved. Over an alphabet of size `N` and `D` addresses,
+a [terminal history](proofs/QueryMass.lean) with `d` distinct addresses
+represents exactly `N^(D-d)` tables. The [weighted sum](proofs/QueryAverage.lean)
+of the conditional costs over these histories is at most the uniform
+worst-case bound below.
+
+#### Success versus queries
+
+[`Events.query_curve`](proofs/PublicationEvents.lean) gives a second,
+query-scaled bound in the same classical experiment. Draw one
+finite table uniformly. Use a common budget `Q` across all possible histories.
+Count every call, including verification and any extraction calls made by
+the strategy.
+Repeated calls need no new draw. Branches that are later discarded still
+count. For each first visit to a root, [form the union](proofs/FirstOffers.lean)
+of all tests selectable by a continuation of the history **before**
+that answer. Let `L` and `M` be the maximum lookup and memory set sizes
+over all reachable histories on all tables. This includes choices
+made after seeing the answer. [Enumerating reachable continuations](proofs/QueryMenus.lean)
+gives the same maxima. A [procedure with bounded alternatives](proofs/QuerySlots.lean)
+may choose any subset later when it fixes the possible tests at the
+first query. The number of tests retained at the end alone gives no
+such bound.
+
+```text
+A = 25433366102802432 × 2^47
+B = 729 × (2^40 + 2^30 + 33) × 2^46
+E = Q × (L × A + M × B + 10) + 6 × choose(Q, 2)
+Pr[modeled hit and no specified run] ≤ E / 2^256 + Pr[residual]
+```
+
+[The proof](proofs/JointCurve.lean) takes the largest of the 16 lookup
+charges. It charges up to five earlier child visits and one same-primitive
+duplicate per earlier address. The constant ten covers pairs among the
+five follow-up coordinates of a memory draw. These are union bounds.
+There is no multiplication of 4,095 components by ten programs.
+
+The kernel checks the examples below. Each entry `b` means that
+`2^(-b-1) < E / 2^256 ≤ 2^(-b)`. These two widths illustrate sensitivity.
+A concrete transcript still needs a justified width, even when only one
+test per root survives into the final proof.
+
+| Calls | L = M = 1 | L = M = 64 |
+| ---: | ---: | ---: |
+| 1 | 154 | 148 |
+| 2^32 | 122 | 116 |
+| 2^64 | 90 | 84 |
+| 2^80 | 74 | 68 |
+| 2^96 | 58 | 52 |
+| 2^112 | 30 | 30 |
+| 2^120 | 14 | 14 |
+| 2^124 | 6 | 6 |
+| 2^126 | 2 | 2 |
+| 2^127 | 0 | 0 |
+
+[`HistoryRun.accounting`](proofs/HistoryReadback.lean) splits failed
+tables into two disjoint sets. A table in the priced event counts only
+there. [`HistoryRun.inspect`](proofs/HistorySetup.lean) follows the rest
+through the same checks used for settlement. A binding discrepancy
+keeps its input and the evidence for a missing or inconsistent response.
+A completed projection keeps its own component price even when the
+guest execution is still missing.
+
+The stronger setup check needs space for the full 144-word Unified
+end-parameter input. [`SetupCalls.capacity`](proofs/NativeSetupCalls.lean)
+shows why the finite oracle needs `extra ≥ 134` for that case. The
+smaller image-only model fits 64 words with `extra = 54`. This parameter
+controls the modeled input length, independently of the number of
+queries or proof components. The pinned reference preimage is not
+assumed to have been queried.
+
+At `2^128` calls the envelope exceeds one even with both widths zero.
+The upper bound then gives no information about success. The table
+does not estimate the cost of producing a false proof. The original
+`Events.bound` permits overlap. The disjoint version can still leave
+all the failures unpriced. The query calculation and the 140.403488-bit
+profile ledger cover overlapping events in different models. Adding
+the two totals would double count work.
+
+### Layouts and work accounting
+
+[lookup_inputs.py](lookup_inputs.py) recomputes the 16 lookup degrees from
+the [layout counts](layouts.json). It reads 14 layouts from the checkout.
+For the two remaining families it checks the native trace sizes, recorded
+SHA counts and the unified export identity. The imported 2²³-row layout
+and the 2²⁴-row native export have the same per-row counts.
+
+The native setup CI job also checks the two fresh layouts when it runs.
+It finds the SHA layout in the exporter's Cargo build messages, checks
+the uncached unified export and compares the resulting counts with the
+Lean table. For a standalone check, supply the SHA circuit's
+[build output](../../circuit_defs/sha256_group4/build.rs) and the uncached
+[native setup export](../lean/artifacts/setup/README.md#syscoin-unified-profiles).
+
+```sh
+cd ../syscoin
+python3 -IB sha4_layout.py /path/to/out/layout.json
+python3 -IB lookup_inputs.py --sha-layout /path/to/out/layout.json \
+  --unified-setup /path/to/unified-native.json | diff -u proofs/LookupInputs.lean -
+```
+
+For the ideal trial bound, choose a lookup family, memory test or idle
+step using only earlier replies. The exceptional set must already meet
+its uncredited bound. A fresh draw supplies independent uniform work
+and challenge coordinates. The [path budget](proofs/FreshTrials.lean)
+charges each live branch through its first hit, including discarded
+candidates. On nonempty support with one test per fresh trial,
+the probability of any hit in `q` trials is at most
+`q × 25433366102802432 / 2^209`. This bound covers the two specified
+event classes. It charges every fresh try up to the first hit,
+including a try that failed its work check.
+
+[QueryOracle](proofs/QueryOracle.lean) samples a whole finite table
+of independent uniform reply vectors. Fix the strategy's random coins.
+It can repeat a query, abandon a candidate, or choose its next input
+from all previous replies. Each input fixes a single test in advance.
+Swapping the reply at an input cannot change whether it is ever
+queried. Double counting gives the same bound for up to `q` calls,
+including final verification. Repeats consume calls but reuse replies.
+If every table leads to at most `r` distinct inputs within those calls,
+`r` can replace `q` in the multiplier. The weighted bound averages
+the total price of distinct inputs across the uniform tables.
+
+[History-dependent tests](proofs/QueryHistory.lean) can also choose a
+different exceptional set from the entire history before the first
+reply at each input. [Repeated tests](proofs/QueryReuse.lean) have zero
+additional loss if their events stay inside the first event.
+[Two examples](proofs/QueryExamples.lean) show why both distinctions
+matter. [The adaptive experiment](proofs/AdaptiveExperiment.lean) splits
+off faults caused by retesting known replies and charges retained and
+discarded inputs separately.
+
+The [lookup experiment](proofs/LookupExperiment.lean) samples a single
+uniform function from bounded lists of words to 256-bit digests. The
+ten-word nonce input selects the first digest. That digest as eight words
+selects the second. The [pair projection](proofs/LookupBridge.lean) yields
+the modeled work word and twelve challenge words. The layout and signed
+tuple list must be fixed before the first reply to the ten-word input.
+The [pole bound](proofs/LookupPoles.lean) charges all poles from that list.
+For width `w ≥ 2`, each factor costs at most `w − 1` in the numerator
+degree and one more unit for a pole. Regular agreement is charged when a
+grouped field weight differs.
+
+With `R` distinct ten-word queries and `C` distinct other queries, the
+[price](proofs/OracleBudget.lean) includes at most `R × C / 2^256` for
+child inputs queried before their root. As `R + C ≤ q`, putting
+`P = 25433366102802432 × 2^47` gives a bound on first-hit probability of
+`(q × P + floor(max(q − P, 0)^2 / 4)) / 2^256`. When `q ≤ P` this is
+`q × 25433366102802432 / 2^209`. A discarded root is charged even
+if the caller never reads its child. Retests outside the first event
+and all other unpriced faults remain explicit in the failure bound.
+
+The 4,095 accepted-component cap supplies no query bound. These classical
+models need a reduction from the actual Fiat–Shamir transcript, including
+binding the history-selected lists and accounting for every use of the
+oracle. The two-digest result leaves the six-digest memory stream open.
+No model discounts an event conditioned on already passing its work check.
+
+The [tuple argument](proofs/LookupTuple.lean) binds width and degree to
+fixed field tuples, padded to the declared width. A discrepancy must remain
+after padding, grouping and reduction modulo the field characteristic.
+The verified field relation alone does not establish this for arbitrary
+integer multiplicities.
+
+### What the WHIR certificate checks
+
+The [certificate](proofs/WhirCertificate.lean) checks all 188 FF09
+terms in the six layouts. For each modeled error `e` and [saved floor](inputs.json)
+`b`, `Ledger.Whir.layout_floors` proves
+`2^(-b-1) < e ≤ 2^(-b)`. The proof uses integer and real arithmetic
+without relying on the calculator's floating-point output.
+`component_floors` links the terms to the table used for each circuit
+family. `component_charge` bounds their sum in the ledger's units of
+`2^-209`.
+
+The equations assume the selected schedule, degree, field size model
+and amount of work. Showing that these equations bound the actual
+protocol events still requires a WHIR argument. The earlier profile's
+floors are historical inputs. To compare FF09 with the pinned calculator,
+use the [replay instructions](LOOKUP_BUDGET.md#scope-and-reproduction).
+Review the source manifest, term inputs and generated tables together.
+The verifier selects its parameters independently of the submitted proof.

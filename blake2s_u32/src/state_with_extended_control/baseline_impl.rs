@@ -16,30 +16,6 @@ impl Blake2RoundFunctionEvaluator {
         unreachable!("unsupported")
     }
 
-    /// NOTE: caller must explicitly "reset" before using if use mode is not compression
-    #[allow(invalid_value)]
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
-        Self {
-            state: CONFIGURED_IV,
-            input_buffer: AlignedArray64::from_value(0u32),
-            t: 0,
-        }
-    }
-
-    #[inline(always)]
-    pub fn reset(&mut self) {
-        unsafe {
-            crate::spec_memcopy_u32_nonoverlapping(
-                CONFIGURED_IV.as_ptr().cast::<u32>(),
-                self.state.as_mut_ptr().cast::<u32>(),
-                8,
-            );
-        }
-
-        self.t = 0;
-    }
-
     /// caller must fill the buffer (do not forget to zero-pad),
     /// and then specify the parameters of the input block
     ///

@@ -69,9 +69,9 @@ pub const DRAW_BUF_CAPACITY: usize = {
 };
 pub const WHIR_FOLD_STEPS: [usize; 5usize] = [1usize, 5usize, 5usize, 5usize, 4usize];
 pub const WHIR_QUERIES: [usize; 5usize] = [328usize, 100usize, 38usize, 30usize, 25usize];
-pub const WHIR_POW_BITS: [u32; 5usize] = [18u32, 16u32, 15u32, 15u32, 15u32];
+pub const WHIR_POW_BITS: [u32; 5usize] = [20u32, 18u32, 17u32, 17u32, 17u32];
 #[doc = r" Per round: PoW bits gating each folding-challenge draw (0 = plain draws)."]
-pub const WHIR_FOLDING_POW_BITS: [u32; 5usize] = [5u32, 15u32, 16u32, 16u32, 16u32];
+pub const WHIR_FOLDING_POW_BITS: [u32; 5usize] = [5u32, 17u32, 18u32, 18u32, 18u32];
 #[doc = r" Per intermediate oracle: its out-of-domain sample count and the PoW"]
 #[doc = r" bits gating the OOD point draw (0 = a plain draw)."]
 pub const WHIR_NUM_OOD_SAMPLES: [usize; 4usize] = [1usize, 1usize, 1usize, 1usize];
@@ -79,7 +79,7 @@ pub const WHIR_OOD_POW_BITS: [u32; 4usize] = [9u32, 8u32, 7u32, 5u32];
 #[doc = r" Total OOD samples across the intermediate oracles (the accumulator's"]
 #[doc = r" out-of-domain entry capacity)."]
 pub const WHIR_OOD_ENTRIES: usize = 4usize;
-pub const LOOKUP_CHALLENGES_POW_BITS: u32 = 1u32;
+pub const LOOKUP_CHALLENGES_POW_BITS: u32 = 3u32;
 pub const BATCHED_PROXIMITY_POW_BITS: u32 = 9u32;
 pub const MAX_POW_ENTRIES: usize = 500usize;
 pub const FINAL_MONOMIALS_LEN: usize = 8usize;

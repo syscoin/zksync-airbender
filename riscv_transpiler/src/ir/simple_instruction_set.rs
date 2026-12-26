@@ -8,6 +8,7 @@ use common_constants::CYCLE_CSR_INDEX;
 #[repr(u32)]
 #[non_exhaustive]
 pub enum DelegationType {
+    Sha256Group4 = common_constants::SHA256_GROUP4_CSR_REGISTER,
     Blake = common_constants::BLAKE2S_DELEGATION_CSR_REGISTER,
     BigInt = common_constants::BIGINT_OPS_WITH_CONTROL_CSR_REGISTER,
     Keccak = common_constants::KECCAK_SPECIAL5_CSR_REGISTER,
@@ -868,6 +869,17 @@ fn preprocess_bytecode_with_delegation_ranges<
                             i += num_calls;
                             // short-cut
                             continue;
+                        }
+                        common_constants::SHA256_GROUP4_CSR_REGISTER
+                            if OPT::SUPPORT_SHA256_GROUP4 && formal_rs1 == 0 && rd == 0 =>
+                        {
+                            Instruction::from_imm(
+                                InstructionName::ZicsrDelegation,
+                                0,
+                                0,
+                                0,
+                                DelegationType::Sha256Group4 as u32,
+                            )
                         }
                         common_constants::BIGINT_OPS_WITH_CONTROL_CSR_REGISTER => {
                             // Bigint instructions are issued one by one

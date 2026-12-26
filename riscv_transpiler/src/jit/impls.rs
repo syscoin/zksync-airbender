@@ -704,8 +704,10 @@ macro_rules! emit_early_exit {
 // j records T0+4*j; the trace records the value/timestamp present *before* the access. The
 // caller advances r9 by g and performs ONE trace-chunk-full check for the whole run.
 //
-// BLINDLY ASSUMES no control-flow target lands strictly inside the run (the caller binds the
-// inner instruction labels to the run head defensively, so a stray jump cannot crash the JIT).
+// Only the run head enters the fused code. Each inner member k has its own entry point:
+// out-of-line unfused code for members k..g-1 that then continues after the run. A control
+// transfer to any inner member, including a JALR through a jump table or a function pointer,
+// therefore executes exactly like the unfused code.
 //
 /// Largest fusable group size (one, two or four) of the run of consecutive
 /// same-opcode, same-base word accesses with immediate stride exactly +4
@@ -730,8 +732,8 @@ fn merged_word_run_g(program: &[Instruction], is_static_target: &[bool], i: usiz
         if is_load && prev.rd == base {
             break;
         }
-        // A static (JAL/Branch) target could land here; the inner instructions are not
-        // independently addressable, so the run cannot fold across it.
+        // A static (JAL/Branch) target starts a new run, so that static transfers take the
+        // fused code instead of the out-of-line entry point of an inner member.
         if is_static_target[i + run] {
             break;
         }
@@ -1251,11 +1253,10 @@ impl<I: ContextImpl> JittedCode<I> {
         let mut jump_offsets = vec![0; program.len()];
         let mut initialized_jump_offsets = HashSet::new();
 
-        // Static (JAL / Branch) control-flow targets. A fused word-mem run must not extend
-        // across one (a transfer could land strictly inside the run, whose inner instructions
-        // are not independently addressable). JALR targets are dynamic and are *blindly assumed*
-        // never to land inside a run (return sites always follow a transfer, so they are run
-        // heads). Index 0 is the entry point.
+        // Static (JAL / Branch) control-flow targets. A fused word-mem run does not extend
+        // across one, so static transfers land on run heads. A JALR target inside a run enters
+        // the out-of-line unfused code of that member (see `fused_run_tails`). Index 0 is the
+        // entry point.
         let is_static_target: Vec<bool> = {
             use InstructionName as Op;
             let mut t = vec![false; program.len()];
@@ -1284,8 +1285,36 @@ impl<I: ContextImpl> JittedCode<I> {
 
         let mut cold_stubs = ColdStubs::default();
 
+        // The inner members of each fused word-mem run, `(first inner member, end of the run,
+        // label after the run's fused code)`. After the main instruction stream, the loop below
+        // emits each of them again unfused, as the entry points of those members.
+        let mut fused_run_tails: Vec<(usize, usize, DynamicLabel)> = Vec::new();
+        let mut next_tail = 0;
+        // Set while a tail is emitted: where its last member continues.
+        let mut tail_exit: Option<DynamicLabel> = None;
+        let mut segment_end = program.len();
+
         let mut i = 0;
-        while i < program.len() {
+        loop {
+            if i >= segment_end {
+                match tail_exit {
+                    None => {
+                        assert_eq!(i, program.len());
+                        // if we even come here without exit condition - it's an error
+                        emit_runtime_error!(ops);
+                    }
+                    Some(after_run) => dynasm!(ops ; .arch x64 ; jmp =>after_run),
+                }
+                let Some(&(start, end, after_run)) = fused_run_tails.get(next_tail) else {
+                    break;
+                };
+                next_tail += 1;
+                i = start;
+                segment_end = end;
+                tail_exit = Some(after_run);
+                continue;
+            }
+
             // NOTE: the input is already decoded into the intermediate `Instruction`
             // representation (see `crate::ir::simple_instruction_set::preprocess_bytecode`),
             // so here we only dispatch on the instruction name and emit machine code.
@@ -1311,23 +1340,19 @@ impl<I: ContextImpl> JittedCode<I> {
             // wide vector memory/trace stores (packed path). The emitter
             // does all packed/timestamp/trace/counter bookkeeping for the whole run, so it
             // bypasses the per-instruction prologue and dispatch below.
-            if !large_timestamps_offset
+            if tail_exit.is_none()
+                && !large_timestamps_offset
                 && matches!(instr.name, InstructionName::Lw | InstructionName::Sw)
             {
                 let g = merged_word_run_g(program, &is_static_target, i);
                 if g >= 2 {
-                    // Defensively bind the inner instruction labels / jump offsets to the
-                    // run head (the no-inner-target assumption means they're never used; this
-                    // only prevents an unresolved-label panic if it were ever violated).
-                    for k in 1..g {
-                        dynasm!(ops ; .arch x64 ; => instruction_labels[i + k]);
-                        jump_offsets[i + k] = ops.offset().0;
-                        initialized_jump_offsets.insert(i + k);
-                    }
                     emit_merged_word_run(&mut ops, program, i, g, timestamps_offset as u32 as i32);
                     dynasm!(ops ; .arch x64 ; add r9, g as i32);
                     let pc_for_trace = pc + 4 * g as u32;
                     check_to_save_trace!(ops, pc_for_trace);
+                    let after_run = ops.new_dynamic_label();
+                    dynasm!(ops ; .arch x64 ; =>after_run);
+                    fused_run_tails.push((i + 1, i + g, after_run));
                     i += g;
                     continue;
                 }
@@ -1803,13 +1828,19 @@ impl<I: ContextImpl> JittedCode<I> {
                         record_circuit_type(&mut ops, CounterType::MulDiv, 1);
                     }
                     Op::Divu => {
-                        // TODO: handle exception cases
                         load_into(&mut ops, rs1, x64::Rq::RAX as u8);
                         load_into(&mut ops, rs2, SCRATCH_REGISTER);
+                        // RISC-V division does not trap: DIVU by zero gives all ones
                         dynasm!(ops
                         ; .arch x64
+                                        ; test Rd(SCRATCH_REGISTER), Rd(SCRATCH_REGISTER)
+                                        ; jz >by_zero
                                         ; xor rdx, rdx
                                         ; div Rd(SCRATCH_REGISTER)
+                                        ; jmp >done
+                                        ; by_zero:
+                                        ; mov eax, -1
+                                        ; done:
                                     );
                         // quotient is in RAX
                         if out != x64::Rq::RAX as u8 {
@@ -1821,13 +1852,19 @@ impl<I: ContextImpl> JittedCode<I> {
                         record_circuit_type(&mut ops, CounterType::MulDiv, 1);
                     }
                     Op::Remu => {
-                        // TODO: handle exception cases
                         load_into(&mut ops, rs1, x64::Rq::RAX as u8);
                         load_into(&mut ops, rs2, SCRATCH_REGISTER);
+                        // RISC-V division does not trap: REMU by zero gives the dividend
                         dynasm!(ops
                         ; .arch x64
+                                        ; test Rd(SCRATCH_REGISTER), Rd(SCRATCH_REGISTER)
+                                        ; jz >by_zero
                                         ; xor rdx, rdx
                                         ; div Rd(SCRATCH_REGISTER)
+                                        ; jmp >done
+                                        ; by_zero:
+                                        ; mov edx, eax
+                                        ; done:
                                     );
                         // remainder is in RDX
                         if out != x64::Rq::RDX as u8 {
@@ -2374,6 +2411,11 @@ impl<I: ContextImpl> JittedCode<I> {
                             cycles_taken = num_calls;
                             process_csr::<KECCAK_COLUMN_PARITY_CSR_REGISTER> as *const ()
                         }
+                        SHA256_GROUP4_CSR_REGISTER => {
+                            i += 1;
+                            cycles_taken = 1;
+                            process_csr::<SHA256_GROUP4_CSR_REGISTER> as *const ()
+                        }
                         other_csrs => {
                             panic!("Unknown CSR {}", other_csrs);
                         }
@@ -2408,6 +2450,8 @@ impl<I: ContextImpl> JittedCode<I> {
                         dynasm!(ops
                             ; .arch x64
                             ;; before_call!(ops) // will save rsi and rdi
+                            // SHA uses caller-saved xmm8..=xmm12. Resolve the guard at JIT compilation.
+                            ;; if instr.imm == SHA256_GROUP4_CSR_REGISTER { spill_counters!(ops) }
                             ; push rdx
                             // NOTE: we should write r9 into structure, so snapshotter is consistent as a structure
                             ; mov [rdi + (TraceChunk::LEN_OFFSET as i32)], r9
@@ -2420,6 +2464,7 @@ impl<I: ContextImpl> JittedCode<I> {
                             ; call rax
                             ; add rsp, 8
                             ; pop rdx
+                            ;; if instr.imm == SHA256_GROUP4_CSR_REGISTER { reload_counters!(ops) }
                             ;; after_call!(ops) // restore rsi and rdi
                             // read snapshot length back into register
                             ; mov r9, [rdi + (TraceChunk::LEN_OFFSET as i32)]
@@ -2459,10 +2504,6 @@ impl<I: ContextImpl> JittedCode<I> {
                 increment_trace!(ops, pc_for_trace);
             }
         }
-        assert_eq!(i, program.len());
-
-        // if we even come here without exit condition - it's an error
-        emit_runtime_error!(ops);
 
         cold_stubs.emit(&mut ops);
 
@@ -2889,6 +2930,9 @@ extern "sysv64" fn process_csr<const CSR_NUMBER: u32>(
             num_u64_word,
         ))
     };
+    if CSR_NUMBER == SHA256_GROUP4_CSR_REGISTER {
+        return sha256_group4_implementation(trace_piece, memory_holder, machine_state);
+    }
     if CSR_NUMBER == KECCAK_SPECIAL5_CSR_REGISTER {
         keccak_unrolled_implementation(trace_piece, memory_holder, machine_state)
     } else if CSR_NUMBER == KECCAK_COLUMN_PARITY_CSR_REGISTER {

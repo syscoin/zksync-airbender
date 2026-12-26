@@ -3,16 +3,8 @@
 //! partition total cycles. Standalone i&t is priced per proof; its verification
 //! work contributes to the same family and delegation dimensions.
 //!
-//! Every `CENSUS_TABLES` row is calibrated for the exact guest of its
-//! [`FsvDescriptor`]: soundness mode, program, profile and blake
-//! mode. Each soundness mode's guests run different verifier code, so each has
-//! its own rows; a descriptor without a row panics, never another row's
-//! coefficients. The rows cover the guests the unrolled-to-unified switch
-//! prices: the Sec100 standard unrolled base and recursion verifiers, built
-//! with `Compression`, in every soundness mode. `build.sh` emits all four tables
-//! from canonical circuit proofs and committed CPU chains. See `cost_model_trace`
-//! for the prefix tracing, intercept fit and acceptance limits.
-//! blake2 g-function is unpriced → `UnpricedCircuit`.
+//! A descriptor can outlive the executable it names. The archived Sec100
+//! measurements cannot price an Ext6 guest, even for a proof with no SHA calls.
 
 use super::{proof_counts, CircuitId, EstimateError};
 use crate::program_proof::ProgramProof;
@@ -70,20 +62,25 @@ pub fn estimate_verifier_census_for(
         .collect())
 }
 
-/// The table calibrated for exactly `descriptor`; panics if none exists.
-pub fn census_table(descriptor: &FsvDescriptor) -> &'static CensusTable {
-    CENSUS_TABLES
+/// Only an exact decoded-ROM match permits a cost estimate.
+pub fn census_table(descriptor: &FsvDescriptor) -> Result<&'static CensusTable, EstimateError> {
+    let (_, table) = CENSUS_TABLES
         .iter()
         .find(|(d, _)| d == descriptor)
-        .map(|(_, table)| table)
-        .unwrap_or_else(|| panic!("no census table for {descriptor:?}"))
+        .ok_or(EstimateError::UncalibratedGuest)?;
+    if !descriptor.is_built()
+        || crate::host_utils::load_fsv(descriptor).digest().to_string() != table.guest_digest
+    {
+        return Err(EstimateError::UncalibratedGuest);
+    }
+    Ok(table)
 }
 
 pub(super) fn census_totals(
     proof: &ProgramProof,
     descriptor: &FsvDescriptor,
 ) -> Result<CensusVec, EstimateError> {
-    let table = census_table(descriptor);
+    let table = census_table(descriptor)?;
     totals_from_counts(
         table,
         &proof_counts(proof),
@@ -124,7 +121,7 @@ mod ethproofs_soundcalc {
     include!("census_tables/ethproofs_soundcalc.rs");
 }
 
-pub static CENSUS_TABLES: &[(FsvDescriptor, CensusTable)] = &{
+static CENSUS_TABLES: &[(FsvDescriptor, CensusTable)] = &{
     let [base, recursion] = pessimistic_conjecture::TABLES;
     let [ethproofs_base, ethproofs_recursion] = ethproofs_soundcalc::TABLES;
     [base, recursion, ethproofs_base, ethproofs_recursion]
@@ -171,43 +168,26 @@ mod tests {
     }
 
     #[test]
-    fn every_switch_guest_has_its_own_table() {
-        use verifier_common::fsv_binaries::{FsvProfile, FSV_REGISTRY};
-        let switch_guests: Vec<FsvDescriptor> = FSV_REGISTRY
-            .iter()
-            .map(|entry| entry.descriptor)
-            .filter(|d| {
-                d.profile == FsvProfile::Standard
-                    && matches!(
-                        d.program,
-                        FsvProgram::UnrolledBaseLayer | FsvProgram::UnrolledRecursionLayer
-                    )
-            })
-            .collect();
-        assert_eq!(
-            switch_guests.len(),
-            2 * SoundnessMode::ALL.len(),
-            "one unrolled base and one unrolled recursion guest per soundness mode"
-        );
-        for descriptor in &switch_guests {
-            census_table(descriptor);
-        }
-        assert_eq!(CENSUS_TABLES.len(), switch_guests.len());
+    fn sec100_tables_cannot_price_native_guests() {
+        assert_eq!(CENSUS_TABLES.len(), 2 * SoundnessMode::ALL.len());
         for (descriptor, table) in CENSUS_TABLES {
-            let digest = crate::host_utils::load_fsv_exact(
-                crate::host_utils::canonical_fsv_dir(),
-                descriptor,
-            )
-            .digest()
-            .to_string();
-            assert_eq!(
-                table.guest_digest, digest,
-                "{descriptor:?}: the table was calibrated on another guest; recalibrate it"
-            );
-        }
-        for (descriptor, table) in CENSUS_TABLES {
+            if descriptor.is_built() {
+                let guest = crate::host_utils::load_fsv_exact(
+                    crate::host_utils::canonical_fsv_dir(),
+                    descriptor,
+                );
+                assert_ne!(guest.digest().to_string(), table.guest_digest);
+            }
+            assert!(matches!(
+                census_table(descriptor),
+                Err(EstimateError::UncalibratedGuest)
+            ));
             let priced: Vec<CircuitId> = table.v.iter().map(|(circuit, _)| *circuit).collect();
-            let compiled = super::super::compiled_circuits(descriptor.program);
+            let mut compiled = super::super::compiled_circuits(descriptor.program);
+            // SHA Group4 is a base instruction introduced after the Sec100 calibration.
+            compiled.retain(|&c| {
+                c != CircuitId::Delegation(common_constants::SHA256_GROUP4_CSR_REGISTER)
+            });
             // The recursion verifiers reject every delegation but blake2s.
             let accepted = compiled.iter().filter(|circuit| match circuit {
                 CircuitId::Delegation(csr) => {

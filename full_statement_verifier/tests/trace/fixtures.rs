@@ -1,4 +1,6 @@
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvProgram, SoundnessMode};
+use verifier_common::fsv_binaries::{
+    BlakeMode, FsvDescriptor, FsvProgram, SecurityLevel, SoundnessMode,
+};
 
 /// The file naming a retained acceptance corpus's soundness mode (`SoundnessMode::cli_name`).
 pub const SOUNDNESS_MODE_FILE: &str = "soundness_mode";
@@ -8,6 +10,24 @@ pub struct Fixture {
     pub program: FsvProgram,
     /// The guest that verifies this fixture's proof.
     pub descriptor: FsvDescriptor,
+}
+
+impl Fixture {
+    // The archived Ext4 proofs cannot even be deserialized as Ext6. Inspect
+    // the envelope first, leaving retained Ext6 acceptance inputs untouched.
+    pub fn is_legacy_chain(&self) -> bool {
+        let Some((mode, chain)) = self.name.split_once('/') else {
+            return false;
+        };
+        #[derive(serde::Deserialize)]
+        struct Header {
+            security_level: SecurityLevel,
+            soundness_mode: SoundnessMode,
+        }
+        let header: Header = proof_fixtures::read_file(proof_fixtures::chain_artifact(mode, chain));
+        assert_eq!(header.soundness_mode, self.descriptor.soundness_mode);
+        header.security_level == SecurityLevel::Sec100
+    }
 }
 
 pub fn chain_fixture(mode: SoundnessMode, program: FsvProgram) -> Fixture {

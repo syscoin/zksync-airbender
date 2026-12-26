@@ -1,88 +1,53 @@
-# Running prover end to end
+# Running the prover end to end
 
-This document focuses on the Airbender side of the flow: starting from a RISC-V binary, confirming the program output, generating a proof artifact, and validating that artifact locally.
+[Build the CLI](../tools/cli/README.md#build), then run these commands from
+the repository root in one shell. This example uses the checked-in hashed
+Fibonacci program and its hex input. For custom programs, see the
+[guest format and exit convention](tutorial.md#program-format).
 
-## 1. Prepare the binary and input
+## 1. Check the program output
 
-Use `riscv_common::guest_exit_success` for program output and `guest_exit_error`
-to abort. Recursion guests use `exit_execution_recursion_extended` or
-`exit_execution_recursion_zk_extended`. Rebuild programs compiled with an
-earlier `riscv_common` so the prover can find the current `EXIT_TAIL_SEQUENCE`.
-
-If you want to prove a custom program, start by checking that it runs and returns the expected output:
-
-```shell
-cargo run --release -p cli -- run --bin examples/hashed_fibonacci/app.bin --input-file examples/hashed_fibonacci/input.txt
+```bash
+set -e
+export RUST_MIN_STACK=134217728
+cli=target/release-thin/cli
+app=examples/hashed_fibonacci
+out=$(mktemp -d)
+"$cli" run --bin "$app/app.bin" --text "$app/app.text" --input-file "$app/input.txt"
 ```
 
-Compare x10–x17, the program output, with the verified proof output later.
-The remaining words printed by `run`, x18–x25, hold the recursion chain digest.
-Registers x26–x29 hold the recursion chain state. The state contains the counts
-of extra unrolled layers, standard unified rounds, and recurrent compression
-steps, followed by the milestone mask. `guest_exit_success` zeros x18–x29.
+Record the first eight words, x10–x17. The application clears x18–x25
+on success. The proof uses those words for the recursion digest.
 
 ## 2. Generate a proof artifact
 
-### CPU backend
+For a CUDA build, set `backend=gpu` in place of `backend=cpu`.
+Both backends use the same [counted native profile](native_ext6.md).
 
-```shell
-cargo run --release -p cli -- prove \
-  --bin examples/hashed_fibonacci/app.bin \
-  --input-file examples/hashed_fibonacci/input.txt \
-  --output-dir /tmp \
-  --output-file proof.json
+```bash
+backend=cpu
+"$cli" prove --backend "$backend" --bin "$app/app.bin" --text "$app/app.text" \
+  --input-file "$app/input.txt" --output-dir "$out" --output-file proof.json
 ```
 
-### GPU backend
-
-```shell
-cargo run --release -p cli --features gpu -- prove \
-  --bin examples/hashed_fibonacci/app.bin \
-  --input-file examples/hashed_fibonacci/input.txt \
-  --output-dir /tmp \
-  --output-file proof.json \
-  --backend gpu
-```
-
-Notes:
-
-- `prove` defaults to the `recursion-unified` target, so the artifact already contains the full active recursion pipeline.
-- If your `.text` section is not the default sibling file, pass it explicitly with `--text`.
-- If you need to tighten resource limits, use `--cycles-bound` and `--ram-size`.
+For a custom guest, `--cycles-bound` limits application execution and
+`--ram-size` selects guest RAM. The prover runs the full recursion
+pipeline before writing the artifact.
 
 ## 3. Verify the artifact
 
-```shell
-cargo run --release -p cli -- verify \
-  --proof /tmp/proof.json \
-  --bin examples/hashed_fibonacci/app.bin
+```bash
+"$cli" verify --proof "$out/proof.json" --bin "$app/app.bin" --text "$app/app.text"
 ```
 
-The verifier prints the public output on success. It should match the output from step 1.
+This command derives the trusted parameters locally. Compare the first
+eight verified words with step 1. For repeated verification, follow the
+[CLI guide](../tools/cli/README.md#run-prove-and-verify) to generate and
+reuse trusted parameters for the same program.
 
-## 4. Optional staged proving
+## 4. Exporting a settlement proof
 
-If you want to keep the base proof and continue later, split the work into two steps:
-
-```shell
-cargo run --release -p cli -- prove \
-  --bin examples/hashed_fibonacci/app.bin \
-  --input-file examples/hashed_fibonacci/input.txt \
-  --target base \
-  --output-dir /tmp \
-  --output-file base.json
-
-cargo run --release -p cli -- continue-proof \
-  --proof /tmp/base.json \
-  --bin examples/hashed_fibonacci/app.bin \
-  --target recursion-unified \
-  --output-dir /tmp \
-  --output-file proof.json
-```
-
-## 5. Continue to the L1 target
-
-The flow can continue from unified recursion with `--target compression`, then
-`--target l1`. The generated EVM verifier verifies the L1 wrap proof.
-See the [CLI guide](../tools/cli/README.md) for proving commands and the
-[fixture guide](../fixtures/README.md) for artifact production and EVM verification.
+The Fibonacci example ends at local verification. For an assigned batch,
+use the [native settlement workflow](../tools/cli/README.md#native-settlement)
+with the approved guest, trusted parameters, recursion digest and expected
+statement. It verifies the completed artifact and writes the NC4 sidecar.

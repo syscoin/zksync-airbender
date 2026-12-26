@@ -125,7 +125,7 @@ if $ZK_EXIT; then
     FEATURES="${FEATURES},zk_masking_exit"
 fi
 
-COMMON_FLAGS="--release -Z panic-immediate-abort -Z build-std=core,alloc --no-default-features --features ${FEATURES}"
+COMMON_FLAGS="--release --locked -Z panic-immediate-abort -Z build-std=core,alloc --no-default-features --features ${FEATURES}"
 
 # Suppress warnings by appending -Awarnings to .cargo/config.toml rustflags.
 # Can't use RUSTFLAGS env var because it replaces (not merges) config.toml rustflags.

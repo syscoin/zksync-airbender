@@ -16,7 +16,7 @@ use riscv_transpiler::vm::{DelegationsCounters, RamWithRomRegion, SimpleTape, St
 use serde::Serialize;
 use serde_json::Value;
 use std::error::Error;
-use std::io::{BufWriter, Write};
+use std::io::{BufRead, BufWriter, Write};
 use std::path::Path;
 use std::{fs, iter};
 
@@ -73,7 +73,7 @@ struct BackendSettings {
     /// Replay threads; the backend's default when absent.
     #[arg(long)]
     replay_threads: Option<usize>,
-    /// GPU device arena size; auto selects according to available device memory.
+    /// Ext6 requires a 30 GiB arena plus device context and driver memory.
     #[cfg(feature = "gpu")]
     #[arg(long, value_enum, default_value = "auto")]
     gpu_memory_preset: GpuMemoryPreset,
@@ -85,8 +85,6 @@ enum GpuMemoryPreset {
     Auto,
     #[value(name = "30gib")]
     GiB30,
-    #[value(name = "21gib")]
-    GiB21,
 }
 
 #[cfg(feature = "gpu")]
@@ -95,7 +93,6 @@ impl From<GpuMemoryPreset> for prover_pipeline::MemoryPreset {
         match preset {
             GpuMemoryPreset::Auto => Self::Auto,
             GpuMemoryPreset::GiB30 => Self::GiB30,
-            GpuMemoryPreset::GiB21 => Self::GiB21,
         }
     }
 }
@@ -184,6 +181,10 @@ enum Commands {
         elf: Option<String>,
         #[arg(long)]
         input_file: Vec<String>,
+        /// Prove one claimed job per stdin line [batch_id, stage_dir]. The directory
+        /// supplies witness.json and receives proof.zlib before proof-ready is printed.
+        #[arg(long, conflicts_with_all = ["input_file", "batch_id_base", "output_dir"])]
+        stream: bool,
         #[arg(long, value_enum, default_value = "hex")]
         input_type: InputType,
         #[arg(long, default_value = "output")]
@@ -441,6 +442,20 @@ fn main() {
         .expect("main worker thread panicked");
 }
 
+fn prove_stream(
+    input: impl BufRead,
+    mut output: impl Write,
+    mut prove: impl FnMut(u64, &str),
+) -> Result<(), Box<dyn Error>> {
+    for line in input.lines() {
+        let (id, stage): (u64, String) = serde_json::from_str(&line?)?;
+        prove(id, &stage);
+        writeln!(output, "proof-ready {id}")?;
+        output.flush()?;
+    }
+    Ok(())
+}
+
 fn run_cli() {
     let cli = Cli::parse();
 
@@ -495,6 +510,7 @@ fn run_cli() {
             text,
             elf,
             input_file,
+            stream,
             input_type,
             output_dir,
             target,
@@ -509,6 +525,29 @@ fn run_cli() {
             let mut prover = ProgramProver::new(source, prover_config)
                 .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
 
+            let mut prove = |batch_id, input_path: &Path| {
+                let input_data = fs::read_to_string(input_path)
+                    .unwrap_or_else(|e| panic!("Failed to read {}: {}", input_path.display(), e));
+
+                let parsed_words = parse_input_data(input_data.trim(), &input_type)
+                    .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", input_path.display()));
+
+                prover
+                    .prove_words(batch_id, parsed_words)
+                    .unwrap_or_else(|e| {
+                        panic!("Proving failed for {}: {}", input_path.display(), e)
+                    })
+            };
+            if stream {
+                // The picker checks each claim while holding its slot lock. It cannot
+                // predict which IDs will still be available when a proof finishes.
+                prove_stream(std::io::stdin().lock(), std::io::stdout(), |id, stage| {
+                    let artifact = prove(id, &Path::new(stage).join("witness.json"));
+                    write_artifact(&artifact, stage, "proof.zlib");
+                })
+                .expect("worker stream failed");
+                return;
+            }
             fs::create_dir_all(&output_dir).expect("Failed to create output directory");
 
             let mut summary = BatchSummary {
@@ -517,17 +556,8 @@ fn run_cli() {
             };
 
             for (idx, input_path) in input_file.iter().enumerate() {
-                let input_data = fs::read_to_string(input_path)
-                    .unwrap_or_else(|e| panic!("Failed to read {}: {}", input_path, e));
-
-                let parsed_words = parse_input_data(input_data.trim(), &input_type)
-                    .unwrap_or_else(|e| panic!("Failed to parse {input_path}: {e}"));
-
                 let batch_id = batch_id_base + idx as u64;
-                let artifact = prover
-                    .prove_words(batch_id, parsed_words)
-                    .unwrap_or_else(|e| panic!("Proving failed for {}: {}", input_path, e));
-
+                let artifact = prove(batch_id, Path::new(input_path));
                 let output_file = format!("proof_{}.json", idx);
                 write_artifact(&artifact, &output_dir, &output_file);
 
@@ -798,6 +828,28 @@ fn run_binary_with_decoder<D: DecodingOptions>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_takes_each_assignment_from_stdin() {
+        let args = ["cli", "prove-batch", "--bin", "app.bin", "--stream"];
+        Cli::try_parse_from(args).unwrap();
+        for flag in ["--input-file", "--batch-id-base", "--output-dir"] {
+            assert!(Cli::try_parse_from(args.into_iter().chain([flag, "1"])).is_err());
+        }
+    }
+
+    #[test]
+    fn stream_uses_claimed_ids_and_stops_on_invalid_request() {
+        let mut jobs = Vec::new();
+        let mut replies = Vec::new();
+        let input = b"[8, \"/stage one\"]\n[21, \"/next\"]\n[22]\n[23, \"/unused\"]\n";
+        let result = prove_stream(&input[..], &mut replies, |id, path| {
+            jobs.push((id, path.to_owned()));
+        });
+        assert!(result.is_err());
+        assert_eq!(jobs, [(8, "/stage one".into()), (21, "/next".into())]);
+        assert_eq!(replies, b"proof-ready 8\nproof-ready 21\n");
+    }
 
     #[test]
     fn worker_input_decodes_complete_little_endian_words() {

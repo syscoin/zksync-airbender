@@ -35,6 +35,7 @@ pub use ::keccak_chi5::KeccakChi5DelegationCircuit;
 pub use ::keccak_column_parity::KeccakColumnParityDelegationCircuit;
 pub use ::keccak_special5::KeccakSpecial5DelegationCircuit;
 pub use ::keccak_theta_rho::KeccakThetaRhoDelegationCircuit;
+pub use ::sha256_group4::Sha256Group4DelegationCircuit;
 
 pub use ::inits_and_teardowns;
 

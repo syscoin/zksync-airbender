@@ -10,6 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+sha256_group4 = { workspace = true }
 circuit_common = { workspace = true }
 common_constants = { workspace = true }
 fft = { workspace = true }

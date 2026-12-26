@@ -29,21 +29,21 @@ fn fixture(name: &str) -> (GKRCircuitArtifact<BabyBearField>, ProverConfig) {
 #[test]
 fn standard_layouts() {
     for (name, work) in [
-        (UNIFIED, 2),
+        (UNIFIED, 4),
         ("unrolled_circuits/inits_and_teardowns", 0),
-        ("unrolled_circuits/load_store_word_only", 1),
-        ("unrolled_circuits/load_store_subword_only", 2),
-        ("unrolled_circuits/add_sub_lui_auipc_mop", 1),
-        ("unrolled_circuits/shift_binary", 2),
-        ("unrolled_circuits/jump_branch_slt", 2),
-        ("unrolled_circuits/mul_div_unsigned", 1),
-        ("blake2_with_compression", 1),
-        ("blake2_g_function", 1),
-        ("bigint_with_control", 1),
-        ("keccak_special5", 2),
-        ("keccak_column_parity", 1),
-        ("keccak_theta_rho", 1),
-        ("keccak_chi5", 0),
+        ("unrolled_circuits/load_store_word_only", 3),
+        ("unrolled_circuits/load_store_subword_only", 4),
+        ("unrolled_circuits/add_sub_lui_auipc_mop", 3),
+        ("unrolled_circuits/shift_binary", 4),
+        ("unrolled_circuits/jump_branch_slt", 4),
+        ("unrolled_circuits/mul_div_unsigned", 3),
+        ("blake2_with_compression", 3),
+        ("blake2_g_function", 3),
+        ("bigint_with_control", 3),
+        ("keccak_special5", 4),
+        ("keccak_column_parity", 3),
+        ("keccak_theta_rho", 3),
+        ("keccak_chi5", 2),
     ] {
         let (c, mut cfg) = fixture(name);
         assert_eq!(cfg.security_level, SecurityLevel::Sec100);

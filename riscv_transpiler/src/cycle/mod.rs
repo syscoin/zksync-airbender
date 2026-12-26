@@ -65,6 +65,7 @@ impl MachineConfig for IMStandardIsaConfigUnsignedMulDivOnly {
         common_constants::delegation_types::keccak_f1600::KECCAK_COLUMN_PARITY_CSR_REGISTER,
         common_constants::delegation_types::keccak_f1600::KECCAK_THETA_RHO_CSR_REGISTER,
         common_constants::delegation_types::keccak_f1600::KECCAK_CHI5_CSR_REGISTER,
+        common_constants::SHA256_GROUP4_CSR_REGISTER,
     ];
 }
 

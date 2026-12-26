@@ -3,7 +3,7 @@ use crate::upstream::{GKRExternalChallenges, MerkleTreeCapVarLength, OperationMo
 use crate::workers::gpu_manager::{GpuWorkRequest, GpuWorkResult};
 use crate::A;
 use crossbeam_channel::{Receiver, Sender};
-use era_cudart::device::{get_device_properties, set_device};
+use era_cudart::device::set_device;
 use era_cudart::result::CudaResult;
 use execution_prover::messages::{SetupInitializationRequest, SetupInitializationResult};
 use execution_prover::ProofProfile;
@@ -18,7 +18,6 @@ use gpu_trace::baby_bear::trace::memory::MemoryCommitmentJob;
 use gpu_trace::witness::circuit_type::CircuitType;
 use gpu_trace::witness::trace_unrolled::InitsAndTeardownsTraceHost;
 use log::{debug, error, info, trace};
-use std::ffi::CStr;
 use std::mem;
 use std::process::exit;
 use std::sync::Arc;
@@ -129,24 +128,18 @@ pub(crate) fn gpu_worker(
 ) -> CudaResult<()> {
     trace!("GPU_WORKER[{device_id}] started");
     set_device(device_id)?;
-    let props = get_device_properties(device_id)?;
-    let name = unsafe { CStr::from_ptr(props.name.as_ptr()).to_string_lossy() };
-    info!(
-        "GPU_WORKER[{device_id}] GPU: {} ({} SMs, {:.3} GB RAM)",
-        name,
-        props.multiProcessorCount,
-        props.totalGlobalMem as f64 / 1024.0 / 1024.0 / 1024.0
-    );
     let mut context = ProverContext::new_with_auto_arena_size(
         &prover_context_config,
-        crate::memory_policy::select_arena_bytes,
+        crate::config::ext6_arena_bytes,
     )?;
-    assert!(
-        context.get_mem_size() >= 30 << 30,
-        "Ext6 requires at least a 30 GiB GPU arena"
+    // SYSCOIN: Use the scheduler's attributes. The cudaDeviceProp layout varies across runtimes.
+    let device = context.get_device_properties();
+    info!(
+        "GPU_WORKER[{device_id}] GPU: compute capability {}.{} ({} SMs)",
+        device.compute_capability_major, device.compute_capability_minor, device.sm_count
     );
     info!(
-        "GPU_WORKER[{device_id}] initialized the GPU memory allocator with {:.3} GB ({} B) of usable memory",
+        "GPU_WORKER[{device_id}] initialized the GPU memory allocator with {:.3} GiB ({} B) of usable memory",
         context.get_mem_size() as f64 / 1024.0 / 1024.0 / 1024.0,
         context.get_mem_size()
     );

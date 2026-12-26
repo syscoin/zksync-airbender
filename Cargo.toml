@@ -52,6 +52,7 @@ members = [
     "circuit_defs/keccak_column_parity",
     "circuit_defs/keccak_special5",
     "circuit_defs/keccak_theta_rho",
+    "circuit_defs/sha256_group4",
 
     "circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop",
     "circuit_defs/unrolled_circuits/jump_branch_slt",
@@ -170,6 +171,7 @@ keccak_chi5 = {path = "./circuit_defs/keccak_chi5"}
 keccak_column_parity = {path = "./circuit_defs/keccak_column_parity"}
 keccak_special5 = {path = "./circuit_defs/keccak_special5"}
 keccak_theta_rho = {path = "./circuit_defs/keccak_theta_rho"}
+sha256_group4 = { path = "./circuit_defs/sha256_group4" }
 
 add_sub_lui_auipc_mop = { path = "./circuit_defs/unrolled_circuits/add_sub_lui_auipc_mop" }
 inits_and_teardowns = { path = "./circuit_defs/unrolled_circuits/inits_and_teardowns" }

@@ -27,6 +27,8 @@ no_caches = ["verifier_common/no_caches"]
 eval_leaves = []
 
 [dev-dependencies]
+circuit_common.workspace = true
+sha256_group4.workspace = true
 unified_reduced_machine.workspace = true
 verifier_common = { workspace = true, features = ["proof_utils"] }
 

@@ -29,6 +29,9 @@ pub(crate) fn call_delegation<C: Counters, R: RAM>(
 
     // and then trigger delegation
     match instr.imm {
+        a if a == DelegationType::Sha256Group4 as u32 => {
+            delegations::sha256_group4::call::<C, R>(state, ram, tracer)
+        }
         a if a == DelegationType::BigInt as u32 => {
             delegations::bigint::bigint_call::<C, R>(state, ram, tracer)
         }

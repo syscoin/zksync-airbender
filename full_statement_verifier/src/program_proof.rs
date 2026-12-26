@@ -1,9 +1,9 @@
 extern crate alloc;
 
-use crate::definitions::DELEGATION_TYPES;
+use crate::definitions::{BASE_DELEGATION_TYPES, DELEGATION_TYPES};
 use crate::recursion_chain::RecursionChain;
 use crate::recursion_chain::{MAX_RECURSION_CHAIN_ELEMENTS, RECURSION_CHAIN_REGISTER_WORDS};
-use ::verifier_common::BlakeMode;
+use ::verifier_common::fsv_binaries::{BlakeMode, FsvProgram};
 use alloc::collections::BTreeMap;
 use common_constants::{
     ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX, JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX,
@@ -19,18 +19,74 @@ use verifier_common::field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6}
 use verifier_common::prover::definitions::FinalRegisterValue;
 use verifier_common::prover::{gkr::prover::GKRProof, merkle_trees::DefaultTreeConstructor};
 
+#[must_use]
+pub fn riscv_order(program: FsvProgram) -> &'static [u32] {
+    match program {
+        FsvProgram::UnrolledBaseLayer => &[
+            ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX as u32,
+            JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX as u32,
+            SHIFT_BINARY_CIRCUIT_FAMILY_IDX as u32,
+            MUL_DIV_CIRCUIT_FAMILY_IDX as u32,
+            LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
+            LOAD_STORE_SUBWORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
+        ],
+        FsvProgram::UnrolledRecursionLayer => &[
+            ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX as u32,
+            JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX as u32,
+            SHIFT_BINARY_CIRCUIT_FAMILY_IDX as u32,
+            LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX as u32,
+        ],
+        other => panic!("{other:?} is not an unrolled program"),
+    }
+}
+
+/// The guest determines how many count words precede the PoW challenge,
+/// even when the program made no calls to a delegation.
+#[must_use]
+pub fn delegation_order(program: FsvProgram) -> &'static [u32] {
+    match program {
+        FsvProgram::UnrolledBaseLayer => BASE_DELEGATION_TYPES,
+        FsvProgram::UnrolledRecursionLayer | FsvProgram::UnifiedRecursionLayer => DELEGATION_TYPES,
+    }
+}
+
+type CircuitProof = GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>;
+
+fn append_regions(
+    dst: &mut Vec<u32>,
+    order: &[u32],
+    proofs: &BTreeMap<u32, Vec<CircuitProof>>,
+    circuits: &BTreeMap<u32, GKRCircuitArtifact<BabyBearField>>,
+    blake: BlakeMode,
+) {
+    assert!(
+        proofs
+            .iter()
+            .all(|(id, v)| v.is_empty() || order.contains(id)),
+        "proof outside the selected verifier's circuit table"
+    );
+    for id in order {
+        let region = proofs.get(id).map_or(&[][..], Vec::as_slice);
+        dst.push(region.len() as u32);
+        for proof in region {
+            dst.extend(::verifier_common::gkr::flatten::flatten_gkr_proof_for_nds(
+                proof,
+                &circuits[id],
+                blake,
+            ));
+        }
+    }
+}
+
 /// This struct contains the proof data for a single program execution.
 /// It has both metadata and proofs themselves.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ProgramProof {
-    pub riscv_proofs:
-        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>>,
+    pub riscv_proofs: BTreeMap<u32, Vec<CircuitProof>>,
     pub compiled_riscv_circuits: BTreeMap<u32, GKRCircuitArtifact<BabyBearField>>,
-    pub inits_and_teardown_proofs:
-        Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>,
+    pub inits_and_teardown_proofs: Vec<CircuitProof>,
     pub inits_and_teardowns_circuit: Option<GKRCircuitArtifact<BabyBearField>>,
-    pub delegation_proofs:
-        BTreeMap<u32, Vec<GKRProof<BabyBearField, BabyBearExt6, DefaultTreeConstructor>>>,
+    pub delegation_proofs: BTreeMap<u32, Vec<CircuitProof>>,
     pub compiled_delegation_circuits: BTreeMap<u32, GKRCircuitArtifact<BabyBearField>>,
     pub register_final_values: Vec<FinalRegisterValue>,
     pub final_pc: u32,
@@ -109,9 +165,10 @@ impl ProgramProof {
         &self,
         flattened_setup_caps: impl Iterator<Item = &'a [u32]>,
         blake: BlakeMode,
+        program: FsvProgram,
     ) -> Vec<u32> {
         let mut stream: Vec<u32> = flattened_setup_caps.flatten().copied().collect();
-        stream.extend(self.flatten_for_verification(blake));
+        stream.extend(self.flatten_for_verification(blake, program));
         stream
     }
 
@@ -131,7 +188,7 @@ impl ProgramProof {
     /// The proof's ND words for a verifier program built with `blake`
     /// (every inner proof's WHIR openings are laid out for that build:
     /// `verifier_common::gkr::flatten::flatten_gkr_proof_for_nds`).
-    pub fn flatten_for_verification(&self, blake: BlakeMode) -> Vec<u32> {
+    pub fn flatten_for_verification(&self, blake: BlakeMode, program: FsvProgram) -> Vec<u32> {
         let mut responses = Vec::with_capacity(32 + 32 * 2);
 
         assert_eq!(self.register_final_values.len(), 32);
@@ -160,38 +217,13 @@ impl ProgramProof {
             .expect("external challenges from one of the proofs");
         ext_challenges.flatten_into_buffer(&mut responses);
 
-        const RISC_V_CIRCUIT_TYPES: &[u8] = &[
-            ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX,
-            JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX,
-            SHIFT_BINARY_CIRCUIT_FAMILY_IDX,
-            MUL_DIV_CIRCUIT_FAMILY_IDX,
-            LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX,
-            LOAD_STORE_SUBWORD_ONLY_CIRCUIT_FAMILY_IDX,
-        ];
-
-        // risc-v proofs
-        for k in RISC_V_CIRCUIT_TYPES.iter() {
-            if let Some(compiled_circuit) = self.compiled_riscv_circuits.get(&(*k as u32)) {
-                // such setup is present, so we must at least say "0 proofs"
-                let k = *k as u32;
-                if let Some(proofs) = self.riscv_proofs.get(&k) {
-                    responses.push(proofs.len() as u32);
-                    for proof in proofs.iter() {
-                        responses.extend(
-                            ::verifier_common::gkr::flatten::flatten_gkr_proof_for_nds(
-                                proof,
-                                compiled_circuit,
-                                blake,
-                            ),
-                        );
-                    }
-                } else {
-                    responses.push(0u32);
-                }
-            } else {
-                // we skip it entirely
-            }
-        }
+        append_regions(
+            &mut responses,
+            riscv_order(program),
+            &self.riscv_proofs,
+            &self.compiled_riscv_circuits,
+            blake,
+        );
 
         if !self.inits_and_teardown_proofs.is_empty() {
             responses.push(self.inits_and_teardown_proofs.len() as u32);
@@ -210,31 +242,7 @@ impl ProgramProof {
             responses.push(0u32);
         }
 
-        // delegation proofs - we always flatten ALL of them
-        for k in DELEGATION_TYPES.iter() {
-            if let Some(proofs) = self.delegation_proofs.get(k) {
-                responses.push(proofs.len() as u32);
-                let compiled_circuit = &self.compiled_delegation_circuits[k];
-                for proof in proofs.iter() {
-                    responses.extend(::verifier_common::gkr::flatten::flatten_gkr_proof_for_nds(
-                        proof,
-                        compiled_circuit,
-                        blake,
-                    ));
-                }
-            } else {
-                responses.push(0u32);
-            }
-        }
-
-        responses.push(self.pow_challenge as u32);
-        responses.push((self.pow_challenge >> 32) as u32);
-
-        if let Some(preimage) = self.recursion_chain_preimage {
-            responses.extend(preimage.into_iter().flatten());
-        }
-
-        responses
+        self.finish_stream(responses, program, blake)
     }
 
     /// Flattens a unified-circuit `ProgramProof` into the NDS word stream the FSV consumes.
@@ -296,31 +304,22 @@ impl ProgramProof {
 
         // NOTE: no separate inits/teardowns circuit — folded into the unified circuit.
 
-        // delegation proofs. The unified statement reads a count word for EVERY delegation
-        // type unconditionally, so absent types must contribute an explicit 0 (mirroring
-        // `flatten_for_verification`) — skipping them would misalign the whole stream for
-        // proofs that don't carry all delegation circuits.
-        for k in DELEGATION_TYPES.iter() {
-            if let Some(compiled_circuit) = self.compiled_delegation_circuits.get(k) {
-                if let Some(proofs) = self.delegation_proofs.get(k) {
-                    responses.push(proofs.len() as u32);
-                    for proof in proofs.iter() {
-                        responses.extend(
-                            ::verifier_common::gkr::flatten::flatten_gkr_proof_for_nds(
-                                proof,
-                                compiled_circuit,
-                                blake,
-                            ),
-                        );
-                    }
-                } else {
-                    responses.push(0u32);
-                }
-            } else {
-                responses.push(0u32);
-            }
-        }
+        self.finish_stream(responses, FsvProgram::UnifiedRecursionLayer, blake)
+    }
 
+    fn finish_stream(
+        &self,
+        mut responses: Vec<u32>,
+        program: FsvProgram,
+        blake: BlakeMode,
+    ) -> Vec<u32> {
+        append_regions(
+            &mut responses,
+            delegation_order(program),
+            &self.delegation_proofs,
+            &self.compiled_delegation_circuits,
+            blake,
+        );
         responses.push(self.pow_challenge as u32);
         responses.push((self.pow_challenge >> 32) as u32);
 
@@ -329,5 +328,35 @@ impl ProgramProof {
         }
 
         responses
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_delegation_regions_keep_the_guest_specific_count_words() {
+        for (program, slots) in [
+            (FsvProgram::UnrolledBaseLayer, 7),
+            (FsvProgram::UnrolledRecursionLayer, 6),
+            (FsvProgram::UnifiedRecursionLayer, 6),
+        ] {
+            let mut stream = Vec::new();
+            let order = delegation_order(program);
+            append_regions(
+                &mut stream,
+                order,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                BlakeMode::Compression,
+            );
+            assert_eq!(stream, vec![0; slots]);
+            assert_eq!(&order[..6], DELEGATION_TYPES);
+            assert_eq!(
+                order.get(6).copied(),
+                (slots == 7).then_some(common_constants::SHA256_GROUP4_CSR_REGISTER)
+            );
+        }
     }
 }

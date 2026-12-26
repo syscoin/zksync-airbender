@@ -12,6 +12,7 @@ build = "build.rs"
 links = "gpu_gkr_native"
 
 [dependencies]
+sha256_group4 = { workspace = true }
 gpu_core = { workspace = true }
 gpu_ntt = { workspace = true }
 gpu_ops = { workspace = true }
@@ -31,6 +32,11 @@ prover = { workspace = true, features = ["prover"] }
 field = { workspace = true }
 
 [build-dependencies]
+cs = { workspace = true, features = ["compiler"] }
+field = { workspace = true }
+gkr_eval_ir = { workspace = true }
+gpu_gkr_compiler = { workspace = true, features = ["search"] }
+serde_json = { version = "1" }
 gpu_native_build = { workspace = true }
 
 [dev-dependencies]

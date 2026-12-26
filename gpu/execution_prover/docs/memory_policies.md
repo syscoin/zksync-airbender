@@ -1,10 +1,9 @@
 # Offline memory policies
 
-The execution prover uses offline-generated presets for device-memory arenas.
-Automatic initialization selects the largest preset that fits after reserving
-slack, context allocations and NTT tables. Callers can select an explicit preset
-through `GpuBackendConfiguration::memory_preset`; it allocates that arena or
-fails. The default is `MemoryPreset::Auto`.
+The Ext6 execution prover needs a 30 GiB arena in addition to device context,
+driver allocations and NTT tables. Both the default `MemoryPreset::Auto` and
+`MemoryPreset::GiB30` enforce this minimum. Smaller policies remain available
+for individual circuits and memory sweeps.
 
 ```rust
 use gpu_execution_prover::{
@@ -13,7 +12,7 @@ use gpu_execution_prover::{
 
 let config = ExecutionProverConfiguration {
     backend: GpuBackendConfiguration {
-        memory_preset: MemoryPreset::GiB21,
+        memory_preset: MemoryPreset::GiB30,
         ..Default::default()
     },
     ..Default::default()
@@ -21,14 +20,8 @@ let config = ExecutionProverConfiguration {
 let prover = ExecutionProver::with_configuration(config);
 ```
 
-An advanced explicit arena block count can be used with `Auto`; it remains exact
-and selects the largest policy preset no larger than that arena. Combining an
-explicit preset with an explicit block count is rejected. An arena below the
-smallest preset is rejected. Each preset must cover every circuit with the
-largest follower's complete inputs resident. Context, driver allocations and NTT tables are outside the arena.
-
-Presets select defaults only; direct proof calls may use any valid policy that
-fits the arena.
+An explicit block count is allowed only with `Auto`. It must provide at least
+30 GiB. Each policy must leave room for the next circuit's complete inputs.
 
 The sweep compares valid policy combinations, including retained-monomial
 and in-place recomputation. It uses maximum-capacity synthetic inputs, warmup

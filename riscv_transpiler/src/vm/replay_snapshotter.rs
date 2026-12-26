@@ -13,9 +13,14 @@ pub struct DelegationsCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    pub sha256_group4_calls: usize,
 }
 
 impl Counters for DelegationsCounters {
+    #[inline(always)]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -59,9 +64,14 @@ pub struct DelegationsAndFamiliesCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    pub sha256_group4_calls: usize,
 }
 
 impl Counters for DelegationsAndFamiliesCounters {
+    #[inline(always)]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -151,6 +161,7 @@ impl From<MachineCounters> for DelegationsAndFamiliesCounters {
             keccak_calls: counters[CounterType::KeccakDelegation as u8 as usize] as usize,
             keccak_f1600_calls: counters[CounterType::KeccakF1600Delegation as u8 as usize]
                 as usize,
+            sha256_group4_calls: counters[CounterType::Sha256Group4Delegation as usize] as usize,
             blake_g_function_calls: counters[CounterType::BlakeGFunctionDelegation as u8 as usize]
                 as usize,
         }
@@ -166,10 +177,15 @@ pub struct DelegationsAndUnifiedCounters {
     pub keccak_calls: usize,
     pub keccak_f1600_calls: usize,
     pub blake_g_function_calls: usize,
+    pub sha256_group4_calls: usize,
     pub cycles: usize,
 }
 
 impl Counters for DelegationsAndUnifiedCounters {
+    #[inline(always)]
+    fn bump_sha256_group4(&mut self, by: usize) {
+        self.sha256_group4_calls += by;
+    }
     #[inline(always)]
     fn bump_bigint(&mut self, by: usize) {
         self.bigint_calls += by;
@@ -250,6 +266,7 @@ impl From<MachineCounters> for DelegationsAndUnifiedCounters {
             keccak_calls: counters[CounterType::KeccakDelegation as u8 as usize] as usize,
             keccak_f1600_calls: counters[CounterType::KeccakF1600Delegation as u8 as usize]
                 as usize,
+            sha256_group4_calls: counters[CounterType::Sha256Group4Delegation as usize] as usize,
             blake_g_function_calls: counters[CounterType::BlakeGFunctionDelegation as u8 as usize]
                 as usize,
             cycles,
@@ -271,11 +288,9 @@ pub struct PartialSnapshot {
 
 pub trait ReplayBuffer<T: Sized> {
     fn new_with_snapshots_bound(bound: usize) -> Self;
-    /// # Safety
-    ///
-    /// `self.len()` must be less than the `bound` the buffer was created with by
-    /// `new_with_snapshots_bound`.
-    unsafe fn push_within_capacity_unchecked(&mut self, value: T);
+    // A delegation can record multiple reads per cycle, so the cycle limit
+    // only gives an initial capacity for the replay log.
+    fn push_record(&mut self, value: T);
     fn make_range<'a>(&'a self, range: core::ops::Range<usize>) -> Vec<&'a [T]>
     where
         T: 'a;
@@ -290,8 +305,8 @@ impl<T: Sized, A: Allocator + Default> ReplayBuffer<T> for Vec<T, A> {
         Vec::<T, A>::with_capacity_in(bound, A::default())
     }
     #[inline(always)]
-    unsafe fn push_within_capacity_unchecked(&mut self, value: T) {
-        self.push_within_capacity(value).unwrap_unchecked();
+    fn push_record(&mut self, value: T) {
+        self.push(value)
     }
     #[inline(always)]
     fn len(&self) -> usize {
@@ -375,8 +390,9 @@ impl<T: Sized, const I: usize, const O: usize> ReplayBuffer<T> for SpecBiVec<T, 
         Self::new()
     }
     #[inline(always)]
-    unsafe fn push_within_capacity_unchecked(&mut self, value: T) {
-        Self::push_unchecked_impl(self, value);
+    fn push_record(&mut self, value: T) {
+        assert!(self.total_len < I * O);
+        self.push_unchecked_impl(value)
     }
     #[inline(always)]
     fn len(&self) -> usize {
@@ -456,10 +472,7 @@ impl<C: Counters, const ROM_BOUND_SECOND_WORD_BITS: usize, MB: ReplayBuffer<(u32
 
     #[inline(always)]
     fn append_arbitrary_value(&mut self, value: u32) {
-        unsafe {
-            self.reads_buffer
-                .push_within_capacity_unchecked((value, (0u32, 0u32)));
-        }
+        self.reads_buffer.push_record((value, (0, 0)));
     }
 
     #[inline(always)]
@@ -470,11 +483,9 @@ impl<C: Counters, const ROM_BOUND_SECOND_WORD_BITS: usize, MB: ReplayBuffer<(u32
         read_timestamp: TimestampScalar,
         _write_timestamp: TimestampScalar,
     ) {
-        unsafe {
-            self.reads_buffer.push_within_capacity_unchecked((
-                read_value,
-                (read_timestamp as u32, (read_timestamp >> 32) as u32),
-            ));
-        }
+        self.reads_buffer.push_record((
+            read_value,
+            (read_timestamp as u32, (read_timestamp >> 32) as u32),
+        ));
     }
 }

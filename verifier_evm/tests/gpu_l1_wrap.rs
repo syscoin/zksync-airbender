@@ -7,14 +7,12 @@ use prover::gkr::prover::OperationMode;
 use prover::gkr::prover_config::{ProofProfile, WhirInternalRound};
 use prover::gkr::whir::coset_commit::CosetByCosetBaseCommitment;
 use prover::merkle_trees::keccak256_for_everything_tree::Keccak256MerkleTreeWithCap;
-use riscv_transpiler::elf::{read_elf_from_path_with_rom, ElfReadMode};
 use setups::unrolled_circuits::{
     unified_reduced_machine_proth120_2_21, unified_reduced_machine_proth120_2_22,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use verifier_common::fsv_binaries::{BlakeMode, FsvDescriptor, FsvExit, FsvProfile, FsvProgram};
 use verifier_evm::encoding::{encode_single_tx, FormatParams};
 use worker::Worker;
 
@@ -165,7 +163,6 @@ fn alternate_case(case: WrapCase) {
         .arg("--proof")
         .arg(compression)
         .args(["--soundness-mode", mode.cli_name()])
-        .args(["--gpu-memory-preset", "21gib"])
         .env("AB_PESSIMISTIC_L1_WHIR_SCHEDULE", schedule_path)
         .arg("--output-dir")
         .arg(&data)
@@ -180,21 +177,8 @@ fn alternate_case(case: WrapCase) {
 
     let bundle = common::load_bundle(data.join("proof.json.zlib"));
     assert_eq!(bundle.proof.whir_proof.whir_schedule, config.whir_schedule);
-    let guest = FsvDescriptor {
-        soundness_mode: mode,
-        profile: FsvProfile::L1Wrap,
-        program: FsvProgram::UnifiedRecursionLayer,
-        blake: BlakeMode::BlakeSpecialOpcodes,
-        exit: FsvExit::Plain,
-    };
-    let image = read_elf_from_path_with_rom(
-        &root
-            .join("tools/gkr_verifier/full_statement_verifiers")
-            .join(guest.relative_path()),
-        ElfReadMode::Legacy,
-        guest.profile.rom(),
-    )
-    .unwrap();
+    // SYSCOIN: This archived proof commits to the original wrap image.
+    let image = common::wrap_image(mode);
     let binary = image.flattened_binary.as_ref().unwrap();
     let final_pc = trace_and_split::setups::program_setups::find_binary_exit_point(binary);
     let OperationMode::SingleChunk {
