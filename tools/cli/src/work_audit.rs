@@ -33,14 +33,15 @@ pub(super) fn prove(
     }
     once(dir, || {
         let mut prover = ProgramProver::new(source, config)?;
-        let (artifact, inventory) =
-            prover.prove_words_with_inventory(batch_id, input_words, MAX_EVENTS, QUOTA)?;
+        let (artifact, inventory, history) =
+            prover.prove_words_with_history(batch_id, input_words, MAX_EVENTS, QUOTA)?;
         let report = json!({
             "schema": "ff09-cpu-work-v1",
             "batch_id": artifact.batch_id,
             "program_bin_keccak": hex::encode(artifact.program_bin_keccak),
             "program_text_keccak": hex::encode(artifact.program_text_keccak),
             "inventory": report(&inventory)?,
+            "history_le": history,
         });
         Ok((artifact, report))
     })?;

@@ -305,6 +305,38 @@ output exists in a complete history with a shared permanent marker.
 counter identities for faithful linked reports and nonwrapping counters.
 Neither result reconstructs the archived GPU launch history.
 
+#### Checking the CPU history
+
+With `pow_audit`, the single-use CLI path includes `history_le` in the
+private work report. It retains both 128-byte program arrays, all
+256 bytes of artifact image slots, the untagged 16-byte state, the
+verifier's tagged 16-byte meter and one frame per launch. Each array
+contains bytes in little-endian order. The App frame has the 8-byte
+batch ID and 32 computed program bytes. Recursive frames have 16 more
+bytes for the inherited registers, read before the chain is updated.
+The recorder keeps every Unified launch even when program bytes repeat.
+
+From this directory, check the published report with
+
+```sh
+python3 -IB check.py --kernel --work-history "$SCOPE/ff09-attempt/complete/work.json"
+```
+
+[HistoryFrames](proofs/NativeWorkHistoryFrames.lean) checks the registered
+program sequence, each inherited count against the preceding components,
+and the terminal meter against all components. The compact image alone
+cannot give the number of repeated launches. The two Unified machine
+entries have distinct identities. Use [the program hashes](trusted_programs.py)
+to resolve their roles independently of registry storage order.
+
+The checker reads the history projection and memory component counts.
+Its result is limited to these fields. The mapping to a reservation,
+dispatches, caller log, terminal proof and deployment remains necessary.
+The Rust history tests use registered end parameters and the actual
+recursion chain and NC1 encoders with test component counts. Their
+`ff09-history-shape-v1` output is accepted only in the separate
+`example` mode of [inspect_history.lean](inspect_history.lean).
+
 #### Library callers
 
 For one fresh Standard CPU chain, enable `prover_pipeline/pow_audit`

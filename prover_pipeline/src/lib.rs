@@ -27,6 +27,8 @@
 mod artifact;
 mod guests;
 #[cfg(feature = "pow_audit")]
+pub mod work_history;
+#[cfg(feature = "pow_audit")]
 pub mod work_schedule;
 pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
 use guests::{fsv_input, FsvPrograms};
@@ -909,6 +911,8 @@ fn advance_standard_stages(
         new_proof.set_recursion_chain(&state.chain);
 
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, end_params);
         record_chain_layer(&mut state.chain, SetupMachine::UnrolledReduced, &end_params)
             .unwrap_or_else(|error| panic!("unrolled recursion layer: {error}"));
         state.chain_end_params.push(end_params);
@@ -946,6 +950,8 @@ fn advance_standard_stages(
     state.timings.unified_recursion_ms.push(elapsed_ms(start));
     bridge_proof.set_recursion_chain(&state.chain);
     let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
+    #[cfg(feature = "pow_audit")]
+    work_history::finish(batch_id, bridge_end_params);
     record_chain_layer(&mut state.chain, SetupMachine::Unified, &bridge_end_params)
         .unwrap_or_else(|error| panic!("bridge layer: {error}"));
     state.chain_end_params.push(bridge_end_params);
@@ -980,6 +986,8 @@ fn advance_standard_stages(
         state.timings.unified_recursion_ms.push(elapsed_ms(start));
         new_proof.set_recursion_chain(&state.chain);
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, end_params);
         record_chain_layer(&mut state.chain, SetupMachine::Unified, &end_params)
             .unwrap_or_else(|error| panic!("unified recursion round {rounds}: {error}"));
         // The history lists repeated rounds of the final program once; the chain counts them.
@@ -1035,6 +1043,8 @@ fn advance_standard_stages(
 fn record_work(proof: &ProgramProof, recursive: bool) {
     use full_statement_verifier::native_count::Count;
     use work::Family;
+    // set_recursion_chain overwrites the inherited registers.
+    work_history::dispatched(|| recursive.then(|| proof.recursion_chain_state()));
     work::finish(|| {
         let mut lookups = Vec::new();
         for (&id, proofs) in &proof.riscv_proofs {
@@ -1275,6 +1285,22 @@ impl ProgramProver {
         Ok((artifact, inventory))
     }
 
+    /// Preserve the distinct trusted and artifact arrays, and the actual
+    /// LE32 parameters of every FF09 launch before collapsing loop repeats.
+    /// Use only inside a fresh single-use work reservation.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_history(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Inventory, work_history::History), String> {
+        work_history::capture(batch_id, || {
+            self.prove_words_with_inventory(batch_id, input_words, max_events, quota)
+        })
+    }
+
     /// Prove `input_words` from the base layer to the configured target.
     pub fn prove_words(
         &mut self,
@@ -1307,6 +1333,8 @@ impl ProgramProver {
         log::info!("base layer proved ({program_cycles} cycles)");
 
         let base_end_params = compute_end_params(&setups, proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, base_end_params);
         let state = RecursionState {
             stage: ProofTarget::Base,
             l1: None,
@@ -1800,6 +1828,8 @@ fn verify_against_chain(
     .map_err(|error| format!("NativeVerificationFailed: {error}"))?;
     let (expected_digest, expected_state) = expected_chain.record();
     ensure_recursion_chain_binds_program(&output, &expected_digest)?;
+    #[cfg(feature = "pow_audit")]
+    let tagged_meter = chain_state;
     let (chain_state, components) =
         full_statement_verifier::native_count::Count::decode(chain_state);
     ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
@@ -1808,6 +1838,8 @@ fn verify_against_chain(
         full_statement_verifier::native_count::Count::programs(chain_state) as usize,
         components as usize,
     );
+    #[cfg(feature = "pow_audit")]
+    work_history::verified(artifact, expected, chain_state, tagged_meter);
     log::info!(
         "NC1 components={components} programs={}",
         full_statement_verifier::native_count::Count::programs(chain_state)

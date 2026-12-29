@@ -437,8 +437,8 @@ def check_chain(source, ordered, pipeline):
             "const QUOTA: Quota = Quota { lookups: 54, components: 54, programs: 5, };",
             "config.validate()?;", "if config.backend != ProverBackend::Cpu",
             "once(dir, || { let mut prover = ProgramProver::new(source, config)?;",
-            "prover.prove_words_with_inventory(batch_id, input_words, MAX_EVENTS, QUOTA)?;",
-            '"inventory": report(&inventory)?', "Ok((artifact, report))",
+            "prover.prove_words_with_history(batch_id, input_words, MAX_EVENTS, QUOTA)?;",
+            '"inventory": report(&inventory)?', '"history_le": history', "Ok((artifact, report))",
             'let marker = dir.join("ff09-attempt"); fs::create_dir(&marker)?; parent.sync_all()?;',
             "let (proof, work) = run()?;", 'write_json(&pending.join("work.json"), &work)?;',
             'write_json(&pending.join("proof.json"), &proof)?;', "File::open(&pending)?.sync_all()?;",
@@ -513,6 +513,34 @@ def check_chain(source, ordered, pipeline):
 def check_cpu_pipeline(source, ordered):
     """Check the standard program loop and the two paths into the CPU proof queue."""
     pipeline = source("prover_pipeline/src/lib.rs")
+    require(pipeline.count("work_history::finish(") == 4, "one history frame per stage")
+    ordered(pipeline, "FF09 launch observations",
+            "record_work(&new_proof, true);", "new_proof.set_recursion_chain(&state.chain);",
+            "compute_end_params(&new_setups, new_proof.final_pc);", "work_history::finish(batch_id, end_params);",
+            "record_work(&bridge_proof, true);", "bridge_proof.set_recursion_chain(&state.chain);",
+            "compute_end_params(&bridge_setups, bridge_proof.final_pc);",
+            "work_history::finish(batch_id, bridge_end_params);",
+            "record_work(&new_proof, true);", "new_proof.set_recursion_chain(&state.chain);",
+            "compute_end_params(&new_setups, new_proof.final_pc);", "work_history::finish(batch_id, end_params);",
+            "if state.chain_end_params.last() != Some(&end_params)",
+            "fn record_work(", "work_history::dispatched(|| recursive.then(|| proof.recursion_chain_state()));",
+            "pub fn prove_words_with_history(", "work_history::capture(batch_id, || {",
+            "self.prove_words_with_inventory(batch_id, input_words, max_events, quota)",
+            "record_work(&proof, false);", "compute_end_params(&setups, proof.final_pc);",
+            "work_history::finish(batch_id, base_end_params);",
+            "fn verify_against_chain(", "let tagged_meter = chain_state;", "Count::decode(chain_state);",
+            "ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;",
+            "work_history::verified(artifact, expected, chain_state, tagged_meter);")
+    ordered(source("prover_pipeline/src/work_history.rs"), "checked pipeline history",
+            "j.prior.replace(prior())", "if let Some(prev) = j.prior.take()", "j.frames.push((id, end, prev));",
+            "trusted: layers_end_params(expected)", "artifact: artifact.chain_end_params.clone()",
+            "slots: artifact.chain.end_params().to_vec()", "self.frames.len() != count",
+            "request != batch", "end != trusted[i.min(3)]", "let mut row = request.to_le_bytes().to_vec();",
+            "row.extend(words(&end));", "row.extend(words(&registers));",
+            "trusted_layers: words(trusted.as_flattened())", "artifact_layers: words(artifact.as_flattened())",
+            "slots: words(slots.as_flattened())", "state: words(&state)", "meter: words(&meter)",
+            "ACTIVE.set(Some(Journal::default()));", "let _reset = Reset;", "let (result, inventory) = f()?;",
+            ".checked(id, inventory.attempts.memory.len())?;")
     check_chain(source, ordered, pipeline)
     standard = pipeline.partition("fn advance_standard_stages(")[2].partition("fn unified_recursion_has_converged(")[0]
     require(standard.count("backend.prove(ProveRequest {") == 3, "standard recursion proof sites")

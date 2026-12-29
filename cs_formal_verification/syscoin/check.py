@@ -190,6 +190,8 @@ def main():
                    help="check worker interleaving, verification record and host draw")
     p.add_argument("--archive-reader", type=Path,
                    help="compare the native and NC4 read log for the historical 320-transfer shape")
+    p.add_argument("--work-history", type=Path,
+                   help="check the FF09 audit work.json pipeline and launch frame projection")
     args = p.parse_args()
     traces = []
     for role, packets_file, directory in args.archive_events:
@@ -306,6 +308,9 @@ def main():
             print(run(["lean", "-j1", "-s262144", "-DwarningAsError=true", "--run",
                        ROOT / "inspect_reader.lean", ROOT.parent.parent / "fixtures/native/erc20_320.le32",
                        args.archive_reader.resolve()], cwd=workspace, env=env), end="", flush=True)
+        if args.work_history is not None:
+            print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_history.lean",
+                       "work", args.work_history.resolve()], cwd=workspace, env=env), end="", flush=True)
         if streams:
             print(run(["lean", "-j1", "-s1048576", "-DwarningAsError=true", "--run",
                        ROOT / "inspect_stream.lean", *streams], cwd=workspace, env=env),
