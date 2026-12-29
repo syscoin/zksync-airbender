@@ -2562,6 +2562,15 @@
     "memory_cap",
     "two_jobs"
   ],
+  "NativeWorkMatches": [
+    "consumed",
+    "stage_matches",
+    "reversed",
+    "projection",
+    "quota",
+    "fixture",
+    "winner_examples"
+  ],
   "NativeWorkMean": [
     "service",
     "single_bracket"
@@ -2625,6 +2634,19 @@
     "scanned",
     "parallel",
     "discarded"
+  ],
+  "NativeWorkSlots": [
+    "slots_spec",
+    "dispatch_spec",
+    "dispatch_linked",
+    "exactly_once",
+    "chain_coverage",
+    "chain_spec",
+    "totals_spec",
+    "run_spec",
+    "accepted_run",
+    "fixture_slots",
+    "slot_examples"
   ],
   "NativeWorkStopRule": [
     "prefix_injective"

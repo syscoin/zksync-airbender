@@ -399,26 +399,83 @@ def check_geometry(pinned, source, ordered, shapes):
     print("PASS 16 family widths and position counts, register and PC boundaries, standard CPU worker limits")
 
 
+def check_chain(source, ordered, pipeline):
+    """Trace the opt-in chain inventory from the CPU caller to the final NC1 check."""
+    for package, feature in (("prover_pipeline", "prover/pow_audit"),
+                             ("prover", "transcript/pow_audit"), ("transcript", "pow")):
+        ordered(source(package + "/Cargo.toml"), package + " audit feature",
+                "[features]", f'pow_audit = ["{feature}"]')
+    ordered(source("transcript/src/pow_chain.rs"), "CPU job and stage markers",
+            "pub type Slot = (Family, usize);", "thread_local! { pub(super) static JOB:",
+            "impl Drop for JobScope", "JOB.set(self.previous);", "pub fn job_scope(",
+            "super::audit::start_job();", "previous: JOB.replace(Some(_slot())),", "pub fn committed(",
+            "super::audit::mark(|| Marker::Committed(_bins()));",
+            "fn at(i: usize)", "0 => Self::App, 1 => Self::Unrolled, 2 => Self::Bridge, _ => Self::Loop(i - 3),",
+            "mark(|| Marker::Begin(stage));", "mark(|| Marker::Finish(proof()));",
+            "mark(|| Marker::Verified(programs, components));")
+    ordered(pipeline, "checked CPU proof and verification",
+            "fn validate_native_profile(", "if target != ProofTarget::RecursionUnified "
+            "|| mode != SoundnessMode::EthproofsSoundnessCalc || !exit.is_plain()",
+            "validate_native_profile(self.target, self.soundness_mode, self.compression_exit)",
+            "fn record_work(", "work::finish(|| {",
+            "for (&id, proofs) in &proof.riscv_proofs { for (n, p) in proofs.iter().enumerate() { "
+            "lookups.push(((Family::Machine(id), n), p.lookup_challenges_pow_nonce));",
+            "for (n, p) in proof.inits_and_teardown_proofs.iter().enumerate() { "
+            "lookups.push(((Family::Standalone, n), p.lookup_challenges_pow_nonce));",
+            "for (&id, proofs) in &proof.delegation_proofs { for (n, p) in proofs.iter().enumerate() { "
+            "lookups.push(((Family::Delegation(id), n), p.lookup_challenges_pow_nonce));",
+            "memory: proof.pow_challenge, lookups, inherited: recursive.then(|| { "
+            "let (state, components) = Count::decode(proof.recursion_chain_state()); "
+            "(Count::programs(state) as usize, components as usize)",
+            "pub fn verify(", "validate_artifact_chain(artifact)?;", "verify_against_chain(",
+            '#[cfg(feature = "pow_audit")] pub fn prove_words_checked(',
+            "if !matches!(self.backend, BackendImpl::Cpu(_))", "self.config.validate()?;",
+            "audit::capture(max_events, || { let artifact = self.prove_words(batch_id, input_words)?; "
+            "self.verify(&artifact)?; Ok::<_, String>(artifact) })", "let artifact = result?;",
+            "let attempts = log .checked_chain(quota)", "Ok((artifact, attempts))",
+            "fn verify_against_chain(", "ProofTarget::RecursionUnified => native_verify_unified_in_mode(",
+            "ensure_recursion_chain_binds_program(&output, &expected_digest)?;",
+            "let (chain_state, components) = full_statement_verifier::native_count::Count::decode(chain_state); "
+            "ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?; "
+            '#[cfg(feature = "pow_audit")] work::verified( '
+            "full_statement_verifier::native_count::Count::programs(chain_state) as usize, components as usize, );",
+            "Ok(output)")
+    ordered(source("full_statement_verifier/src/program_proof.rs"), "inherited NC1 registers",
+            "fn recursion_chain_state(", "core::array::from_fn(|i| self.register_final_values[26 + i].value)")
+    ordered(source("full_statement_verifier/src/native_count.rs"), "NC1 program and component counts",
+            "V1: u32 = 0xe601_0000;", "MAX_COMPONENTS: u32 = (1 << 12) - 1;", "MAX_PROGRAMS: u32 = 10;",
+            "fn programs(", "let mut n = 1 + milestones.num_proofs(); for &repeat in &state[..3] { "
+            "assert!(repeat <= MAX_PROGRAMS - n); n += repeat; } n", "fn decode(",
+            "assert_eq!(word & 0xffff_0000, V1); state[3] &= 15; let n = (word >> 4) & 0xfff; "
+            "assert!(n >= Self::programs(state) && n <= MAX_COMPONENTS); (state, n)")
+
+
 def check_cpu_pipeline(source, ordered):
     """Check the standard program loop and the two paths into the CPU proof queue."""
     pipeline = source("prover_pipeline/src/lib.rs")
+    check_chain(source, ordered, pipeline)
     standard = pipeline.partition("fn advance_standard_stages(")[2].partition("fn unified_recursion_has_converged(")[0]
     require(standard.count("backend.prove(ProveRequest {") == 3, "standard recursion proof sites")
+    require(pipeline.count("work::begin(") == pipeline.count("record_work(&") == 4, "four Standard stage sites")
     ordered(pipeline, "standard program inventory",
             "self.prover.commit_memory_and_prove(", "program_prover::assemble_program_proof(&artifacts, result);",
             "state = advance_standard_stages(backend, fsv, state, target, batch_id);",
-            "fn advance_standard_stages(", "if state.input_is_base {", "backend.prove(ProveRequest {",
-            "kind: ExecutionKind::Unrolled, machine: MachineType::Reduced,", "state.input_is_base = false;",
-            "let bridge =", "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "fn advance_standard_stages(", "if state.input_is_base {", "FsvProgram::UnrolledBaseLayer",
+            "work::begin(work::Stage::Unrolled);", "backend.prove(ProveRequest {",
+            "kind: ExecutionKind::Unrolled, machine: MachineType::Reduced,", "record_work(&new_proof, true);",
+            "state.input_is_base = false;", "let bridge =", "FsvProgram::UnrolledRecursionLayer",
+            "work::begin(work::Stage::Bridge);", "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "record_work(&bridge_proof, true);", "FsvProgram::UnifiedRecursionLayer",
             "let mut rounds = 0usize;", "loop { let nd_words = fsv_input(final_guest, &setups, &proof);",
-            "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "work::begin(work::Stage::Loop(rounds));", "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "record_work(&new_proof, true);",
             "record_chain_layer(&mut state.chain, SetupMachine::Unified, &end_params)",
             "rounds += 1; proof = new_proof; setups = new_setups;",
             "if unified_recursion_has_converged(&proof) { break; }", "shape < before,",
             "fn unified_recursion_has_converged(", "riscv == 1 && delegation == 1",
-            "pub fn prove_words(", "self.backend.as_dyn().prove(ProveRequest {",
+            "pub fn prove_words(", "work::begin(work::Stage::App);", "self.backend.as_dyn().prove(ProveRequest {",
             "kind: ExecutionKind::Unrolled, machine: MachineType::FullUnsigned,",
-            "input_is_base: true,", "let state = advance_to_target(")
+            "record_work(&proof, false);", "input_is_base: true,", "let state = advance_to_target(")
 
     # The outer vector counts sequences. The inner vector holds each sequence's coset caps.
     base = "execution_prover/src/prover/baby_bear/"
@@ -468,8 +525,16 @@ def check_cpu_pipeline(source, ordered):
     proof = source("cpu_execution_prover/src/jobs/baby_bear/proof.rs")
     require(proof.count("prove_configured_with_gkr_with_storage_and_backend::<") == 1, "CPU proof call count")
     ordered(proof, "CPU proof mode",
-            "let proof = prove_configured_with_gkr_with_storage_and_backend::<",
-            "Blake2sTranscript,", "OperationMode::MultipleChunks,", "ProofResult { batch_id, circuit_type, sequence_id,")
+            "let _job = ::prover::transcript::pow::chain::job_scope(|| {", "let family = match circuit_type {",
+            "CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => Family::Standalone,",
+            "CircuitType::Unrolled(kind) => Family::Machine(u32::from(kind.get_family_idx())),",
+            "CircuitType::Delegation(kind) => Family::Delegation(kind as u32),",
+            "(family, sequence_id) }); let config = precomputations.config(profile);",
+            "let (witness, top_bits) = build_witness(", "let proof = prove_configured_with_gkr_with_storage_and_backend::<",
+            "Blake2sTranscript,", "OperationMode::MultipleChunks,",
+            "let committed = join_memory_caps(&memory_caps, config.lde_factor(), config.cap_size);",
+            "assert!( proof.whir_proof.memory_commitment.commitment.cap.cap == committed.cap,",
+            "ProofResult { batch_id, circuit_type, sequence_id,")
     ordered(source("program_prover/src/proof_assembly.rs"), "program proof assembly",
             "result .circuit_families_proofs .into_iter() .map(|(family_idx, proofs)| (family_idx as u32, proofs))",
             "let proof = ProgramProof { riscv_proofs,", "inits_and_teardown_proofs: result.inits_and_teardowns_proofs,",
@@ -501,6 +566,12 @@ def check_search(source, ordered):
             "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(",
             "inits_and_teardowns_memory_caps.is_empty()", "fs_transform_unified(",
             "let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else {",
+            "::prover::transcript::pow::chain::committed(|| {",
+            "let mut bins = vec![(Family::Standalone, inits_and_teardowns_memory_caps.len())]; "
+            "for (&family, sequences) in circuit_families_memory_caps { "
+            "bins.push((Family::Machine(u32::from(family)), sequences.len())); } "
+            "for (&id, sequences) in delegation_circuits_memory_caps { "
+            "bins.push((Family::Delegation(id), sequences.len())); } bins }); "
             "Blake2sTranscript::search_pow_for_memory(",
             "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, || {",
             "circuit_families_memory_caps .values() .chain(delegation_circuits_memory_caps.values()) "
@@ -542,13 +613,19 @@ def check_search(source, ordered):
     require(search.count("Self::pow_challenge_matches(") == 2, "CPU predicate call sites")
     require(search.count("audit::passing_candidate(") == 1, "CPU passing candidate count site")
     ordered(search, "CPU serial and worker search",
+            '#[path = "pow_chain.rs"] pub mod chain;',
             "BLAKE2S_NO_RESULT: u64 = u64::MAX;", "BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;",
             "impl Drop for WorkScope", "ROLE.set(self.previous);",
             "pub fn lookup_scope()", "ROLE.replace(Role::Lookup)",
             "pub fn whir_scope()", "ROLE.replace(Role::Whir)",
             "fn start(", "if index == log.limit { log.truncated = true; return; }",
-            "log.starts.push(Start {", "caller: std::thread::current().id(),", "workers: worker.num_cores,",
+            "log.starts.push(Start {", "caller: std::thread::current().id(), job: chain::JOB.get(),",
+            "workers: worker.num_cores,",
             "let role = role();", "starts[index].role = role;",
+            "fn start_job()", "if log.jobs == log.limit { log.truncated = true; } else { log.jobs += 1; }",
+            "fn mark(", "if ACTIVE.lock().unwrap().is_none() { return; } let marker = make();",
+            "if log.markers.len() == log.limit { log.truncated = true; } else { "
+            "log.markers .push((log.starts.len(), log.events.len(), marker)); }",
             "if let Some(log) = ACTIVE.lock().unwrap().as_mut() { "
             "if log.events.len() == log.limit { log.truncated = true; } else {",
             ".find(|s| s.caller == caller && s.report.is_none())",
@@ -558,6 +635,7 @@ def check_search(source, ordered):
             "limit: max_events,", "let _reset = Reset; let value = run();",
             "if log.truncated { return Err(CaptureError::Truncated); }",
             "let counts = reconcile(&events, before, snapshots())?;",
+            "markers: std::mem::take(&mut log.markers), jobs: log.jobs,",
             "let c = &mut counts[report.bits as usize];", "for n in &report.prefixes",
             "c.candidates.checked_add(*n).ok_or(CountMismatch)?;",
             "c.passing_candidates += report.passing_nonces.iter().flatten().count() as u64;",
@@ -571,7 +649,31 @@ def check_search(source, ordered):
             "if !quota.fits(&attempts) { return Err(AttemptError::OverBudget); } Ok((value, attempts))",
             "fn position(", "let chunk = nonce / size;",
             "(chunk % workers) as usize, (chunk / workers) * size + nonce % size,",
-            "fn issued(", "index < self.prefixes[worker]", "pub fn checked_attempts(",
+            "fn issued(", "index < self.prefixes[worker]",
+            "pub fn checked_chain(", "let attempts = self.checked_attempts()?; "
+            "if !quota.fits(&attempts) { return Err(AttemptError::OverBudget); }",
+            "Verified(programs, components)), stages)) = self.markers.split_last()",
+            "if *end != self.starts.len() || *events != self.events.len() || self.jobs != attempts.lookups "
+            "|| *programs < 4 || *programs != attempts.memory.len() || *components != attempts.lookups "
+            "|| stages.len() != programs.checked_mul(3).ok_or(InvalidChain)? { return Err(InvalidChain); }",
+            "for (i, stage) in stages.chunks_exact(3).enumerate()",
+            "[(first, _, Begin(tag)), (caps, before, Committed(bins)), (next, after, Finish(proof))]",
+            "if *tag != chain::Stage::at(i) || *first != cursor || first != caps "
+            "|| proof.inherited != (i != 0).then_some((i, total)) { return Err(InvalidChain); }",
+            "for &(family, count) in bins", "!(0..count).all(|j| slots.insert((family, j)))",
+            "if slots.len() != attempts.memory[i].components { return Err(InvalidChain); }",
+            "for &(slot, nonce) in &proof.lookups { if !slots.remove(&slot) { return Err(InvalidChain); } "
+            "expected.insert(slot, Some(nonce)); } let mut memory = Some(proof.memory);",
+            "for start in &self.starts[cursor..*next]", "let index = start.report.ok_or(InvalidChain)?;",
+            "if index >= *after || start.verification.ok_or(InvalidChain)? < *before { return Err(InvalidChain); }",
+            "match (start.role, start.job) { (Role::Memory(_), None) if memory.take() == Some(report.winner) => {} "
+            "(Role::Lookup, Some(slot)) if memory.is_none() && expected.get_mut(&slot).and_then(Option::take) "
+            "== Some(report.winner) => {} (Role::Whir, Some(slot)) if expected.get(&slot) == Some(&None) => {} "
+            "_ => return Err(InvalidChain),",
+            "if memory.is_some() || !slots.is_empty() || expected.values().any(Option::is_some) "
+            "{ return Err(InvalidChain); } total += proof.lookups.len(); cursor = *next; } "
+            "if cursor != *end || total != *components { return Err(InvalidChain); } Ok(attempts)",
+            "pub fn checked_attempts(",
             "for s in &self.starts", "s.report.ok_or(Incomplete)?", "s.verification.ok_or(Incomplete)?",
             "seed != &s.seed", "check >= end", "nonce == report.winner", "finalizers[check] = true;",
             "1..=Worker::MAX_WORKER_SIZE", "report.prefixes.len() != workers",

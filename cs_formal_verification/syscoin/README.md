@@ -240,12 +240,42 @@ calls only and supplies no evidence about GPU execution.
 
 ### Checking the attempted inventory
 
-With `transcript/pow_audit` enabled, wrap **one entire isolated CPU run**
-in [`capture_checked`](../../transcript/src/pow.rs). Keep retries inside
-the closure, join all callers and defer publishing any result until it
-returns `Ok`. For the example above, the three limits are
-`Quota { lookups: 54, components: 54, programs: 5 }`. The event capacity
-is a separate storage limit. Exhausting it invalidates the capture.
+For one fresh Standard CPU chain, enable `prover_pipeline/pow_audit`
+and use [`ProgramProver::prove_words_checked`](../../prover_pipeline/src/lib.rs).
+It opens a process-wide capture before the application starts, runs
+through the last Unified round and verifies the artifact in the same
+capture. Start in an isolated process with all previous callers joined.
+Publish only the returned artifact. For the example above use
+
+```rust
+let quota = prover::transcript::pow::audit::Quota {
+    lookups: 54,
+    components: 54,
+    programs: 5,
+};
+let (artifact, attempts) = session.prove_words_checked(batch_id, input_words, max_events, quota)?;
+```
+
+`max_events` separately limits events, starts, job entries and chain
+markers. Exhaustion fails the capture. The quota is an upper bound.
+The checker requires the actual totals to agree with the verified NC1
+counters even when the quota has spare capacity.
+
+The [stage markers](../../transcript/src/pow_chain.rs) distinguish the
+application, the unrolled verifier, the bridge and each numbered Unified
+round. The [CPU worker](../../cpu_execution_prover/src/jobs/baby_bear/proof.rs)
+counts entry before preparing the witness. Each lookup must consume a
+distinct (family, sequence index) in the current program and match its
+proof nonce. A WHIR search needs a previous lookup for the same slot.
+Workers may interleave. A second memory search, an abandoned job, a
+missing result or a repeated slot invalidates the chain. Each recursive
+guest's registers 26–29 must carry exactly the preceding totals.
+
+The lower-level [`capture_checked`](../../transcript/src/pow.rs) checks
+aggregate quotas for a caller-supplied closure. Keep retries inside
+that closure and join all callers. No capture covers earlier processes,
+external retries or the prefix of a resumed artifact. A retry of
+`prove_words_checked` starts a new accounting interval.
 
 The [execution prover](../../execution_prover/src/prover/baby_bear/proof_artifacts.rs)
 supplies the number of committed sequences when the memory search starts.
@@ -270,12 +300,19 @@ projection. All 42 memory challenge words match. This replay measures
 only the selected terminal draws. It cannot recover the historical
 worker schedule or the earlier programs.
 
-[`fixture_exact`](proofs/NativeWorkDispatch.lean) links committed sequence
-indices, cached and replayed dispatches, uniquely completed jobs and the
-decoded receipt. If those occurrences match, the five-program example
-uses all 54 lookup places and all five memory places. Even one additional
-start exceeds that inventory. Equal seeds or repeated recursion program
-identities do not merge starts.
+[`accepted_run`](proofs/NativeWorkSlots.lean) checks sequence keys across
+the committed caps, cached and replayed jobs, completed slots and
+decoded layer bins. It proves each prefix total and the final count,
+preserving repeated layers. [`Matches.projection`](proofs/NativeWorkMatches.lean)
+derives the lookup and memory launch permutation by consuming the
+recorded winners. [`Matches.fixture`](proofs/NativeWorkMatches.lean)
+then proves that the 54-component, five-program case leaves no capacity
+for even one additional launch in this projection.
+
+These results require complete capture boundaries, the actual decoded
+slots and faithful reporting of the winner for each job. Matching the
+nonce on a slot does not independently rederive its input seed or prove
+the row multisets for that trace.
 
 [`output_spec`](proofs/NativeWorkAdmission.lean) proves that checking the
 grouped totals agrees with reserving each launch in order. The
