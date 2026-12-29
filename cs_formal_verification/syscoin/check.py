@@ -190,6 +190,13 @@ def main():
                        action="append", nargs=7, default=[],
                        metavar=("LE32", "NC4", "REGISTERS", "COUNTS", "CARRIER", "READER", "STEPS"),
                        help=f"check the same {profile} return against both verifier logs")
+        p.add_argument(option + "-recording", dest=profile + "_recording", type=Path,
+                       action="append", nargs=9, default=[],
+                       metavar=("LE32", "NC4", "REGISTERS", "COUNTS", "CARRIER", "READER", "STEPS",
+                                "STARTS", "SUFFIX"),
+                       help=f"compare {profile} return files with the CPU and verifier cursors")
+    p.add_argument("--guest-sample", type=Path, action="append", default=[],
+                   help="one-block statement directory, requires --guest")
     p.add_argument("--archive-probes", action="append", nargs=3, default=[],
                    metavar=("ROLE", "PREFIXES", "PACKETS"),
                    help="check a fresh terminal search by role, comma-separated counts and raw file")
@@ -222,7 +229,7 @@ def main():
     transcripts = []
     for mode in ("release", "archive"):
         for files in (getattr(args, mode + "_stream") + getattr(args, mode + "_transcript") +
-                      getattr(args, mode + "_steps")):
+                      getattr(args, mode + "_steps") + getattr(args, mode + "_recording")):
             full, wire, registers, counts, carrier = (f.stat().st_size for f in files[:5])
             if not (4 <= full <= 2**21 and full % 4 == 0 and 9 <= wire <= 2**21 and
                     (registers, counts, carrier) == (64, 16, 33)):
@@ -231,8 +238,12 @@ def main():
             if len(files) >= 6:
                 if not 0 < files[5].stat().st_size <= 2**21:
                     p.error("Expected bounded verifier read records")
-                if len(files) == 7 and files[6].stat().st_size != 214792:
+                if len(files) >= 7 and files[6].stat().st_size != 214792:
                     p.error("Expected the two-slot verifier action log")
+                if len(files) == 9:
+                    starts = files[7].stat().st_size
+                    if not 0 < starts <= 1890 * 52 or starts % 52 or files[8].stat().st_size != 5732:
+                        p.error("Expected complete start rows and a two-slot CPU suffix")
                 transcripts.append(group)
             else:
                 streams.extend(group)
@@ -245,7 +256,16 @@ def main():
             replays.extend([mode, wire.resolve(), registers.resolve(), carrier.resolve()])
     if args.input and args.guest is None:
         p.error("--input requires --guest")
+    if args.guest_sample and args.guest is None:
+        p.error("--guest-sample requires --guest")
+    samples = [d.resolve(strict=True) for d in args.guest_sample]
     tapes = [f.resolve(strict=True) for f in args.input]
+    for d in samples:
+        for name, size in [("preimage.bin", 128), ("packed.bin", 304),
+                           ("public-input.bin", 32), ("registers.bin", 32)]:
+            if (d / name).stat().st_size != size:
+                p.error(f"Expected {size} bytes in {name}")
+        tapes.append((d / "words.le32").resolve(strict=True))
     blobs = read_guest(args.guest) if args.guest is not None else None
     workspace = args.lean.resolve(strict=True)
     inventory = json.loads((ROOT / "roots.json").read_text())
@@ -344,6 +364,10 @@ def main():
                   end="", flush=True)
         if blobs is not None:
             check_guest(blobs, Path(temp), workspace, env, tapes)
+            for d in samples:
+                print(run(["lean", "-j1", "-s524288", "-DwarningAsError=true", "--run",
+                           ROOT / "inspect_sample.lean", Path(temp) / "app.bin",
+                           Path(temp) / "app.text", d], cwd=workspace, env=env), end="", flush=True)
             check_programs(Path(temp), workspace, env)
         else:
             print("SKIP compiled guest inventory (supply --guest DIRECTORY)")

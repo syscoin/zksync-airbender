@@ -1,4 +1,4 @@
-import NativeWorkTerminalChecks
+import NativeWorkCursorEvidence
 
 /-! Compare an independent full return and the NC4 reader. Settlement
 provenance and the batch statement must be checked by the caller. -/
@@ -10,7 +10,8 @@ private def bytes (file : String) : IO Buf := do
   let data ← IO.FS.readBinFile file
   return data.data.toList.map UInt8.toBitVec
 
-private def compareReturn (mode input wireFile regs meter typed : String) (reader steps : Option String := none) : IO Unit := do
+private def compareReturn (mode input wireFile regs meter typed : String) (reader steps : Option String := none)
+    (cpu : Option (String × String) := none) : IO Unit := do
   let full ← bytes input
   let wire ← bytes wireFile
   let f : Files := ⟨full, ← bytes regs, ← bytes meter, ← bytes typed⟩
@@ -33,9 +34,22 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
         | some stepPath => do
           let ss ← IO.FS.readBinFile stepPath
           unless ss.size == 214792 do throw (IO.userError "Unexpected action file size")
-          let some same := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TerminalChecks.validate
-              (mode == "release") wire f data ss
-            | throw (IO.userError "Return, identity or ordered transcript mismatch")
+          let same ← match cpu with
+            | none => do
+              let some t := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TerminalChecks.validate
+                  (mode == "release") wire f data ss
+                | throw (IO.userError "Return, identity or ordered transcript mismatch")
+              pure t
+            | some (first,last) => do
+              let starts ← IO.FS.readBinFile first
+              let suffix ← IO.FS.readBinFile last
+              unless starts.size > 0 && starts.size ≤ 1890*52 && suffix.size == 5732 do
+                throw (IO.userError "Unexpected CPU log size")
+              let some x := Ledger.NativeAdaptiveOracle.Blocks.Concrete.CursorEvidence.validate
+                  (mode == "release") wire f data ss starts suffix
+                | throw (IO.userError "CPU or verifier recording mismatch")
+              IO.println s!"PASS {x.starts.length} starts and 68 terminal checks cover {x.window.total} event positions"
+              pure x.terminal
           let c := same.cert
           IO.println s!"PASS {same.calls.length} recorded GKR commit and digest pairs"
           IO.println s!"PASS {same.phases.firstJobs.length} Unified and {same.phases.secondJobs.length} delegated WHIR continuation jobs"
@@ -49,6 +63,10 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
   IO.println s!"PASS {mode} comparison, {full.length / 4} words, {wire.length} NC4 bytes, {d.rounds} Unified, {d.components} components, v33 identity match = {registered d}"
 
 def main (args : List String) : IO Unit := do
+  if let [mode,input,wire,regs,meter,typed,reader,steps,starts,suffix] := args then
+    unless mode == "release" || mode == "archive" do
+      throw (IO.userError "Unknown comparison mode")
+    return ← compareReturn mode input wire regs meter typed (some reader) (some steps) (some (starts,suffix))
   if let [mode,input,wire,regs,meter,typed,reader,steps] := args then
     unless mode == "release" || mode == "archive" do
       throw (IO.userError "Unknown comparison mode")

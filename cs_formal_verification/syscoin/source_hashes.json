@@ -101,7 +101,7 @@
   "prover_pipeline/src/lib.rs": "a32888e7611fa6c4916257da93ac640028576a2891722e5f2250f2b24ed4d286",
   "prover_pipeline/src/work_history.rs": "2e1314bf9e9f5e1a4c3b86156eb0f15d971f817b2dada2eecb8606eadea7e248",
   "prover_pipeline/src/work_schedule.rs": "e81e99ffd877df3d1d6fcaa378a51ea1d919aa857376626ccb6f5d0a25c4fa1f",
-  "prover_pipeline/tests/pow_chain.rs": "67041afb6e5117d19f7124dd36e1f4998ce8e825c009bda43a616baaa709985f",
+  "prover_pipeline/tests/pow_chain.rs": "5168a758607af1e7936e0ae160fcc3d16e983d07777e4130678017aae04f0a57",
   "riscv_transpiler/src/replayer/delegations/sha256_group4.rs": "718f11b97d37db50dbff82da31782adbf7d42fba52ce0d4f0b6716bdb61cc4b4",
   "riscv_transpiler/src/vm/delegations/sha256_group4.rs": "5986376d854c5c4c533268c1fc7707e431f6a3b3ccac5f4a6ce279f1def09614",
   "riscv_transpiler/src/witness/delegation/sha256_group4.rs": "7534c5a1ec1b8a69d1e4c8d382b0c40980739928d5e92d0639d370d038635acf",

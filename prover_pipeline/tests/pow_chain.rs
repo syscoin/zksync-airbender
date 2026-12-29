@@ -137,19 +137,21 @@ fn replay_every_terminal_work_check() {
             inherited: Some(inherited),
         });
         assert_eq!(probes() - before, 8_389_037);
-        let ((programs, components), reads) =
-            prover::transcript::pow::audit::capture_reader(350, || verify(&w)).unwrap();
+        let ((programs, components), reads, steps) =
+            prover::transcript::pow::audit::capture_transcript(350, 53_698, || verify(&w)).unwrap();
         chain::verified(programs, components);
         assert_eq!(reads.len(), 350);
-        reads
+        assert_eq!(steps.words().len(), 53_698);
+        (reads, steps)
     };
-    let (_, replay) = capture(316, run).unwrap();
+    let (reference, replay) = capture(316, run).unwrap();
     let inventory = replay.checked_inventory(QUOTA).unwrap();
     // This version retains millions of probe and completion records at once.
     // Keep the normal test small enough for low-memory builders.
     if std::env::var_os("FF09_TEST_FULL_TRACE").is_some() {
         use prover::transcript::pow::audit::{capture_probes, Observation, Read};
-        let (mut reads, trace) = capture_probes(316, 1 << 24, run).unwrap();
+        let ((mut reads, steps), trace) = capture_probes(316, 1 << 24, run).unwrap();
+        assert!(reads == reference.0 && steps == reference.1);
         let measured = trace.log().checked_inventory(QUOTA).unwrap();
         assert_eq!(measured.searches, inventory.searches);
         assert_eq!(measured.counts, inventory.counts);
@@ -182,6 +184,15 @@ fn replay_every_terminal_work_check() {
             let data: Vec<_> = suffix.into_iter().flat_map(u32::to_le_bytes).collect();
             for (name, bytes) in [
                 ("reader.bin", wire),
+                (
+                    "steps.bin",
+                    steps
+                        .words()
+                        .iter()
+                        .copied()
+                        .flat_map(u32::to_le_bytes)
+                        .collect(),
+                ),
                 ("suffix.bin", data),
                 ("starts.bin", starts),
             ] {

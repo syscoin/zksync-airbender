@@ -922,7 +922,7 @@ work and its native verifier. It checks the terminal width schedule
 and explicitly rejects the synthetic prefix as a production schedule.
 
 For this public test only, setting `FF09_TEST_PUBLIC_EXPORT` to a new
-directory also exports the ordered reader, launch starts and terminal
+directory also exports the ordered reader, transcript steps, launch starts and terminal
 suffix as LE32. The 13-word start rows contain the absolute start number,
 seed, width, configured workers, verification event ID and report event ID.
 The suffix starts with the event count and two tag and cursor pairs
@@ -930,6 +930,54 @@ The suffix starts with the event count and two tag and cursor pairs
 words and one width. The final 68 pairs include both event IDs and all
 eight digest words. They come directly from the last 136 observations.
 These files omit earlier worker probes and private production inputs.
+
+Use all four files from this test with the corresponding archive return.
+
+```sh
+python3 -IB cs_formal_verification/syscoin/check.py cs_formal_verification/lean --kernel \
+  --archive-sidecar-recording fixtures/native/erc20_320.le32 archive.nc4 \
+  registers.bin counts.bin carrier.bin reader.bin steps.bin starts.bin suffix.bin
+```
+
+[CursorEvidence](proofs/NativeWorkCursorEvidence.lean) requires a prefix
+consisting solely of completed searches. Each search contributes one
+verification and one report. [StartWire](proofs/NativeWorkStartWire.lean)
+decodes all 13 words per launch. The event references must be a
+permutation of the prefix positions. [SuffixWire](proofs/NativeWorkSuffixWire.lean)
+compares the 68 terminal verifications and their 136 observations with
+the reader. Together these checks fix the cursor even if the suffix
+event IDs all move with it. For example, the test supplies 124 starts,
+248 prefix positions and 316 positions in total. The standalone
+`inspect_suffix.lean` only checks the suffix against the reader.
+The release option `--sidecar-recording` also requires the registered
+identity. Both options are specific to this two-slot shape. Other
+prefixes, including extra verifier visits, require separate accounting.
+
+[StepBindings](proofs/NativeWorkStepBindings.lean) checks local archive
+message windows around the two terminal lookups and final memory draw.
+These archive constants do not authenticate an arbitrary release message.
+[FixedExecution](proofs/NativeWorkFixedExecution.lean) preserves the initial
+selection over all tables for a modeled CPU interpreter. Correspondence
+requires the same actual program, input, settlement context, scheduling,
+reservation and publication behavior on every relevant prefix.
+
+#### Checking the statement of a one-block guest sample
+
+```sh
+python3 -IB cs_formal_verification/syscoin/check.py cs_formal_verification/lean --kernel \
+  --guest "$GUEST" --guest-sample "$SAMPLE"
+```
+
+Use the registered `app.bin` and `app.text` in the guest directory.
+Supply the original tape as `words.le32`, the 128-byte public input
+preimage as `preimage.bin`, the 304-byte output encoding as `packed.bin`,
+the 32-byte host statement as `public-input.bin` and the first eight
+result words in LE32 as `registers.bin`. Keep private tapes local.
+[GuestSample](proofs/NativeWorkGuestSample.lean) re-encodes the input
+and output, recomputes the statement and compares both timestamps with
+the guest metadata. It reduces the remaining execution obligation to
+the machine after 86,708 steps. Agreement at these boundaries alone
+does not establish the intervening execution or identify a deployed batch.
 
 #### CPU memory columns
 
@@ -943,6 +991,11 @@ A handler may run concurrently for distinct jobs. Group its calls by
 occurrence and retain batch, sequence, family and layout. Each slice
 covers 4,096 rows across all columns, in column order, with raw Montgomery
 words in LE32. The final slice of the physical trace includes any padding.
+
+[InvocationJoin](proofs/NativeWorkInvocationJoin.lean) reconstructs a
+catalog for one standard Unified job paired with a BLAKE2s delegation.
+Applying it requires the corresponding cell tapes, frames and launch.
+The callback stream still needs to be bound to the exact inputs.
 
 Keep these inputs private. No recorder writes them to disk automatically.
 Discard the entire record on any proving or capture failure. Compare
