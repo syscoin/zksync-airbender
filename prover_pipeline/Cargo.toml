@@ -41,7 +41,7 @@ log = "0.4"
 gpu_execution_prover = { workspace = true, optional = true, default-features = false }
 
 [features]
-pow_audit = ["prover/pow_audit"]
+pow_audit = ["prover/pow_audit", "cpu_execution_prover/pow_audit"]
 # The security level is a runtime parameter now; everything the old
 # security_* feature blocks carried that still exists on this branch is
 # unconditional (see the dependency declarations above).

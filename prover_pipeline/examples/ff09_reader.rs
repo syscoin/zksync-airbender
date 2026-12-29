@@ -2,46 +2,10 @@
 //! complete draw order, including draws outside the work schedule.
 use full_statement_verifier::{host_utils::native_verify_unified_in_mode, native_sidecar};
 use prover::definitions::SoundnessMode;
-use prover::transcript::pow::audit::{capture_transcript, Read};
+use prover::transcript::pow::audit::{capture_transcript, encode_reader, Read};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-
-fn encode(reads: &[Read]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    let mut put = |words: &[u32]| {
-        out.extend(words.iter().copied().flat_map(u32::to_le_bytes));
-    };
-    let narrow = |i| u32::try_from(i).map_err(|_| "reader index exceeds 32 bits");
-    for read in reads {
-        match *read {
-            Read::Verify {
-                seed,
-                nonce,
-                bits,
-                digest,
-            } => {
-                put(&[0]);
-                put(&seed);
-                put(&[nonce as u32, (nonce >> 32) as u32, bits]);
-                put(&digest);
-            }
-            Read::Raw {
-                block,
-                count,
-                words,
-            } => {
-                put(&[1, narrow(block)?, narrow(count)?]);
-                put(&words);
-            }
-            Read::Next { offset, words } => {
-                put(&[2, narrow(offset)?]);
-                put(&words);
-            }
-        }
-    }
-    Ok(out)
-}
 
 fn export(input: PathBuf, output: PathBuf, steps: Option<PathBuf>) -> Result<(), String> {
     let raw = fs::read(input).map_err(|e| e.to_string())?;
@@ -70,7 +34,7 @@ fn export(input: PathBuf, output: PathBuf, steps: Option<PathBuf>) -> Result<(),
     {
         return Err("native and NC4 verifier results or observations differ, or no reads".into());
     }
-    let data = encode(&b)?;
+    let data = encode_reader(&b)?;
     let checks = b
         .iter()
         .filter(|r| matches!(r, Read::Verify { .. }))

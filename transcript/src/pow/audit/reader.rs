@@ -24,6 +24,43 @@ pub enum Read {
     Next { offset: usize, words: [u32; 8] },
 }
 
+/// Preserve the full order and fail on any lossy index conversion.
+pub fn encode_reader(reads: &[Read]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut put = |words: &[u32]| {
+        out.extend(words.iter().copied().flat_map(u32::to_le_bytes));
+    };
+    let narrow = |i| u32::try_from(i).map_err(|_| "reader index exceeds 32 bits");
+    for read in reads {
+        match *read {
+            Read::Verify {
+                seed,
+                nonce,
+                bits,
+                digest,
+            } => {
+                put(&[0]);
+                put(&seed);
+                put(&[nonce as u32, (nonce >> 32) as u32, bits]);
+                put(&digest);
+            }
+            Read::Raw {
+                block,
+                count,
+                words,
+            } => {
+                put(&[1, narrow(block)?, narrow(count)?]);
+                put(&words);
+            }
+            Read::Next { offset, words } => {
+                put(&[2, narrow(offset)?]);
+                put(&words);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Extra observations are kept separately so the existing verifier wire
 /// remains unchanged. Each step identifies the number of prior reads.
 /// Records contain tag, prior reads, payload length, seed and payload.

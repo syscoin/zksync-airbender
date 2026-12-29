@@ -199,6 +199,40 @@ def check_draws(pinned):
 
     check_cpu_pipeline(source, ordered)
     check_search(source, ordered)
+    ordered(source("transcript/src/pow/audit/packets.rs"), "physical verifier window",
+            "pub fn verifier_suffix", "self.check_verifier_work(reads)?;",
+            "Finish(_)", "Verified(_, _)", "end.checked_sub(*first) != Some(68)",
+            "narrow(self.log.events.len())?", "narrow(*first)?", "narrow(*end)?",
+            "in &self.log.events[*first..]", "out.extend(seed.0);",
+            "out.extend([*nonce as u32, (*nonce >> 32) as u32, *bits]);",
+            ".checked_sub(136)", "self.observations[offset..].as_chunks::<2>().0",
+            "narrow(*id)?, narrow(*event)?", "out.extend_from_slice(words);",
+            "pub fn start_rows", ".starts .iter() .enumerate()", "row[0] = narrow(i)?;",
+            "row[1..9].copy_from_slice(&s.seed.0);", "row[9] = s.bits;",
+            "row[10] = narrow(s.workers)?;", "s.verification.ok_or(InvalidChain)?",
+            "s.report.ok_or(InvalidChain)?")
+    ordered(source("cpu_execution_prover/src/jobs/baby_bear/memory.rs"), "memory origin",
+            "let _origin =", "UnrolledCircuitType::Unified) => Some(Family::Unified)",
+            "DelegationCircuitType::Blake2WithCompression)", "Some(Family::Blake2WithCompression)",
+            "bind(family.map(|family| Job {", "batch: batch_id,", "sequence: sequence_id,",
+            "let flat_cap = match circuit_type", "commit_memory_tree_for_unified_circuits::<",
+            "DelegationCircuitType::Blake2WithCompression", "commit_delegation::<Blake2sRoundFunctionAbiDescription",
+            "fn commit_delegation<", "commit_memory_tree_for_delegation_circuit::<")
+    memory = source("circuit_defs/trace_and_split/src/lib.rs")
+    for scope, family in [("unified_circuits", "Unified"), ("delegation_circuit", "Blake2WithCompression")]:
+        body = memory.split("pub fn commit_memory_tree_for_" + scope + "<", 1)[1].partition("pub fn ")[0]
+        ordered(body, family + " memory columns", "let mem_inputs: Vec<_> = memory_trace",
+                ".column_major_trace", "let pending = memory_export::columns(",
+                "memory_export::Family::" + family, "witness_chunk.len(), trace_len, &mem_inputs,",
+                "let mem = commit_trace_part_for_config", "backend, &mem_inputs,",
+                "let cap = mem.get_cap();", "log.finish(&cap.cap);")
+    ordered(source("circuit_defs/trace_and_split/src/memory_export.rs"), "memory retention",
+            "pub const CHUNK_ROWS: usize = 4096;", "let result = run();", "Arc::try_unwrap(log)",
+            "state.completed.into_inner() != count", "if count == 0", "JOB.replace(self.previous.take())",
+            "fn bind(", "Dispatch::Pending(j, state)", "fn finish(", "Part::Cap(cap)", "fn columns<",
+            "Dispatch::Issued(state)", "state.failed.store(true, Relaxed);", "let occurrence =",
+            "job.family != family", "c.len() != rows", "for start in (0..rows).step_by(CHUNK_ROWS)",
+            "for col in columns", "word.as_u32_raw_repr().to_le_bytes()", "Part::Cells")
 
     # The lookup path also consumes the nonce and skips word zero for zero work bits.
     shapes = json.loads((ROOT / "inputs.json").read_text())["component_shapes"]
@@ -321,11 +355,14 @@ def check_draws(pinned):
             "reader.data.len() >= reader.limit", "Some(CaptureError::Truncated)",
             "reader.data.push(make());", "pub fn capture_reader", "let _reset = Reset;",
             "let result = run();", "if let Some(error) = reader.error", "return Err(error);")
-    ordered(source("prover_pipeline/examples/ff09_reader.rs"), "native read stream",
+    ordered(source("transcript/src/pow/audit/reader.rs"), "native read stream",
+            "pub fn encode_reader(",
             "put(&[0]);", "put(&seed);", "put(&[nonce as u32, (nonce >> 32) as u32, bits]);",
             "put(&digest);", "put(&[1, narrow(block)?, narrow(count)?]);", "put(&words);",
-            "put(&[2, narrow(offset)?]);", "put(&words);", "native_sidecar::verify(&wire)",
-            "native_verify_unified_in_mode(", "a != b || ac != bc || b.is_empty() || bc.words().is_empty()", "encode(&b)?;")
+            "put(&[2, narrow(offset)?]);", "put(&words);")
+    ordered(source("prover_pipeline/examples/ff09_reader.rs"), "paired read stream",
+            "native_sidecar::verify(&wire)",
+            "native_verify_unified_in_mode(", "a != b || ac != bc || b.is_empty() || bc.words().is_empty()", "encode_reader(&b)?;")
 
     ordered(source("verifier_common/src/structs.rs"), "lookup hash mode and conversion",
             "type Blake2sTranscript = crate::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;",
@@ -438,11 +475,14 @@ def check_geometry(pinned, source, ordered, shapes):
 
 def check_chain(source, ordered, pipeline):
     """Trace the opt-in chain inventory from the CPU caller to the final NC1 check."""
-    for package, feature in (("tools/cli", "prover_pipeline/pow_audit"),
-                             ("prover_pipeline", "prover/pow_audit"),
-                             ("prover", "transcript/pow_audit"), ("transcript", "pow")):
+    for package, features in (
+            ("tools/cli", ["prover_pipeline/pow_audit"]),
+            ("prover_pipeline", ["prover/pow_audit", "cpu_execution_prover/pow_audit"]),
+            ("cpu_execution_prover", ["trace_and_split/pow_audit"]),
+            ("circuit_defs/trace_and_split", []),
+            ("prover", ["transcript/pow_audit"]), ("transcript", ["pow"])):
         ordered(source(package + "/Cargo.toml"), package + " audit feature",
-                "[features]", f'pow_audit = ["{feature}"]')
+                "[features]", "pow_audit = " + json.dumps(features))
     ordered(source("tools/cli/src/main.rs"), "single proof only",
             'conflicts_with_all = ["output_dir", "output_file"]', "ff09_audit_dir:",
             "Commands::Prove {", "if let Some(dir) = ff09_audit_dir {",
@@ -558,15 +598,21 @@ def check_cpu_pipeline(source, ordered):
             ".checked(id, inventory.attempts.memory.len())?;")
     ordered(pipeline, "FF09 private chain trace",
             '#[cfg(feature = "pow_audit")] pub fn prove_words_with_probes(',
+            "self.prove_recorded(", "[max_events, max_probes, max_reads],", "None,",
+            "pub fn prove_words_with_transcript(", "self.prove_recorded(",
+            "Some(limits.step_words)", "steps", ".filter(|s| !s.words().is_empty())",
+            "fn prove_recorded(",
             "if !matches!(self.backend, BackendImpl::Cpu(_))", "self.config.validate()?;",
             "work_history::capture(batch_id, || {",
             "audit::capture_probes(max_events, max_probes, || {",
             "let artifact = self.prove_words(batch_id, input_words)?;",
-            "audit::capture_reader(max_reads, || self.verify(&artifact))",
-            "output?;", "let (artifact, reader) = result?;",
+            "let verify = || self.verify(&artifact);", "match words {",
+            "Some(limit) => audit::capture_transcript(max_reads, limit, verify)",
+            "None => audit::capture_reader(max_reads, verify)",
+            "output?;", "let (artifact, reader, steps) = result?;",
             "let inventory = probes .log() .checked_inventory(quota)",
             "work_schedule::check_widths(&inventory.searches)?;",
-            "probes .check_verifier_work(&reader)", "Ok(((artifact, probes, reader), inventory))")
+            "probes .check_verifier_work(&reader)", "Ok(((artifact, probes, reader, steps), inventory))")
     ordered(source("transcript/src/pow/audit/packets.rs"), "FF09 verifier work suffix",
             "pub fn check_verifier_work(", "Finish(_)", "Verified(_, _)",
             "if first >= end || *end != self.log.events.len()",

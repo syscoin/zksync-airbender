@@ -1,7 +1,9 @@
 import GuestMetadataCut
+import NativeWorkHistoryProjection
 
 /- SYSCOIN. This executable check starts from the unchanged ROM at PC zero.
-It reads complete registered tapes and stops at their first saved block metadata. -/
+For each input, continue through the guest's 256 eight-word reads. -/
+open Ledger.NativeAdaptiveOracle.Blocks.Concrete
 open RV V33.Guest.Metadata V33.Guest.Boot V33.Guest.Exit
 
 def main (args : List String) : IO Unit := do
@@ -9,6 +11,8 @@ def main (args : List String) : IO Unit := do
   let image ← IO.FS.readBinFile imagePath
   unless metadataOK image do throw <| IO.userError "unexpected ROM layout"
   IO.println s!"PASS image {image.size} bytes, {preludeCode.length} pre-read and {headerCode.length} header instructions"
+  unless HistoryProjection.imageOK image do throw <| IO.userError "unexpected input or return code"
+  IO.println "PASS guest input loop and terminal return instructions"
   for file in tapes do
     let raw := (← IO.FS.readBinFile file).data.toList.map UInt8.toBitVec
     let some rest := V33.Guest.JobTape.splitInput raw | throw <| IO.userError "bad header or incomplete input"
@@ -43,3 +47,12 @@ def main (args : List String) : IO Unit := do
     IO.println s!"PASS query={q.getReg 10} length={q.getReg 19} step 76538 pc={m.pc} left={m.input.length} 37 RAM words and padding equal, complete suffix equal"
     IO.println s!"PASS low base fee={value 0x22f8d60} height={value 0x22f8d74} time={value 0x22f8d6c}"
     (← IO.getStdout).flush
+    let some (_,body) := HistoryProjection.inspect image raw
+      | throw <| IO.userError "incomplete guest buffer input"
+    let some u := V33.Guest.Exit.run 10170 m | throw <| IO.userError "buffer copy failed"
+    unless u.pc == 0x2f24c && u.input == body.drop 2048 && NC4.Sparse.bytesOf u.input == raw.drop 8388 do
+      throw <| IO.userError "incorrect guest buffer boundary"
+    for i in [:2048] do
+      unless some (read u.mem (BitVec.ofNat 32 (0x2379600 + 4*i)) 4) == body[i]? do
+        throw <| IO.userError s!"guest input word {i} differs"
+    IO.println s!"PASS step 86708 pc={u.pc} left={u.input.length}, 2048 buffer words and complete suffix equal"

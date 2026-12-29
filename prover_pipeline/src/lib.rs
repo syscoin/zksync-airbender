@@ -1315,22 +1315,75 @@ impl ProgramProver {
         max_reads: usize,
         quota: audit::Quota,
     ) -> Result<(ProofArtifact, work_history::Trace), String> {
+        self.prove_recorded(
+            batch_id,
+            input_words,
+            [max_events, max_probes, max_reads],
+            None,
+            quota,
+        )
+        .map(|(artifact, trace, _)| (artifact, trace))
+    }
+
+    /// Record direct digest views, commitments and advances on the same
+    /// verifier thread as the work and draw records. Keep both logs private.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_transcript(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, work_history::Trace, audit::TranscriptLog), String> {
+        let (artifact, trace, steps) = self.prove_recorded(
+            batch_id,
+            input_words,
+            [limits.events, limits.probes, limits.reads],
+            Some(limits.step_words),
+            quota,
+        )?;
+        let log = steps
+            .filter(|s| !s.words().is_empty())
+            .ok_or("missing CPU transcript")?;
+        Ok((artifact, trace, log))
+    }
+
+    #[cfg(feature = "pow_audit")]
+    fn prove_recorded(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        [max_events, max_probes, max_reads]: [usize; 3],
+        words: Option<usize>,
+        quota: audit::Quota,
+    ) -> Result<
+        (
+            ProofArtifact,
+            work_history::Trace,
+            Option<audit::TranscriptLog>,
+        ),
+        String,
+    > {
         if !matches!(self.backend, BackendImpl::Cpu(_)) {
             return Err("the work audit requires the CPU backend".into());
         }
         self.config.validate()?;
-        let ((artifact, probes, reader), inventory, history) =
+        let ((artifact, probes, reader, steps), inventory, history) =
             work_history::capture(batch_id, || {
                 let (result, probes) = audit::capture_probes(max_events, max_probes, || {
                     let artifact = self.prove_words(batch_id, input_words)?;
-                    let (output, reader) =
-                        audit::capture_reader(max_reads, || self.verify(&artifact))
-                            .map_err(|e| format!("CPU verifier capture failed: {e:?}"))?;
+                    let verify = || self.verify(&artifact);
+                    let (output, reader, steps) = match words {
+                        Some(limit) => audit::capture_transcript(max_reads, limit, verify)
+                            .map(|(o, r, log)| (o, r, Some(log))),
+                        None => audit::capture_reader(max_reads, verify).map(|(o, r)| (o, r, None)),
+                    }
+                    .map_err(|e| format!("CPU verifier capture failed: {e:?}"))?;
                     output?;
-                    Ok::<_, String>((artifact, reader))
+                    Ok::<_, String>((artifact, reader, steps))
                 })
                 .map_err(|e| format!("CPU probe capture failed: {e:?}"))?;
-                let (artifact, reader) = result?;
+                let (artifact, reader, steps) = result?;
                 let inventory = probes
                     .log()
                     .checked_inventory(quota)
@@ -1339,7 +1392,7 @@ impl ProgramProver {
                 probes
                     .check_verifier_work(&reader)
                     .map_err(|e| format!("CPU verifier work mismatch: {e:?}"))?;
-                Ok(((artifact, probes, reader), inventory))
+                Ok(((artifact, probes, reader, steps), inventory))
             })?;
         Ok((
             artifact,
@@ -1349,6 +1402,7 @@ impl ProgramProver {
                 probes,
                 reader,
             },
+            steps,
         ))
     }
 

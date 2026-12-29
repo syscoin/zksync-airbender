@@ -1,4 +1,4 @@
-import NativeWorkTranscriptCertificate
+import NativeWorkTerminalChecks
 
 /-! Compare an independent full return and the NC4 reader. Settlement
 provenance and the batch statement must be checked by the caller. -/
@@ -33,9 +33,12 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
         | some stepPath => do
           let ss ← IO.FS.readBinFile stepPath
           unless ss.size == 214792 do throw (IO.userError "Unexpected action file size")
-          let some c := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TranscriptCertificate.validate
+          let some same := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TerminalChecks.validate
               (mode == "release") wire f data ss
             | throw (IO.userError "Return, identity or ordered transcript mismatch")
+          let c := same.cert
+          IO.println s!"PASS {same.calls.length} recorded GKR commit and digest pairs"
+          IO.println s!"PASS {same.phases.firstJobs.length} Unified and {same.phases.secondJobs.length} delegated WHIR continuation jobs"
           IO.println s!"PASS {c.actions.length} ordered actions on the same return"
           pure (c.report,c.draws)
       unless draws.raw.length == 160 && draws.delta.length == 8 &&

@@ -163,6 +163,34 @@ fn replay_every_terminal_work_check() {
             measured.counts.iter().map(|c| c.candidates).sum::<u64>()
         );
         trace.check_verifier_work(&reads).unwrap();
+        let suffix = trace.verifier_suffix(&reads).unwrap();
+        assert_eq!(suffix.len(), 1433);
+        assert_eq!(&suffix[..5], &[316, 0, 248, 1, 316]);
+        if let Some(path) = std::env::var_os("FF09_TEST_PUBLIC_EXPORT") {
+            use prover::transcript::pow::audit::encode_reader;
+            use std::io::Write;
+            let path = std::path::PathBuf::from(path);
+            std::fs::create_dir(&path).unwrap();
+            let wire = encode_reader(&reads).unwrap();
+            let rows = trace.start_rows().unwrap();
+            assert_eq!(rows.len(), 124);
+            let starts: Vec<_> = rows
+                .into_iter()
+                .flatten()
+                .flat_map(u32::to_le_bytes)
+                .collect();
+            let data: Vec<_> = suffix.into_iter().flat_map(u32::to_le_bytes).collect();
+            for (name, bytes) in [
+                ("reader.bin", wire),
+                ("suffix.bin", data),
+                ("starts.bin", starts),
+            ] {
+                std::fs::File::create_new(path.join(name))
+                    .unwrap()
+                    .write_all(&bytes)
+                    .unwrap();
+            }
+        }
         let checks: Vec<_> = reads
             .iter()
             .enumerate()
@@ -171,12 +199,14 @@ fn replay_every_terminal_work_check() {
         assert_eq!(checks.len(), 68);
         reads.swap(checks[0], checks[34]);
         assert!(trace.check_verifier_work(&reads).is_err());
+        assert!(trace.verifier_suffix(&reads).is_err());
         reads.swap(checks[0], checks[34]);
         let Read::Verify { digest, .. } = &mut reads[checks[67]] else {
             unreachable!()
         };
         digest[7] ^= 1;
         assert!(trace.check_verifier_work(&reads).is_err());
+        assert!(trace.verifier_suffix(&reads).is_err());
         println!(
             "Joined {issued} probes, {} events and {} verifier observations with synthetic prefix",
             trace.log().events.len(),

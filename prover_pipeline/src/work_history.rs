@@ -19,6 +19,15 @@ pub struct History {
     pub frames: Vec<Vec<u8>>,
 }
 
+/// Separate storage limits for an isolated record of a chain and final
+/// native verification. No limit can substitute for another.
+pub struct Limits {
+    pub events: usize,
+    pub probes: usize,
+    pub reads: usize,
+    pub step_words: usize,
+}
+
 /// Private same-run data. No serialization or Debug to keep the raw
 /// per-candidate words, transcript seeds and verifier draws out of logs.
 pub struct Trace {

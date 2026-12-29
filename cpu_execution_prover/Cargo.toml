@@ -35,6 +35,7 @@ program_prover = { workspace = true }
 verifier_common = { workspace = true }
 
 [features]
+pow_audit = ["trace_and_split/pow_audit"]
 default = ["deterministic_pow"]
 deterministic_pow = ["prover/deterministic_pow"]
 test-support = []

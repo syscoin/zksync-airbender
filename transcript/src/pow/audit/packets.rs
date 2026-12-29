@@ -127,6 +127,73 @@ impl ProbeCapture {
         Ok(())
     }
 
+    /// Serialize the two terminal markers, event suffix and unfiltered
+    /// observations in physical order. Rejection never skips an observation.
+    /// This scope is specific to the two-slot native reader.
+    pub fn verifier_suffix(&self, reads: &[super::Read]) -> Result<Vec<u32>, AttemptError> {
+        use super::chain::Marker::{Finish, Verified};
+        use AttemptError::InvalidChain;
+        self.check_verifier_work(reads)?;
+        let [.., (_, first, Finish(_)), (_, end, Verified(_, _))] = self.log.markers.as_slice()
+        else {
+            return Err(InvalidChain);
+        };
+        if end.checked_sub(*first) != Some(68) {
+            return Err(InvalidChain);
+        }
+        let narrow = |v| u32::try_from(v).map_err(|_| InvalidChain);
+        let mut out = Vec::with_capacity(1433);
+        out.extend([
+            narrow(self.log.events.len())?,
+            0,
+            narrow(*first)?,
+            1,
+            narrow(*end)?,
+        ]);
+        for event in &self.log.events[*first..] {
+            let Event::Verification { seed, nonce, bits } = event else {
+                return Err(InvalidChain);
+            };
+            out.extend(seed.0);
+            out.extend([*nonce as u32, (*nonce >> 32) as u32, *bits]);
+        }
+        let offset = self
+            .observations
+            .len()
+            .checked_sub(136)
+            .ok_or(InvalidChain)?;
+        for pair in self.observations[offset..].as_chunks::<2>().0 {
+            let [Observation::Event(id), Observation::Digest { event, words }] = pair else {
+                return Err(InvalidChain);
+            };
+            out.extend([narrow(*id)?, narrow(*event)?]);
+            out.extend_from_slice(words);
+        }
+        Ok(out)
+    }
+
+    /// Start order is independent of event order. Only completed searches
+    /// have both event indices. Missing metadata invalidates the whole table.
+    pub fn start_rows(&self) -> Result<Vec<[u32; 13]>, AttemptError> {
+        use AttemptError::InvalidChain;
+        let narrow = |v| u32::try_from(v).map_err(|_| InvalidChain);
+        self.log
+            .starts
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let mut row = [0; 13];
+                row[0] = narrow(i)?;
+                row[1..9].copy_from_slice(&s.seed.0);
+                row[9] = s.bits;
+                row[10] = narrow(s.workers)?;
+                row[11] = narrow(s.verification.ok_or(InvalidChain)?)?;
+                row[12] = narrow(s.report.ok_or(InvalidChain)?)?;
+                Ok(row)
+            })
+            .collect()
+    }
+
     pub fn search(&self, start: usize) -> Option<(&Seed, &Search)> {
         match self.log.events.get(self.log.starts.get(start)?.report?)? {
             Event::Search { seed, report } => Some((seed, report)),

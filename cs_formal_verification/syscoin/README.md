@@ -874,6 +874,23 @@ inputs. Applying this result requires matching the executable transitions,
 including the initial witness reference and batch selection. It gives no
 distributional guarantee for a fixed hash function.
 
+[TerminalChecks](proofs/NativeWorkTerminalChecks.lean) also requires
+the [first GKR window](proofs/NativeWorkGkrDigestSteps.lean) to start
+at its calculated offset after 561 steps. It compares the preceding
+records, 24 ordered commitment and digest pairs and the next two
+commitments. The [WHIR continuation](proofs/NativeWorkWhirContinuation.lean)
+checks 29 further Unified jobs and 31 delegated jobs against that same
+reader and both encodings. The later openings have 243 and 239 positions,
+respectively. These are chronological counts, including repeated positions.
+The verifier still needs to authenticate the reference columns, both
+GKR origins and the commitments that support the openings.
+
+[BudgetProjection](proofs/NativeWorkBudgetProjection.lean) charges failed
+comparisons in the measured experiment. It preserves reported outcomes
+independently of whether their supporting replays succeed. It requires a
+complete population, the request routing and log correspondence, a
+registered return on successful comparison, and bounds for exceptions.
+
 #### Private same-run capture
 
 With `pow_audit`, [ProgramProver::prove_words_with_probes](../../prover_pipeline/src/lib.rs)
@@ -883,6 +900,12 @@ reservation. The API itself does not create that reservation. The event,
 probe and reader limits govern storage. Incomplete recordings return an
 error. The captured data can contain private inputs. This API keeps it
 in memory and leaves the CLI report format unchanged.
+
+Use `ProgramProver::prove_words_with_transcript` with
+`work_history::Limits` to include commitments and digest and advance
+steps from the same verification. Supply the maximum extra words
+separately from the read limit. The limits do not change work quotas.
+A nonempty log still needs a completeness check for the intended profile.
 
 The [suffix check](../../transcript/src/pow/audit/packets.rs) matches
 every terminal verification between Finish and Verified against its
@@ -897,6 +920,36 @@ FF09_TEST_FULL_TRACE=1 cargo test --locked -p prover_pipeline --features pow_aud
 This test uses a synthetic four-stage prefix, the archive's terminal
 work and its native verifier. It checks the terminal width schedule
 and explicitly rejects the synthetic prefix as a production schedule.
+
+For this public test only, setting `FF09_TEST_PUBLIC_EXPORT` to a new
+directory also exports the ordered reader, launch starts and terminal
+suffix as LE32. The 13-word start rows contain the absolute start number,
+seed, width, configured workers, verification event ID and report event ID.
+The suffix starts with the event count and two tag and cursor pairs
+(Finish = 0, Verified = 1). Then come 68 rows of eight seed words, two nonce
+words and one width. The final 68 pairs include both event IDs and all
+eight digest words. They come directly from the last 136 observations.
+These files omit earlier worker probes and private production inputs.
+
+#### CPU memory columns
+
+For separate standard Unified and Blake2WithCompression commitments,
+[the optional memory recorder](../../circuit_defs/trace_and_split/src/memory_export.rs)
+takes a synchronous handler and a closure that runs the CPU jobs. With
+`pow_audit`, use `cpu_execution_prover::memory_export::capture` in
+an isolated process and join every worker before the scope ends. It ties
+each selected dispatch to one column observation and one returned cap.
+A handler may run concurrently for distinct jobs. Group its calls by
+occurrence and retain batch, sequence, family and layout. Each slice
+covers 4,096 rows across all columns, in column order, with raw Montgomery
+words in LE32. The final slice of the physical trace includes any padding.
+
+Keep these inputs private. No recorder writes them to disk automatically.
+Discard the entire record on any proving or capture failure. Compare
+against the intended job inventory, compiled widths, trace heights,
+returned caps and proof order independently. An omitted dispatch cannot
+be recovered by counting callbacks. Other families and GPU paths require
+separate evidence.
 
 #### What remains for production
 
@@ -1304,7 +1357,12 @@ For the single-block response layout, [the metadata proof](proofs/GuestMetadataC
 reaches PC `0x2f154` after 76,538 steps. It checks 37 metadata words in RAM
 and leaves the exact unread suffix. [The timestamp](proofs/GuestMetadataStatement.lean)
 comes from that state. The other batch fields still need independent
-derivation. The driver checks the two archived inputs with this layout.
+derivation. [HistoryProjection](proofs/NativeWorkHistoryProjection.lean)
+continues to step 86,708. For each supplied tape the boot driver checks
+2,048 copied words in RAM and the exact suffix starting at byte 8,388.
+The ROM check includes the final copy and exit instructions. The
+`checked` theorem needs the actual intervening execution and output
+comparison with the step limit. A prefix check leaves this premise open.
 
 [`JobTape.exact_job`](proofs/GuestJobBound.lean) states what would suffice
 to connect the same serialized input and the same final state to the

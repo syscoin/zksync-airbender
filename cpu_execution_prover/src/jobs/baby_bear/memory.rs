@@ -52,6 +52,22 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
     let config = precomputations.config(profile);
     let storage = whir_storage(profile, config);
     let twiddles = jobs.twiddles(1usize << config.whir_message_size_log2(), worker);
+    #[cfg(feature = "pow_audit")]
+    let _origin = {
+        use crate::memory_export::{bind, Family, Job};
+        let family = match circuit_type {
+            CircuitType::Unrolled(UnrolledCircuitType::Unified) => Some(Family::Unified),
+            CircuitType::Delegation(DelegationCircuitType::Blake2WithCompression) => {
+                Some(Family::Blake2WithCompression)
+            }
+            _ => None,
+        };
+        bind(family.map(|family| Job {
+            batch: batch_id,
+            sequence: sequence_id,
+            family,
+        }))
+    };
     let flat_cap = match circuit_type {
         CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => {
             panic!("L1Wrap requires its typed proof request")

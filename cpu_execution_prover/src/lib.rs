@@ -14,3 +14,6 @@ pub mod test_support;
 
 pub use backend::{CpuBackend, CpuExecutionProver};
 pub use config::{CpuBackendConfiguration, CpuExecutionProverConfiguration};
+
+#[cfg(feature = "pow_audit")]
+pub use trace_and_split::memory_export;

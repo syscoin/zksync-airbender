@@ -1,5 +1,8 @@
 #![feature(allocator_api)]
 
+#[cfg(feature = "pow_audit")]
+pub mod memory_export;
+
 use std::alloc::Global;
 
 use crate::cs::gkr_circuits::ExecutorFamilyDecoderData;
@@ -287,6 +290,13 @@ pub fn commit_memory_tree_for_unified_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "pow_audit")]
+    let pending = memory_export::columns(
+        memory_export::Family::Unified,
+        witness_chunk.len(),
+        trace_len,
+        &mem_inputs,
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -297,6 +307,10 @@ pub fn commit_memory_tree_for_unified_circuits<
     );
 
     let cap = mem.get_cap();
+    #[cfg(feature = "pow_audit")]
+    if let Some(log) = pending {
+        log.finish(&cap.cap);
+    }
 
     println!("Unified memory commitment took {:?}", now.elapsed());
 
@@ -362,6 +376,13 @@ pub fn commit_memory_tree_for_delegation_circuit<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "pow_audit")]
+    let pending = memory_export::columns(
+        memory_export::Family::Blake2WithCompression,
+        witness_chunk.len(),
+        trace_len,
+        &mem_inputs,
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -372,6 +393,10 @@ pub fn commit_memory_tree_for_delegation_circuit<
     );
 
     let cap = mem.get_cap();
+    #[cfg(feature = "pow_audit")]
+    if let Some(log) = pending {
+        log.finish(&cap.cap);
+    }
 
     println!("Memory commitment took {:?}", now.elapsed());
 

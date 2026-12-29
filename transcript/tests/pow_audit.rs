@@ -543,6 +543,14 @@ fn observe_packets(seed: Seed, worker: &Worker) {
     })
     .unwrap();
     assert_eq!(nonce, 113);
+    let starts = trace.start_rows().unwrap();
+    assert_eq!(starts.len(), 2);
+    for (i, row) in starts.iter().enumerate() {
+        assert_eq!(row[0], i as u32);
+        assert_eq!(row[1..9], seed.0);
+        let event = i as u32 * (2 + u32::from(cfg!(panic = "unwind")));
+        assert_eq!(row[9..], [9, worker.num_cores as u32, event, event + 1]);
+    }
     let mut seen = [0, 0];
     let mut checks = 0;
     for (index, obs) in trace.observations().iter().enumerate() {
