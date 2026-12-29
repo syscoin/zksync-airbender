@@ -4,13 +4,59 @@ use worker::Worker;
 const BLAKE2S_NO_RESULT: u64 = u64::MAX;
 const BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;
 
+#[cfg(feature = "pow_audit")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Untagged,
+    Lookup,
+    Whir,
+    Memory(Option<usize>),
+}
+
+#[cfg(feature = "pow_audit")]
+thread_local! {
+    static ROLE: std::cell::Cell<Role> = const { std::cell::Cell::new(Role::Untagged) };
+}
+
+/// Tags synchronous searches on this caller thread until dropped.
+#[must_use]
+pub struct WorkScope {
+    #[cfg(feature = "pow_audit")]
+    previous: Role,
+    thread_bound: core::marker::PhantomData<*const ()>,
+}
+
+impl Drop for WorkScope {
+    fn drop(&mut self) {
+        #[cfg(feature = "pow_audit")]
+        ROLE.set(self.previous);
+    }
+}
+
+pub fn lookup_scope() -> WorkScope {
+    WorkScope {
+        #[cfg(feature = "pow_audit")]
+        previous: ROLE.replace(Role::Lookup),
+        thread_bound: core::marker::PhantomData,
+    }
+}
+
+pub fn whir_scope() -> WorkScope {
+    WorkScope {
+        #[cfg(feature = "pow_audit")]
+        previous: ROLE.replace(Role::Whir),
+        thread_bound: core::marker::PhantomData,
+    }
+}
+
 /// Process-wide counts of full-round CPU BLAKE2s PoW calls. A width can be
 /// shared by several protocols. Counts include repeats and do not establish
 /// key freshness, test identity or a bound on other executions.
 #[cfg(feature = "pow_audit")]
 pub mod audit {
-    use super::Seed;
+    use super::{Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
     use std::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use std::sync::Mutex;
 
@@ -52,6 +98,7 @@ pub mod audit {
         pub events: Vec<Event>,
         /// Counter deltas indexed by work width, checked against the events.
         pub counts: [Counts; 33],
+        starts: Vec<Start>,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,18 +110,70 @@ pub mod audit {
 
     struct Pending {
         events: Vec<Event>,
+        starts: Vec<Start>,
         limit: usize,
         truncated: bool,
     }
 
     static ACTIVE: Mutex<Option<Pending>> = Mutex::new(None);
 
+    struct Start {
+        caller: std::thread::ThreadId,
+        seed: Seed,
+        bits: u32,
+        workers: usize,
+        role: Role,
+        verification: Option<usize>,
+        report: Option<usize>,
+    }
+
+    // Reserve the start before invoking caller code, outside the lock.
+    // A caught panic leaves an unmatched start in the inventory.
+    pub(super) fn start(seed: &Seed, bits: u32, worker: &Worker, role: impl FnOnce() -> Role) {
+        let index = {
+            let mut slot = ACTIVE.lock().unwrap();
+            let Some(log) = slot.as_mut() else { return };
+            let index = log.starts.len();
+            if index == log.limit {
+                log.truncated = true;
+                return;
+            }
+            log.starts.push(Start {
+                caller: std::thread::current().id(),
+                seed: *seed,
+                bits,
+                workers: worker.num_cores,
+                role: Role::Untagged,
+                verification: None,
+                report: None,
+            });
+            index
+        };
+        let role = role();
+        ACTIVE.lock().unwrap().as_mut().unwrap().starts[index].role = role;
+    }
+
     fn push(event: impl FnOnce() -> Event) {
         if let Some(log) = ACTIVE.lock().unwrap().as_mut() {
             if log.events.len() == log.limit {
                 log.truncated = true;
             } else {
-                log.events.push(event());
+                let event = event();
+                // Finalization and the report run on the caller, even when
+                // candidate evaluation was parallel. Callers may interleave.
+                let caller = std::thread::current().id();
+                if let Some(s) = log
+                    .starts
+                    .iter_mut()
+                    .rev()
+                    .find(|s| s.caller == caller && s.report.is_none())
+                {
+                    match event {
+                        Event::Verification { .. } => s.verification = Some(log.events.len()),
+                        Event::Search { .. } => s.report = Some(log.events.len()),
+                    }
+                }
+                log.events.push(event);
             }
         }
     }
@@ -90,6 +189,7 @@ pub mod audit {
     /// Run in an isolated process. Start with no outstanding work and join
     /// all caller threads before returning. All full-round callers share this
     /// log. Each verification and completed search consumes one event.
+    /// The same limit separately bounds search starts, including aborted ones.
     /// Recording order can differ from candidate issue order. A nested capture
     /// returns Busy without running its closure. Errors discard the log.
     pub fn capture<T>(
@@ -104,6 +204,7 @@ pub mod audit {
         let before = snapshots();
         *slot = Some(Pending {
             events: Vec::new(),
+            starts: Vec::new(),
             limit: max_events,
             truncated: false,
         });
@@ -116,8 +217,16 @@ pub mod audit {
             return Err(CaptureError::Truncated);
         }
         let events = std::mem::take(&mut log.events);
+        let starts = std::mem::take(&mut log.starts);
         let counts = reconcile(&events, before, snapshots())?;
-        Ok((value, Capture { events, counts }))
+        Ok((
+            value,
+            Capture {
+                events,
+                counts,
+                starts,
+            },
+        ))
     }
 
     fn reconcile(
@@ -152,6 +261,185 @@ pub mod audit {
             }
         }
         Ok(counts)
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct MemoryAttempt {
+        pub components: usize,
+        pub workers: usize,
+    }
+
+    #[derive(Debug, Default, PartialEq, Eq)]
+    pub struct Attempts {
+        pub lookups: usize,
+        pub whir: usize,
+        /// Start order, including independent retries and losing workers.
+        pub memory: Vec<MemoryAttempt>,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum AttemptError {
+        Capture(CaptureError),
+        OverBudget,
+        Incomplete,
+        InvalidRole,
+        InvalidWorkers,
+        Overflow,
+        ConflictingKey,
+        UnmatchedVerification,
+    }
+
+    /// Limits for the lookup and memory projection of a single capture.
+    /// WHIR starts remain in Attempts and need their own soundness bound.
+    #[derive(Clone, Copy)]
+    pub struct Quota {
+        pub lookups: usize,
+        pub components: usize,
+        pub programs: usize,
+    }
+
+    impl Quota {
+        pub fn fits(self, attempts: &Attempts) -> bool {
+            if attempts.lookups > self.lookups || attempts.memory.len() > self.programs {
+                return false;
+            }
+            attempts
+                .memory
+                .iter()
+                .try_fold(self.components, |left, m| left.checked_sub(m.components))
+                .is_some()
+        }
+    }
+
+    /// Return the result only after checking the whole isolated run. Keep
+    /// retries inside the closure and defer publication until this returns Ok.
+    /// This cannot undo side effects or account for other processes.
+    pub fn capture_checked<T>(
+        max_events: usize,
+        quota: Quota,
+        run: impl FnOnce() -> T,
+    ) -> Result<(T, Attempts), AttemptError> {
+        let (value, log) = capture(max_events, run).map_err(AttemptError::Capture)?;
+        let attempts = log.checked_attempts()?;
+        if !quota.fits(&attempts) {
+            return Err(AttemptError::OverBudget);
+        }
+        Ok((value, attempts))
+    }
+
+    impl Search {
+        /// Invert the round-robin chunk schedule to a worker and local index.
+        fn position(&self, nonce: u64) -> (usize, u64) {
+            let workers = self.prefixes.len() as u64;
+            let size = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;
+            let chunk = nonce / size;
+            (
+                (chunk % workers) as usize,
+                (chunk / workers) * size + nonce % size,
+            )
+        }
+
+        fn issued(&self, nonce: u64) -> bool {
+            if self.prefixes.is_empty() {
+                return false;
+            }
+            let (worker, index) = self.position(nonce);
+            index < self.prefixes[worker]
+        }
+    }
+
+    impl Capture {
+        /// A stricter inventory for tagged CPU executions. Each winner check
+        /// belongs to its own search. All other verifications must be covered
+        /// by an earlier completed search, even when the check was rejected.
+        pub fn checked_attempts(&self) -> Result<Attempts, AttemptError> {
+            use AttemptError::*;
+            let mut attempts = Attempts::default();
+            let mut roles = BTreeMap::new();
+            let mut finalizers = vec![false; self.events.len()];
+            let mut weighted_components = 0usize;
+            for s in &self.starts {
+                let end = s.report.ok_or(Incomplete)?;
+                let check = s.verification.ok_or(Incomplete)?;
+                let Some(Event::Search { seed, report }) = self.events.get(end) else {
+                    return Err(Incomplete);
+                };
+                if seed != &s.seed
+                    || report.bits != s.bits
+                    || check >= end
+                    || !matches!(self.events[check], Event::Verification { seed, bits, nonce }
+                        if seed == s.seed && bits == s.bits && nonce == report.winner)
+                {
+                    return Err(Incomplete);
+                }
+                finalizers[check] = true;
+                let serial = s.bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros();
+                let workers = if serial { 1 } else { s.workers };
+                if !(1..=Worker::MAX_WORKER_SIZE).contains(&s.workers)
+                    || report.prefixes.len() != workers
+                    || report.passing_nonces.len() != workers
+                {
+                    return Err(InvalidWorkers);
+                }
+                if !report.passing_nonces.contains(&Some(report.winner)) {
+                    return Err(Incomplete);
+                }
+                for (i, pass) in report.passing_nonces.iter().enumerate() {
+                    if let Some(n) = pass {
+                        let (worker, k) = report.position(*n);
+                        if worker != i || k.checked_add(1) != Some(report.prefixes[i]) {
+                            return Err(Incomplete);
+                        }
+                    }
+                }
+                match s.role {
+                    Role::Lookup if serial => attempts.lookups += 1,
+                    Role::Whir => attempts.whir += 1,
+                    Role::Memory(Some(components)) if s.bits == 19 && components > 0 => {
+                        weighted_components = weighted_components
+                            .checked_add(components.checked_mul(workers).ok_or(Overflow)?)
+                            .ok_or(Overflow)?;
+                        attempts.memory.push(MemoryAttempt {
+                            components,
+                            workers,
+                        });
+                    }
+                    _ => return Err(InvalidRole),
+                }
+                let tag = (s.bits, s.role);
+                if roles.insert(s.seed.0, tag).is_some_and(|old| old != tag) {
+                    return Err(ConflictingKey);
+                }
+            }
+            let mut issued: BTreeMap<_, Vec<&Search>> = BTreeMap::new();
+            let mut reports = 0;
+            for (i, event) in self.events.iter().enumerate() {
+                match event {
+                    Event::Search { seed, report } => {
+                        issued
+                            .entry((seed.0, report.bits))
+                            .or_default()
+                            .push(report);
+                        reports += 1;
+                    }
+                    Event::Verification { seed, bits, nonce } => {
+                        if !finalizers[i]
+                            && !issued
+                                .get(&(seed.0, *bits))
+                                .is_some_and(|logs| logs.iter().any(|r| r.issued(*nonce)))
+                        {
+                            return Err(UnmatchedVerification);
+                        }
+                    }
+                }
+            }
+            if reports != self.starts.len() {
+                return Err(Incomplete);
+            }
+            reconcile(&self.events, [Counts::default(); 33], self.counts)
+                .map_err(|_| Incomplete)?;
+            Ok(attempts)
+        }
     }
 
     thread_local! {
@@ -245,7 +533,31 @@ pub mod audit {
 }
 
 impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
+    #[inline(always)]
     pub fn search_pow(seed: &Seed, pow_bits: u32, worker: &Worker) -> (Seed, u64) {
+        #[cfg(feature = "pow_audit")]
+        if !REDUCED_ROUNDS {
+            audit::start(seed, pow_bits, worker, || ROLE.get());
+        }
+        Self::run_pow(seed, pow_bits, worker)
+    }
+
+    /// Attach the checked component count only during a full-round capture.
+    #[inline(always)]
+    pub fn search_pow_for_memory(
+        seed: &Seed,
+        pow_bits: u32,
+        worker: &Worker,
+        _components: impl FnOnce() -> Option<usize>,
+    ) -> (Seed, u64) {
+        #[cfg(feature = "pow_audit")]
+        if !REDUCED_ROUNDS {
+            audit::start(seed, pow_bits, worker, || Role::Memory(_components()));
+        }
+        Self::run_pow(seed, pow_bits, worker)
+    }
+
+    fn run_pow(seed: &Seed, pow_bits: u32, worker: &Worker) -> (Seed, u64) {
         assert!(pow_bits <= 32);
 
         let (initial_state, base_input) = Self::prepare_pow_search(seed);
