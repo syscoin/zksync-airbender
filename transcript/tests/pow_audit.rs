@@ -2,7 +2,7 @@
 
 use field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
 use field::{Field, FieldExtension, PrimeField};
-use transcript::pow::audit::{last_search, snapshot, Counts, Search};
+use transcript::pow::audit::{capture, last_search, snapshot, CaptureError, Counts, Event, Search};
 use transcript::{Blake2sTranscript, Seed, Transcript, TranscriptState};
 use worker::Worker;
 
@@ -12,6 +12,67 @@ type Full = Blake2sTranscript<false, BabyBearExt6>;
 #[test]
 fn counts_full_round_calls() {
     let seed = Seed([0, 1, 2, 3, 4, 5, 6, 7]);
+    let (_, log) = capture(32, || {
+        assert!(matches!(
+            capture(0, || unreachable!()),
+            Err(CaptureError::Busy)
+        ));
+        exercise_calls(seed);
+    })
+    .unwrap();
+    for bits in 0..=32 {
+        assert_eq!(log.counts[bits], snapshot(bits as u32));
+    }
+    let mut workers = 0;
+    let mut rechecks = 0;
+    let mut rejected = 0;
+    for event in log.events {
+        match event {
+            Event::Search {
+                seed: input,
+                report,
+            } => {
+                assert!(input == seed);
+                if report.bits == 2 {
+                    assert_eq!(report.prefixes, [13]);
+                    assert_eq!(report.passing_nonces, [Some(12)]);
+                    workers += 1;
+                }
+            }
+            Event::Verification {
+                seed: input,
+                nonce,
+                bits,
+            } => {
+                assert!(input == seed);
+                if (bits, nonce) == (5, 22) {
+                    rechecks += 1;
+                }
+                if (bits, nonce) == (32, 0) {
+                    rejected += 1;
+                }
+            }
+        }
+    }
+    assert_eq!((workers, rechecks), (4, 3));
+    assert_eq!(rejected, usize::from(cfg!(panic = "unwind")));
+
+    let worker = Worker::new_with_num_threads(1);
+    let other = Seed([42; 8]);
+    let search = || Full::search_pow(&other, 0, &worker);
+    assert!(matches!(capture(1, search), Err(CaptureError::Truncated)));
+    #[cfg(panic = "unwind")]
+    assert!(std::panic::catch_unwind(|| capture(1, || panic!("abort capture"))).is_err());
+    let (_, next) = capture(2, search).unwrap();
+    assert_eq!(next.counts[0].candidates, 1);
+    assert_eq!(next.counts[0].verifications, 1);
+    assert!(matches!(next.events.as_slice(), [
+        Event::Verification { seed: a, nonce: 0, bits: 0 },
+        Event::Search { seed: b, .. },
+    ] if *a == other && *b == other));
+}
+
+fn exercise_calls(seed: Seed) {
     let worker = Worker::new_with_num_threads(1);
     assert_eq!(last_search(), None);
     for bits in 0..=32 {
@@ -29,6 +90,7 @@ fn counts_full_round_calls() {
         assert_eq!(search.bits, bits);
         assert_eq!(search.winner, expected);
         assert_eq!(search.prefixes, [expected + 1]);
+        assert_eq!(search.passing_nonces, [Some(expected)]);
         assert_eq!(
             snapshot(bits).candidates - before.candidates,
             search.prefixes.iter().sum::<u64>()
@@ -52,6 +114,7 @@ fn counts_full_round_calls() {
         Full::verify_pow(&mut replay, nonce, bits);
         assert_eq!(replay, advanced);
         assert_eq!(snapshot(bits).candidates, expected + 1);
+        assert_eq!(snapshot(bits).passing_candidates, 1);
         assert_eq!(snapshot(bits).verifications, if bits == 19 { 3 } else { 2 });
         assert_eq!(last_search(), Some(search));
     }
@@ -68,6 +131,7 @@ fn counts_full_round_calls() {
         .collect::<Vec<_>>();
     assert_eq!(coeffs, LOOKUP_VECTOR);
     assert_eq!(snapshot(5).candidates, 46);
+    assert_eq!(snapshot(5).passing_candidates, 2);
     assert_eq!(snapshot(5).verifications, 3);
 
     let prior = last_search();
@@ -84,6 +148,7 @@ fn counts_full_round_calls() {
                     Some(Search {
                         bits: 2,
                         prefixes: vec![13],
+                        passing_nonces: vec![Some(12)],
                         winner: 12,
                     })
                 );
@@ -92,6 +157,7 @@ fn counts_full_round_calls() {
     });
     assert_eq!(last_search(), prior);
     assert_eq!(snapshot(2).candidates, 4 * 13);
+    assert_eq!(snapshot(2).passing_candidates, 4);
     assert_eq!(snapshot(2).verifications, 4);
 
     // At 17 bits each worker stops on its own first match or between
@@ -116,12 +182,55 @@ fn counts_full_round_calls() {
     let other = search.prefixes[1 - winning_worker];
     let limit = limits[1 - winning_worker];
     assert!(other == limit || (other < limit && other.is_multiple_of(65_536)));
+    let expected = [
+        (search.prefixes[0] == limits[0]).then_some(587_200),
+        (search.prefixes[1] == limits[1]).then_some(332_182),
+    ];
+    assert_eq!(search.passing_nonces, expected);
+    assert_eq!(
+        snapshot(17).passing_candidates - before.passing_candidates,
+        expected.iter().flatten().count() as u64
+    );
     #[cfg(feature = "deterministic_pow")]
     {
         assert_eq!(winner, 332_182);
         assert!(search.prefixes[0] >= 3 * 65_536);
     }
     assert_eq!(snapshot(17).verifications, 1);
+
+    // Queue worker 0 on the sole pool thread while worker 1 runs inline.
+    // With deterministic_pow, worker 0 then replaces worker 1's match.
+    // First matches and prefix lengths use the same hashlib vector as above.
+    let queued = Worker {
+        pool: Worker::new_with_num_threads(1).pool,
+        num_cores: 2,
+    };
+    let before = snapshot(19);
+    let (winner, search) = queued.pool.install(|| {
+        let (_, winner) = Full::search_pow(&seed, 19, &queued);
+        (winner, last_search().unwrap())
+    });
+    let after = snapshot(19);
+    assert_eq!(search.winner, winner);
+    #[cfg(feature = "deterministic_pow")]
+    {
+        assert_eq!(winner, 587_200);
+        assert_eq!(search.prefixes, [325_057, 291_296]);
+        assert_eq!(search.passing_nonces, [Some(587_200), Some(618_975)]);
+        assert_eq!(after.passing_candidates - before.passing_candidates, 2);
+    }
+    #[cfg(not(feature = "deterministic_pow"))]
+    {
+        assert_eq!(winner, 618_975);
+        assert_eq!(search.prefixes, [0, 291_296]);
+        assert_eq!(search.passing_nonces, [None, Some(618_975)]);
+        assert_eq!(after.passing_candidates - before.passing_candidates, 1);
+    }
+    assert_eq!(
+        after.candidates - before.candidates,
+        search.prefixes.iter().sum::<u64>()
+    );
+    assert_eq!(after.verifications - before.verifications, 1);
 
     #[cfg(panic = "unwind")]
     {
@@ -130,6 +239,7 @@ fn counts_full_round_calls() {
             Full::verify_pow(&mut replay, 0, 32);
         });
         assert!(rejected.is_err());
+        assert_eq!(snapshot(32).passing_candidates, 0);
         assert_eq!(snapshot(32).verifications, 1);
     }
 }
