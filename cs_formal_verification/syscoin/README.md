@@ -526,6 +526,71 @@ applies to the modeled ensemble. A zero count in a test run does not bound a
 production rate. Deployment, actual output and execution correspondence,
 and numerical rates for the same ensemble remain necessary.
 
+### Constructing the release certificate
+
+[JointBound.receipt_140](proofs/NativeWorkJointBound.lean) bounds wrong
+returns relative to the pinned reader and bounded guest execution at the
+input fixed by each public tag. It counts rejections in the denominator.
+**The production 140-bit claim is still conditional.** The following
+results reduce the evidence a caller must supply.
+
+* [Rows.memory_bound](proofs/NativeWorkEmissionRows.lean) derives both
+  multiset projections from indexed RAM and window rows. Equal values
+  retain their multiplicities. The traversal is a serialization of the
+  layout. A production extractor must bind each tested key to its actual
+  layout, action and rows, including discarded starts.
+* [ReadCheck.audit](proofs/NativeWorkReadCheck.lean) checks record order,
+  fuel, requests and concrete BLAKE2s reads. A terminal fixture checks
+  six memory digests and detects an altered spare lane or pass flag.
+  An accurate failed work test is a valid record. A passed check cannot
+  establish that every real attempt was logged.
+* [Invariant.extend](proofs/NativeWorkLocalTree.lean) builds a
+  [worker tree](proofs/NativeWorkAdaptiveCover.lean) by induction on fuel.
+  A fresh key takes every possible reply. A reread uses the stored reply.
+  Both consume a step. A stop must be genuine even when fuel runs out.
+  The tree gives all-table simulation and exact weights, including early
+  rejection. The production caller needs a local invariant or equivalent
+  branch evidence. The receipt constructor uses an empty trailing batch.
+  Other trailing starts need a separate quota check.
+* [JointBound.prepare](proofs/NativeWorkJointBound.lean) combines the tree
+  with [GKR stage occurrences](proofs/NativeWorkGkrVisit.lean) and
+  [WHIR block emissions](proofs/NativeWorkWhirTranscript.lean).
+  [RoundCases.classified](proofs/NativeWorkRoundCases.lean) derives slot
+  membership from recorded reads and transports lists built from observed
+  keys. A repeated GKR key cannot justify a fresh draw. Unsupported cases
+  need [residual coverage](proofs/NativeWorkResidualRows.lean).
+  [TreeReceipt.audited](proofs/NativeWorkTreeReceipt.lean) counts the
+  union of residual labels once per stopped trace. Actual occurrence
+  bindings, list and discrepancy proofs, residual coverage and prices
+  for the other events remain obligations.
+* [ReleaseReadback](proofs/NativeWorkReleaseReadback.lean) recovers the
+  identity and statement from the native bytes and ties the stream to
+  NC4. Equality of the input bytes excludes a different carrier without
+  assuming hash injectivity. [ReleaseCertificate](proofs/NativeWorkReleaseCertificate.lean)
+  also requires reservation evidence and capture of the real return.
+  Deployment identity and correspondence with external execution still
+  require independent evidence.
+
+[SwitchCoupling](proofs/NativeWorkSwitchCoupling.lean) transports both
+marginals, allowing unequal partition sizes and a marked mismatch set.
+For a supplied comparison let T be its total marked weight and D its
+positive common denominator including the external samples and tables.
+The comparison charge is ceil(T × 2^209 / D), rounded once. Given N > 0
+equally weighted samples, E exceptional returns and base charges B, set
+A = B + ceil(E × 2^209 / N) and R = 30084127145704030207.
+[JointBound.fits_iff](proofs/NativeWorkJointBound.lean) proves the exact
+test A ≤ R and T ≤ floor((R − A) × D / 2^209). The latter limit is sharp
+for the accounting inequality. No numerical fixed-hash comparison follows
+from this test. A comparison for the real BLAKE2s and Fiat–Shamir
+execution and bounds on the actual exceptions are still required.
+
+[Independent checks](proofs/NativeWorkCertificateChecks.lean) cover a
+two-key example with one fresh key, a possible reread and early rejection.
+They detect an omitted representative and a duplicated trace even when
+total mass alone matches. The local tree and independent enumeration give
+identical counts for every transcript event in this example. Its adapter
+is inactive, so this test makes no claim about successful production runs.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction

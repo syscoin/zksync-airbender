@@ -2430,6 +2430,26 @@
     "roots",
     "count"
   ],
+  "NativeWorkAdaptiveCover": [
+    "fresh_prefix",
+    "Tree.leaf",
+    "separate",
+    "split_sum",
+    "Tree.distinct",
+    "Tree.follow",
+    "Tree.stopped",
+    "Tree.execution",
+    "Tree.histories",
+    "Tree.simulates",
+    "reread_mass",
+    "fresh_mass",
+    "Tree.mass",
+    "Tree.full",
+    "Tree.cover",
+    "Tree.tally_eq",
+    "Tree.observed_count",
+    "Tree.priced_iff"
+  ],
   "NativeWorkAdmission": [
     "check_spec",
     "check_perm",
@@ -2465,6 +2485,32 @@
     "common_fuel",
     "unchecked",
     "fixture_budget"
+  ],
+  "NativeWorkCertificateChecks": [
+    "lookup_threshold",
+    "request_injective",
+    "terminal",
+    "stopped",
+    "two_branches",
+    "one_key",
+    "distinct",
+    "exact_sum",
+    "all_traces",
+    "cover",
+    "transcript_mass",
+    "omitted",
+    "duplicate",
+    "no_accept",
+    "no_hit",
+    "zero_residual",
+    "no_charges",
+    "inactive_ideal",
+    "inactive_audited",
+    "exception_limit",
+    "first_exception",
+    "exception_edges",
+    "small_returns",
+    "receipt_by_count"
   ],
   "NativeWorkCertified": [
     "audit",
@@ -2569,6 +2615,25 @@
     "realizes",
     "layer"
   ],
+  "NativeWorkEmissionRows": [
+    "inventory_order",
+    "lanes_order",
+    "set_order",
+    "walk_tags",
+    "tags_exact",
+    "projection",
+    "projections",
+    "multiplicity",
+    "walk_length",
+    "decodes",
+    "launch_geometry",
+    "indexed_walk",
+    "reindex",
+    "collect_walk",
+    "decodes_collected",
+    "launch_collected",
+    "memory_bound"
+  ],
   "NativeWorkExchange": [
     "replace_bound",
     "cap_of_replace"
@@ -2644,6 +2709,27 @@
     "compose",
     "unified_split"
   ],
+  "NativeWorkGkrVisit": [
+    "first_six",
+    "raw_point",
+    "update",
+    "select_replay",
+    "view_replay",
+    "view_absent",
+    "view_repeated",
+    "select_scan",
+    "view_scan",
+    "checked_occurrences",
+    "main_case",
+    "main",
+    "after_main",
+    "outstanding_iff",
+    "residual",
+    "eligible_count",
+    "eligible_price",
+    "residual_card",
+    "certify_rows"
+  ],
   "NativeWorkGuestInput": [
     "input_iff",
     "of_segment",
@@ -2701,6 +2787,13 @@
     "room_edges",
     "integrated_client"
   ],
+  "NativeWorkJointBound": [
+    "fits_iff",
+    "sharp",
+    "edges",
+    "prepare",
+    "receipt_140"
+  ],
   "NativeWorkLayers": [
     "Positions.in_recursion",
     "Positions.enumerated",
@@ -2735,6 +2828,13 @@
     "residual_bound",
     "pending_bound",
     "paid"
+  ],
+  "NativeWorkLocalTree": [
+    "Invariant.extend",
+    "Invariant.simulates",
+    "Invariant.cover",
+    "caller",
+    "matches_enumeration"
   ],
   "NativeWorkMatches": [
     "consumed",
@@ -2785,6 +2885,21 @@
     "test_iff",
     "telescope"
   ],
+  "NativeWorkReadCheck": [
+    "request_iff",
+    "args_iff",
+    "chain_iff",
+    "reading_iff",
+    "entry_iff",
+    "visit_iff",
+    "records_iff",
+    "bindings_iff",
+    "occurrence",
+    "audit_iff",
+    "checked",
+    "audit_fixed",
+    "returned_iff"
+  ],
   "NativeWorkReceipt": [
     "from_prefix",
     "from_visible",
@@ -2794,6 +2909,26 @@
     "example_units",
     "planned_140",
     "example_140"
+  ],
+  "NativeWorkReleaseCertificate": [
+    "cost_iff",
+    "public_fit",
+    "units_cost",
+    "minimal",
+    "evidence",
+    "audited",
+    "receipt_140"
+  ],
+  "NativeWorkReleaseReadback": [
+    "project_raw",
+    "project_iff",
+    "deployment",
+    "layout",
+    "export_stream",
+    "checked_output",
+    "readback",
+    "returned",
+    "returns"
   ],
   "NativeWorkReservation": [
     "replay_spec",
@@ -2807,6 +2942,16 @@
     "quota",
     "fixture",
     "reservation_examples"
+  ],
+  "NativeWorkResidualRows": [
+    "view_eq",
+    "after_main",
+    "shift_on_fiber",
+    "lift_residual",
+    "rows_of_events",
+    "trace_cap_eq",
+    "rows_of_tallies",
+    "rows_of_traces"
   ],
   "NativeWorkReturnBridge": [
     "profile",
@@ -2822,6 +2967,13 @@
     "transport",
     "covered_return",
     "correspondence_of_records"
+  ],
+  "NativeWorkRoundCases": [
+    "used_port",
+    "used_slots",
+    "local_lists",
+    "shift",
+    "classified"
   ],
   "NativeWorkRows": [
     "double_trace_rate",
@@ -2869,6 +3021,26 @@
     "of_stopped",
     "stopped_iff"
   ],
+  "NativeWorkSwitchCoupling": [
+    "bill_eq",
+    "Joint.step",
+    "Joint.coupled",
+    "Coupled.bound",
+    "Coupled.step",
+    "permuted",
+    "Transport.lift",
+    "Transport.lift_exact",
+    "Transport.coupled",
+    "from_cells",
+    "Walk.positive",
+    "Walk.chain",
+    "Walk.bound",
+    "Coupled.chain",
+    "row_card",
+    "singleSwitch",
+    "toSwitch",
+    "comparison"
+  ],
   "NativeWorkTraceCover": [
     "trace_iff",
     "completions",
@@ -2889,6 +3061,10 @@
     "launch_passes",
     "history_counts",
     "mean_keys"
+  ],
+  "NativeWorkTreeReceipt": [
+    "charges",
+    "audited"
   ],
   "NativeWorkView": [
     "observed",
@@ -2937,6 +3113,22 @@
     "delta_coordinate",
     "table_laws",
     "table_shift"
+  ],
+  "NativeWorkWhirTranscript": [
+    "draw_blocks",
+    "Emission.schedule",
+    "Emission.tail",
+    "Emission.sample_eq",
+    "Emission.projections",
+    "Emission.field",
+    "Emission.decoded",
+    "Emission.openings",
+    "checked",
+    "Witness.checked",
+    "Recorded.emission",
+    "Recorded.witness",
+    "count",
+    "rows"
   ],
   "NativeWorkWidths": [
     "widths_spec",
