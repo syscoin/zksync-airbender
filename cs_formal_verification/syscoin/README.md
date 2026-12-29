@@ -477,6 +477,55 @@ This proves a conditional implication. It supplies neither the numerical
 hash comparison nor a production witness for the simulation, event laws,
 residual coverage, deployment and return evidence.
 
+### Checking the fixed-input receipt bound
+
+[Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
+integrated theorem to a guest input fixed before oracle play. It uses the
+[13 integration checks](proofs/NativeWorkIntegrationChecks.lean), including
+the exact shared budget test. All external samples remain in the denominator.
+
+* [Chronology.scan](proofs/NativeWorkChronology.lean) checks the next key,
+  read depth, pre-reply charges and final stop. Its correctness theorem
+  combines the ordered reads with the reservation log. An unassigned
+  trailing batch cannot be dropped. Faithful extraction of the entries
+  from Rust and their hash and request bindings are still required.
+* A [stopped cursor trace](proofs/NativeWorkStoppedTraces.lean) works for
+  every completion agreeing on the keys read. For a table with J keys
+  and A possible answers per key, a trace reading k distinct keys has
+  A^(J−k) completions. [Bridge.full_iff](proofs/NativeWorkTraceCover.lean)
+  checks completeness by summing these weights over distinct traces.
+  A production caller still needs a complete cover or another proof of
+  simulation. Replaying a single archive cannot establish it.
+* [FirstVisit.fresh](proofs/NativeWorkFirstVisit.lean) derives the GKR
+  exchange for frames chosen before a first reply. A probe already counts
+  as a visit. [WHIR packing](proofs/NativeWorkWhirPacking.lean) reindexes
+  the 159 words after the work word into 201 fields of 25 bits and 63
+  spare bits. A [reversible replacement](proofs/NativeWorkExchange.lean)
+  gives [conditional sampling bounds](proofs/NativeWorkWhirSampling.lean)
+  for the work word, each prefix and the last six words on a
+  [specific ideal table layout](proofs/NativeWorkWhirTable.lean).
+  The layout requires 160 distinct word keys. A separate lane supplies
+  the final draw. These coordinates must agree with the actual challenges
+  in every covered case. Proximity and list bounds remain inputs.
+* [TraceEvents.ideal](proofs/NativeWorkTraceEvents.lean) counts extra,
+  boundary and transport events by trace weight. For local events that
+  can depend on unread values, the bound must cover the residual across
+  **all** completions. The checked first shift and Unified main rounds
+  alone do not cover all GKR and WHIR events.
+* [GuestInput.input_iff](proofs/NativeWorkGuestInput.lean) identifies the
+  bounded guest relation with the serialized tape for a batch statement.
+  Fixing that input, image and budget per class gives zero execution loss.
+  The public comparison uses those same classes. [PublicTest.test_iff](proofs/NativeWorkPublicTest.lean)
+  characterizes its full one-sided cost and permits a sequence of comparisons
+  with one final rounding. No numerical BLAKE2s or Fiat–Shamir rate follows
+  from this identity. The maximizing test need not be efficient.
+
+For at most 2^144 equally weighted samples, `Certificates.small_ensemble`
+requires **zero exceptional returns** to fit the shared budget. This condition
+applies to the modeled ensemble. A zero count in a test run does not bound a
+production rate. Deployment, actual output and execution correspondence,
+and numerical rates for the same ensemble remain necessary.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction

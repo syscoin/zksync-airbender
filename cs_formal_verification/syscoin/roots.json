@@ -2466,6 +2466,19 @@
     "unchecked",
     "fixture_budget"
   ],
+  "NativeWorkCertified": [
+    "audit",
+    "compare",
+    "small_ensemble",
+    "records",
+    "receipt_140"
+  ],
+  "NativeWorkChronology": [
+    "step",
+    "ordered",
+    "aligned",
+    "checked"
+  ],
   "NativeWorkComposition": [
     "count_cover",
     "count_pair",
@@ -2556,11 +2569,16 @@
     "realizes",
     "layer"
   ],
+  "NativeWorkExchange": [
+    "replace_bound",
+    "cap_of_replace"
+  ],
   "NativeWorkExecutionBridge": [
     "advance",
     "passes_exact",
     "batch_exact",
     "prefix_exact",
+    "replay_stop",
     "execution",
     "stopped",
     "issued_execution",
@@ -2571,6 +2589,14 @@
     "Step.memory_probe",
     "Batch.memory_verify",
     "Prefix.recheck"
+  ],
+  "NativeWorkFirstVisit": [
+    "put_back",
+    "stable",
+    "involution",
+    "reveal",
+    "fresh",
+    "round_bound"
   ],
   "NativeWorkFixed": [
     "fixed_budget",
@@ -2618,6 +2644,14 @@
     "compose",
     "unified_split"
   ],
+  "NativeWorkGuestInput": [
+    "input_iff",
+    "of_segment",
+    "no_erosion",
+    "execution_link",
+    "zero_execution_loss",
+    "comparison"
+  ],
   "NativeWorkHashRead": [
     "lookup_seed",
     "memory_seed",
@@ -2651,6 +2685,21 @@
     "room_iff",
     "paid_of_simulation",
     "receipt_140"
+  ],
+  "NativeWorkIntegrationChecks": [
+    "all_operands",
+    "terminal_inputs",
+    "returned_scope",
+    "stopped_scope",
+    "one_search",
+    "checks_by_width",
+    "cpu_ledger",
+    "gate_client",
+    "reserved_replay",
+    "local_from_rows",
+    "shared_room",
+    "room_edges",
+    "integrated_client"
   ],
   "NativeWorkLayers": [
     "Positions.in_recursion",
@@ -2728,6 +2777,14 @@
     "passes_iff_reveal",
     "passes_iff_visible"
   ],
+  "NativeWorkPublicTest": [
+    "rejects",
+    "count",
+    "attained",
+    "maximal",
+    "test_iff",
+    "telescope"
+  ],
   "NativeWorkReceipt": [
     "from_prefix",
     "from_visible",
@@ -2804,6 +2861,29 @@
   "NativeWorkStopRule": [
     "prefix_injective"
   ],
+  "NativeWorkStoppedTraces": [
+    "previous_lane",
+    "step_agreement",
+    "batch_agreement",
+    "prefix_agreement",
+    "of_stopped",
+    "stopped_iff"
+  ],
+  "NativeWorkTraceCover": [
+    "trace_iff",
+    "completions",
+    "fiber_size",
+    "mass",
+    "full_iff",
+    "all_tables"
+  ],
+  "NativeWorkTraceEvents": [
+    "split_count",
+    "observed_count",
+    "counted",
+    "local_evidence",
+    "ideal"
+  ],
   "NativeWorkTraffic": [
     "launch_keys",
     "launch_passes",
@@ -2826,6 +2906,37 @@
     "slot",
     "shift_bound",
     "pending_cover"
+  ],
+  "NativeWorkWhirPacking": [
+    "length",
+    "digit",
+    "split",
+    "unpack",
+    "extract",
+    "window",
+    "packed_field",
+    "address"
+  ],
+  "NativeWorkWhirSampling": [
+    "at_field",
+    "get",
+    "put",
+    "earlier",
+    "work",
+    "queries",
+    "fresh",
+    "laws"
+  ],
+  "NativeWorkWhirTable": [
+    "cell",
+    "keys",
+    "splitWords",
+    "productTable",
+    "work_coordinate",
+    "tail_coordinate",
+    "delta_coordinate",
+    "table_laws",
+    "table_shift"
   ],
   "NativeWorkWidths": [
     "widths_spec",

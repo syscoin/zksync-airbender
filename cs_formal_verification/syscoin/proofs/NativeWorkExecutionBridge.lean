@@ -407,7 +407,7 @@ private theorem replay_prefix {h : Log J} {xs : List (Cursor J)}
     rw [List.length_cons,show h.length + 1 + n = h.length + (n+1) by omega,
       ih (n+1),Procedure.terminal,read]
 
-private theorem replay_stop {h : Log J} {xs : List (Cursor J)}
+theorem replay_stop {h : Log J} {xs : List (Cursor J)}
     (run : Prefix s width f plan h xs) (short : h.length ≤ s.fuel)
     (halt : ask s h = none) : Audit.calls (ask s) s.fuel f = h := by
   have e := replay_prefix s width f plan run (s.fuel - h.length)
@@ -591,6 +591,7 @@ theorem Prefix.recheck {h : Log J} {xs : List (Cursor J)} {c : Cursor J} {i : Na
 #print axioms passes_exact
 #print axioms batch_exact
 #print axioms prefix_exact
+#print axioms replay_stop
 #print axioms execution
 #print axioms stopped
 #print axioms issued_execution
