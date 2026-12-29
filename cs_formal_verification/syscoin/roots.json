@@ -1863,6 +1863,14 @@
     "from_hit",
     "admission"
   ],
+  "NativeQueryCost": [
+    "cons",
+    "step_cost",
+    "fits",
+    "monotone",
+    "guarded",
+    "unchanged"
+  ],
   "NativeReadRoot": [
     "fromWireChild",
     "observedLink"
@@ -2421,6 +2429,45 @@
   "NativeWhirValues": [
     "roots",
     "count"
+  ],
+  "NativeWorkAverage": [
+    "unchecked_units"
+  ],
+  "NativeWorkCoverage": [
+    "request_count",
+    "job_exact",
+    "nonce_price",
+    "fixture_exact",
+    "cost_bound",
+    "finished",
+    "complete",
+    "coverage",
+    "average_140",
+    "accounted_140",
+    "fixture_units"
+  ],
+  "NativeWorkSchedule": [
+    "nonce_injective",
+    "block_bound",
+    "nonce_bound",
+    "length_candidates",
+    "length_requests",
+    "mem_candidates",
+    "candidates_bound",
+    "candidates_nodup",
+    "serial",
+    "scanned",
+    "parallel",
+    "discarded"
+  ],
+  "NativeWorkView": [
+    "observed",
+    "root_word",
+    "shape",
+    "simulate",
+    "shared",
+    "events",
+    "blake"
   ],
   "OracleBudget": [
     "at_root",

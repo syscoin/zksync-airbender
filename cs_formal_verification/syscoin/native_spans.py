@@ -269,9 +269,12 @@ def check_draws(pinned):
     transcript = source("transcript/src/blake2s.rs")
     ordered(transcript, "work digest", "POW_NONCE_SIZE_U32_WORDS: usize = 2;",
             "POW_PREIMAGE_SIZE_U32_WORDS: usize = BLAKE2S_DIGEST_SIZE_U32_WORDS + POW_NONCE_SIZE_U32_WORDS;",
-            "fn pow_threshold", "u32::MAX.checked_shr(pow_bits).unwrap_or(0)", "fn verify_pow_using_hasher",
-            "assert!(pow_bits <= 32);", "seed.0.as_ptr().cast::<u32>(),", "BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
+            "fn pow_threshold", "u32::MAX.checked_shr(pow_bits).unwrap_or(0)", "fn verify_pow(",
+            "Self::verify_pow_using_hasher(&mut hasher, seed, nonce, pow_bits);",
+            "fn verify_pow_using_hasher", "assert!(pow_bits <= 32);",
+            "seed.0.as_ptr().cast::<u32>(),", "BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
             "hasher.input_buffer[8] = nonce as u32; hasher.input_buffer[9] = (nonce >> 32) as u32;",
+            '#[cfg(feature = "pow_audit")] crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits);',
             "hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);",
             "hasher.state[0] <= Self::pow_threshold(pow_bits)", "*seed = Seed(hasher.read_state_for_output());")
     copy = "seed.0.as_ptr().cast::<u32>(), dst_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );"
@@ -315,49 +318,79 @@ def check_search(source, ordered):
                 "} else { 0 }; program_proof.pow_challenge = pow_challenge;",
                 "draw_from_blake_transcript_seed( all_challenges_seed, "
                 "permutation_argument_pow_bits as usize, pow_challenge, )")
-    ordered(source("execution_prover/src/upstream.rs"), "execution transcript", "BabyBearExt6 as EF;",
+    ordered(source("execution_prover/src/upstream.rs"), "execution transcript",
+            "use field::baby_bear::ext6::BabyBearExt6 as EF;",
+            "use prover::definitions::USE_REDUCED_BLAKE2_ROUNDS;",
             "type Blake2sTranscript = prover::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, EF>;")
+    ordered(source("execution_prover/src/prover/baby_bear/mod.rs"), "host memory mode",
+            "mod proof_artifacts;", "use crate::upstream::{ Blake2sTranscript,",
+            "use verifier_common::MEMORY_DELEGATION_POW_BITS;")
     ordered(source("execution_prover/src/prover/baby_bear/proof_artifacts.rs"), "execution memory work",
             "fn derive_proof_artifacts(", "let all_challenges_seed = match execution_kind {",
             "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(", "fs_transform_unified(",
-            "if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else { Blake2sTranscript::search_pow(",
+            "let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else { Blake2sTranscript::search_pow(",
             "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, ) .1 };",
+            "GKRExternalChallenges::<BF, EF>::"
             "draw_from_blake_transcript_seed( all_challenges_seed, MEMORY_DELEGATION_POW_BITS, pow_challenge, );",
             "fn prove(", "self.derive_proof_artifacts(binary_key, &commit_ticket);", "self.prove_inner(",
             "fn commit_memory_and_prove(", "self.derive_proof_artifacts(binary_key, &memory_commitment);",
             "self.prove_inner(")
     ordered(source("prover/src/gkr/prover/mod.rs"), "multi-chunk lookup work",
+            "<TR as ::transcript::Transcript<F, E>>::commit_initial_u32(&transcript_input);",
             "prover_config.lookup_challenges_pow_bits::<_, _, TR>(compiled_circuit);",
             "OperationMode::MultipleChunks =>",
-            "draw_random_field_els_with_pow::<F, E, TR>( &mut seed, 2, lookup_challenges_pow_bits, worker, );")
-    ordered(source("prover/src/gkr/prover/transcript_utils.rs"), "lookup seed", "fn draw_random_field_els_with_pow",
-            "TR::draw_random_field_elements_with_pow(&*seed, pow_bits, &mut all_challenges, worker); *seed = new_seed;")
-    ordered(source("transcript/src/blake2s.rs"), "lookup winner", "fn draw_random_field_elements_with_pow",
+            "draw_random_field_els_with_pow::<F, E, TR>( &mut seed, 2, lookup_challenges_pow_bits, worker, );",
+            "OperationMode::SingleChunk")
+    ordered(source("prover/src/gkr/prover/transcript_utils.rs"), "lookup seed", "fn draw_random_field_els_with_pow<",
+            "TR::draw_random_field_elements_with_pow(&*seed, pow_bits, &mut all_challenges, worker); *seed = new_seed;",
+            "(pow_challenge, all_challenges)")
+    ordered(source("transcript/src/blake2s.rs"), "lookup winner",
+            "Transcript<BabyBearField, E> for Blake2sTranscript<REDUCED_ROUNDS, E>",
+            "fn draw_random_field_elements_with_pow(",
             "Self::search_pow(seed, pow_bits, worker);", "TranscriptState::<REDUCED_ROUNDS>::new(new_seed);",
-            'let _ = it.next().expect("transcript word"); for slot in buffer.iter_mut()')
-    ordered(source("transcript/src/pow.rs"), "CPU serial and worker search",
+            'let _ = it.next().expect("transcript word"); for slot in buffer.iter_mut()',
+            "BabyBearField::from_raw_repr_with_reduction(", "(state.into_seed(), pow_challenge)")
+    search = source("transcript/src/pow.rs")
+    require(search.count("Self::pow_challenge_matches(") == 2, "CPU predicate call sites")
+    ordered(search, "CPU serial and worker search",
             "BLAKE2S_NO_RESULT: u64 = u64::MAX;", "BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;",
+            "fn candidate(", "increment(&CANDIDATES[pow_bits as usize]);",
+            "fn verification<const REDUCED_ROUNDS: bool>", "if !REDUCED_ROUNDS",
+            "increment(&VERIFICATIONS[pow_bits as usize]);",
             "fn search_pow(", "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
             "if pow_bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros() { "
             "return Self::search_pow_serial_from_prepared(", "Self::search_pow_parallel_from_prepared(",
             "base_input[..BLAKE2S_DIGEST_SIZE_U32_WORDS].copy_from_slice(&seed.0);",
+            "fn search_pow_serial_from_prepared(",
             "let threshold = Self::pow_threshold(pow_bits);",
             "for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) { if Self::pow_challenge_matches(",
-            "return Self::finalize_pow_result(seed, challenge, pow_bits);", "AtomicU64::new(BLAKE2S_NO_RESULT)",
+            "let answer = Self::finalize_pow_result(seed, challenge, pow_bits);",
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
+            "audit::record(pow_bits, vec![challenge + 1], challenge); } return answer;",
+            "fn search_pow_parallel_from_prepared(", "AtomicU64::new(BLAKE2S_NO_RESULT)",
             "let threshold = Self::pow_threshold(pow_bits);",
-            "pow_rounds_per_invocation = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;",
-            "num_workers = worker.num_cores as u64;", "for worker_idx in 0..num_workers",
+            "let pow_rounds_per_invocation = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;",
+            "let num_workers = worker.num_cores as u64;", "let mut prefixes = vec![0u64; worker.num_cores];",
+            "let mut lengths = prefixes.iter_mut();", "for worker_idx in 0..num_workers",
+            "let issued = lengths.next()", "Worker::smart_spawn(",
             "for round_idx in 0..((BLAKE2S_NO_RESULT - 1) / num_workers / pow_rounds_per_invocation)",
             "let base = (worker_idx + round_idx * num_workers) * pow_rounds_per_invocation;",
             'cfg(feature = "deterministic_pow")] if result.load(Ordering::Relaxed) <= base { break; }',
             'cfg(not(feature = "deterministic_pow"))] '
             'if result.load(Ordering::Relaxed) != BLAKE2S_NO_RESULT { break; }',
             "pow_rounds_per_invocation.min((BLAKE2S_NO_RESULT - 1) - base);",
-            "for j in 0..rounds_this_invocation { let challenge_u64 = base + j; if Self::pow_challenge_matches(",
+            "for j in 0..rounds_this_invocation { let challenge_u64 = base + j; "
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
+            '*issued = issued.checked_add(1).expect("PoW audit prefix overflow"); } if Self::pow_challenge_matches(',
             'cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
             'cfg(not(feature = "deterministic_pow"))] let _ = result.compare_exchange( '
             'BLAKE2S_NO_RESULT, challenge_u64, Ordering::Relaxed, Ordering::Relaxed, ); return;',
-            "Self::finalize_pow_result(seed, challenge_u64, pow_bits)", "fn pow_challenge_matches(",
+            "let challenge_u64 = result.load(Ordering::Relaxed);",
+            "let answer = Self::finalize_pow_result(seed, challenge_u64, pow_bits);",
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
+            "audit::record(pow_bits, prefixes, challenge_u64); } answer",
+            "fn pow_challenge_matches(",
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { audit::candidate(threshold.leading_zeros()); }',
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS] = challenge_u64 as u32;",
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS + 1] = (challenge_u64 >> 32) as u32;",
             "round_function_full_rounds(&mut state, input);",

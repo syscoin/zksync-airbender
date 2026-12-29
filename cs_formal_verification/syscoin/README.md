@@ -101,6 +101,42 @@ It checks the two terminal lookup nonces (15 and 0), the memory nonce
 (327954) and all 42 external challenge words. This historical fixture
 cannot establish earlier recursive search histories or qualify a release.
 
+### Counting discarded CPU work
+
+Run the [isolated CPU test](../../transcript/tests/pow_audit.rs) from
+the repository root under both worker policies.
+
+```sh
+cargo test --locked -p transcript --features pow_audit --lib --test pow_audit
+cargo test --locked -p transcript --features pow_audit,deterministic_pow --test pow_audit
+```
+
+The opt-in `transcript::pow::audit` module counts full-round BLAKE2s
+calls. Read `last_search()` on the calling thread after each successful
+search to get its winner and each worker's issued prefix length. Compare
+`snapshot(bits)` before and after the run in an isolated process with
+all workers idle at both readings. These process-wide counters include
+failed candidates, losing workers, finalization and rejected checks.
+Different protocols can share a work width. Instrumentation can change
+worker timing.
+
+For seed words 0 through 7, one worker and 19 work bits, the first passing
+nonce is 587,200. The test issues 587,201 candidates, including 587,200
+discarded attempts. Finalization and the host memory draw each recheck
+the winner, bringing the count to 587,203. One verifier replay gives
+**587,204 requests**. All three rechecks reuse the same key and fixed test.
+
+The [worker model](proofs/NativeWorkSchedule.lean) reconstructs the issued
+nonces from the prefix lengths. A [work-word probe](proofs/NativeWorkView.lean)
+and a later full read at the same key count as separate visits.
+[Only the first visit](proofs/NativeQueryCost.lean) incurs the trial charge.
+[`Blocks.accounted_140`](proofs/NativeWorkCoverage.lean) matches complete,
+stopped histories to worker prefixes and rechecks on every table. It uses
+common limits for requests and total trial charges. `Blocks.average_140`
+keeps the request limit and bounds the [sum of trial charges](proofs/NativeWorkAverage.lean)
+over all uniform vector tables, including rejections. The test measures
+one execution of each case. It supplies neither bound.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
