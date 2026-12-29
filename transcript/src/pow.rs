@@ -319,6 +319,27 @@ pub mod audit {
         pub memory: Vec<MemoryAttempt>,
     }
 
+    /// One checked CPU chain, in launch order. Counts include rechecks.
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Inventory {
+        pub attempts: Attempts,
+        pub counts: [Counts; 33],
+        pub searches: Vec<Launch>,
+    }
+
+    /// Program and winning worker indices are zero-based. Prefixes and
+    /// pass flags are in worker order, including discarded matches.
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Launch {
+        pub program: usize,
+        pub role: &'static str,
+        pub slot: Option<chain::Slot>,
+        pub bits: u32,
+        pub prefixes: Vec<u64>,
+        pub passed: Vec<bool>,
+        pub winner: usize,
+    }
+
     #[derive(Debug, PartialEq, Eq)]
     pub enum AttemptError {
         Capture(CaptureError),
@@ -478,6 +499,41 @@ pub mod audit {
                 return Err(InvalidChain);
             }
             Ok(attempts)
+        }
+
+        /// Project the checked capture without retaining seeds or raw nonces.
+        pub fn checked_inventory(&self, quota: Quota) -> Result<Inventory, AttemptError> {
+            let attempts = self.checked_chain(quota)?;
+            let mut searches = Vec::with_capacity(self.starts.len());
+            // checked_chain validated each Begin/Committed/Finish triple
+            // and the single trailing Verified marker.
+            for (program, stage) in self.markers.chunks_exact(3).enumerate() {
+                for start in &self.starts[stage[0].0..stage[2].0] {
+                    let index = start.report.ok_or(AttemptError::Incomplete)?;
+                    let Event::Search { report, .. } = &self.events[index] else {
+                        return Err(AttemptError::Incomplete);
+                    };
+                    searches.push(Launch {
+                        program,
+                        role: match start.role {
+                            Role::Memory(_) => "memory",
+                            Role::Lookup => "lookup",
+                            Role::Whir => "whir",
+                            Role::Untagged => return Err(AttemptError::InvalidRole),
+                        },
+                        slot: start.job,
+                        bits: report.bits,
+                        prefixes: report.prefixes.clone(),
+                        passed: report.passing_nonces.iter().map(Option::is_some).collect(),
+                        winner: report.position(report.winner).0,
+                    });
+                }
+            }
+            Ok(Inventory {
+                attempts,
+                counts: self.counts,
+                searches,
+            })
         }
 
         /// A stricter inventory for tagged CPU executions. Each winner check
@@ -719,6 +775,16 @@ pub mod audit {
         };
         let ok = log.checked_chain(quota).unwrap();
         assert_eq!((ok.lookups, ok.whir, ok.memory.len()), (54, 54, 5));
+        let inventory = log.checked_inventory(quota).unwrap();
+        assert_eq!(inventory.attempts, ok);
+        assert_eq!(inventory.counts, log.counts);
+        assert_eq!(inventory.searches.len(), 113);
+        let lookup = &inventory.searches[1];
+        assert_eq!((lookup.program, lookup.role, lookup.bits), (0, "lookup", 5));
+        assert_eq!(lookup.slot, Some((Family::Machine(128), 23)));
+        let whir = inventory.searches.last().unwrap();
+        assert_eq!((whir.program, whir.role), (4, "whir"));
+        assert_eq!(whir.slot, Some((Family::Machine(128), 0)));
         let reject =
             |log: &Capture| assert_eq!(log.checked_chain(quota), Err(AttemptError::InvalidChain));
         log.jobs += 1;
@@ -761,8 +827,31 @@ pub mod audit {
             std::mem::swap(&mut log.markers[14].2, &mut wrong);
         }
         assert_eq!(log.checked_chain(quota).unwrap(), ok);
+        // A second worker passed and a third never started.
+        log.starts[0].workers = 3;
+        let Event::Search { report, .. } = &mut log.events[1] else {
+            unreachable!()
+        };
+        report.prefixes.extend([1, 0]);
+        report
+            .passing_nonces
+            .extend([Some(BLAKE2S_ROUNDS_PER_INVOCAITON as u64), None]);
+        log.counts[19].candidates += 1;
+        log.counts[19].passing_candidates += 1;
+        let inventory = log.checked_inventory(quota).unwrap();
+        let memory = &inventory.searches[0];
+        assert_eq!(
+            (memory.role, memory.slot, memory.winner),
+            ("memory", None, 0)
+        );
+        assert_eq!(memory.prefixes, [2, 1, 0]);
+        assert_eq!(memory.passed, [true, true, false]);
         log.markers.pop();
         reject(&log);
+        assert_eq!(
+            log.checked_inventory(quota),
+            Err(AttemptError::InvalidChain)
+        );
     }
 
     #[test]
