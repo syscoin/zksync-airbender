@@ -1410,8 +1410,18 @@
     "loss_example",
     "transfer_one",
     "split_pair",
+    "coupled_units",
+    "to_140",
     "coupled_140",
     "fund"
+  ],
+  "NativeDigestReplies": [
+    "twice",
+    "lossless",
+    "onto",
+    "lookup_side",
+    "memory_side",
+    "uniform"
   ],
   "NativeEntry": [
     "carrier_count",
@@ -1726,6 +1736,24 @@
     "advanced_rounds",
     "closing"
   ],
+  "NativeLookupHash": [
+    "parameters",
+    "digests",
+    "same",
+    "paid",
+    "slot",
+    "points",
+    "counts",
+    "accepted"
+  ],
+  "NativeLookupStream": [
+    "matches_iff",
+    "live",
+    "work_iff",
+    "points",
+    "hit_iff",
+    "balanced"
+  ],
   "NativeLookupTrials": [
     "hit_iff",
     "paid_regular",
@@ -1738,6 +1766,20 @@
     "fault_bound",
     "from_history",
     "no_fault"
+  ],
+  "NativeMemoryStream": [
+    "batch_eq",
+    "digest_at",
+    "live",
+    "work",
+    "sampled",
+    "columns",
+    "product_eq",
+    "agrees_iff",
+    "charged",
+    "paid_iff",
+    "coverage",
+    "recorded"
   ],
   "NativeMemoryTrials": [
     "size",
@@ -1945,6 +1987,17 @@
     "pay",
     "exact_gap"
   ],
+  "NativeSharedStream": [
+    "observed_lookup",
+    "observed_memory",
+    "follows_stream",
+    "readAt",
+    "recoverBlock",
+    "sameLog",
+    "replay",
+    "roundTrip",
+    "reversible"
+  ],
   "NativeSimple": [
     "count",
     "initialized",
@@ -2001,6 +2054,30 @@
   "NativeStatementTrace": [
     "machine_step",
     "delegation_step"
+  ],
+  "NativeStreamAudit": [
+    "rounding",
+    "examples",
+    "rounded",
+    "shared_140"
+  ],
+  "NativeStreamBlake": [
+    "pinned",
+    "visit",
+    "lookup_visit",
+    "memory_visit",
+    "memory_rows"
+  ],
+  "NativeStreamBound": [
+    "switch",
+    "switch_units"
+  ],
+  "NativeStreamOverlap": [
+    "repeat_price",
+    "distinct",
+    "repeats_bound",
+    "separate_of_fresh",
+    "overlap_bound"
   ],
   "NativeSubmission": [
     "job_matches",

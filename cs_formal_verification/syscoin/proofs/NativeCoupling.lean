@@ -77,17 +77,16 @@ private theorem scale {a b c d t : Nat} (pos : 0 < d) (eq : a*d = c*b)
 /-- Full adaptive tapes. The plan must fit the same trial budget across
 histories, but the frames need not share a circuit mix or successful receipt.
 Amounts are integral multiples of 2^-209. -/
-theorem coupled_140 (j : Pairing real space q Ω) (v : Release) (impl : A → Outcome)
+theorem coupled_units (j : Pairing real space q Ω) (v : Release) (impl : A → Outcome)
     (o : Observe K M) (extra : List (Reply M) → Bool) (plan : Plan space)
-    {b a r d : Nat} (live : real.Nonempty) (nonempty : (draws space).Nonempty)
+    {b a r d : Nat} (nonempty : (draws space).Nonempty)
     (trials : Fits (fun h => (plan h).choice) q [] b)
     (localBound : count (draws space) (algebra v o extra plan) q [] * 2^209 ≤
       a * (draws space).card ^ q)
     (outside : count (draws space) (residual v o extra) q [] * 2^209 ≤
       r * (draws space).card ^ q)
-    (couplingLoss : (gaps j v impl o).card * 2^209 ≤ d * j.pool.card)
-    (room : b + a + r + d ≤ target) :
-    0 < real.card ∧ (real.filter fun x => wrong v (impl x)).card * 2^140 ≤ real.card := by
+    (couplingLoss : (gaps j v impl o).card * 2^209 ≤ d * j.pool.card) :
+    (real.filter fun x => wrong v (impl x)).card * 2^209 ≤ (b + a + r + d) * real.card := by
   have split := NativeAttempts.partition plan _ _ _ q [] (classify v o extra plan q [] trivial)
   have h := Nat.mul_le_mul_right (2^209) split
   rw [Nat.add_mul,Nat.add_mul] at h
@@ -99,11 +98,28 @@ theorem coupled_140 (j : Pairing real space q Ω) (v : Release) (impl : A → Ou
   rw [Nat.add_mul] at pair
   have total := pair.trans (Nat.add_le_add ideal couplingLoss)
   rw [← Nat.add_mul] at total
-  have actual := scale (Finset.card_pos.mpr j.live)
-    (j.left (fun x => wrong v (impl x))).symm (total.trans (Nat.mul_le_mul_right _ room))
-  change _ * 2^209 ≤ 2^69 * real.card at actual
+  exact scale (Finset.card_pos.mpr j.live) (j.left (fun x => wrong v (impl x))).symm total
+
+theorem to_140 {cost n m : Nat} (paid : n * 2^209 ≤ cost * m) (room : cost ≤ target) :
+    n * 2^140 ≤ m := by
+  have actual := paid.trans (Nat.mul_le_mul_right _ room)
+  change n * 2^209 ≤ 2^69 * m at actual
   rw [show 209 = 140 + 69 by rfl,Nat.pow_add,← Nat.mul_assoc,Nat.mul_comm (2^69)] at actual
-  exact ⟨Finset.card_pos.mpr live,Nat.le_of_mul_le_mul_right actual (by decide)⟩
+  exact Nat.le_of_mul_le_mul_right actual (by decide)
+
+theorem coupled_140 (j : Pairing real space q Ω) (v : Release) (impl : A → Outcome)
+    (o : Observe K M) (extra : List (Reply M) → Bool) (plan : Plan space)
+    {b a r d : Nat} (live : real.Nonempty) (nonempty : (draws space).Nonempty)
+    (trials : Fits (fun h => (plan h).choice) q [] b)
+    (localBound : count (draws space) (algebra v o extra plan) q [] * 2^209 ≤
+      a * (draws space).card ^ q)
+    (outside : count (draws space) (residual v o extra) q [] * 2^209 ≤
+      r * (draws space).card ^ q)
+    (couplingLoss : (gaps j v impl o).card * 2^209 ≤ d * j.pool.card)
+    (room : b + a + r + d ≤ target) :
+    0 < real.card ∧ (real.filter fun x => wrong v (impl x)).card * 2^140 ≤ real.card := by
+  exact ⟨Finset.card_pos.mpr live, to_140 (coupled_units j v impl o extra plan nonempty
+    trials localBound outside couplingLoss) room⟩
 
 /-- Specialize the flexible budget to one conservative NC1 allowance.
 No second copy of the remaining headroom is available for the coupling. -/
@@ -151,6 +167,8 @@ theorem loss_example :
 #print axioms loss_example
 #print axioms transfer_one
 #print axioms split_pair
+#print axioms coupled_units
+#print axioms to_140
 #print axioms coupled_140
 #print axioms fund
 end Ledger.NativeReceiptBudget

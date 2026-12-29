@@ -160,15 +160,20 @@ def gates(dest, data):
 
 def extract(dest):
     pins = json.loads((ROOT / "source_hashes.json").read_text())
+
+    def pinned(name):
+        raw = (TREE / name).read_bytes()
+        require(sha256(raw).hexdigest() == pins[name], "Rust source drift in " + name)
+        return raw
+
+    check_draws(pinned)
     ranges = spans()
     names = {p for groups in ranges.values() for p, _, _ in groups}
     names.add("prover/src/definitions/mod.rs")
     anchors = {key: "full_statement_verifier/src/native_sidecar/" + key + ".anchor"
                for key in ("unified", "blake")}
     names.update(anchors.values())
-    data = {p: (TREE / p).read_bytes() for p in names}
-    for name, raw in data.items():
-        require(sha256(raw).hexdigest() == pins[name], "Rust source drift in " + name)
+    data = {p: pinned(p) for p in names}
     for key, src in anchors.items():
         require(len(data[src]) == 65536 * 32, "incorrect anchor length " + key)
         (dest / (key + ".hex")).write_bytes(data[src].hex().encode("ascii"))
@@ -180,6 +185,122 @@ def extract(dest):
     later(dest, data)
     gates(dest, data)
     check_layout(data)
+
+
+def check_draws(pinned):
+    """Ordered source sites for DrawLayout. This checks syntax, not Rust execution or randomness."""
+    def source(name):
+        return " ".join(re.sub(r"//[^\n]*", "", pinned(name).decode()).split())
+
+    def ordered(text, label, *sites):
+        for site in sites:
+            _, found, text = text.partition(site)
+            require(found, f"{label} missing or reordered {site}")
+
+    # The lookup path also consumes the nonce and skips word zero for zero work bits.
+    shapes = json.loads((ROOT / "inputs.json").read_text())["component_shapes"]
+    require(len(shapes) == 16, "FF09 family count")
+    for name, row in shapes.items():
+        folder = f"verifier/src/generated/{name}/native140/"
+        widths = re.findall(r"const LOOKUP_CHALLENGES_POW_BITS: u32 = (\d+)u32;",
+                            source(folder + "constants.rs"))
+        require(widths == [str(row["ff09"])], "lookup work width " + name)
+        gkr = source(folder + "gkr.rs")
+        require(gkr.count("LOOKUP_CHALLENGES_POW_BITS") == 1 and
+                "let mut init_challenges = [BabyBearExt6::ZERO; 2]; "
+                "read_and_verify_pow::<I>(ts, LOOKUP_CHALLENGES_POW_BITS, nd_source); "
+                "draw_field_els_into_after_pow::<DRAW_BUF_CAPACITY>(ts, &mut init_challenges); "
+                "let [lookup_alpha, lookup_additive_challenge] = init_challenges;" in gkr,
+                "lookup draw order " + name)
+    ordered(source("verifier_common/src/whir/mod.rs"), "lookup nonce", "fn read_and_verify_pow",
+            "let lo = nd_source.read_word(); let hi = nd_source.read_word(); "
+            "let nonce = (lo as u64) | ((hi as u64) << 32); "
+            "Blake2sTranscript::verify_pow_using_hasher(&mut ts.hasher, &mut ts.seed, nonce, pow_bits);")
+    ordered(source(COMMON), "lookup lanes",
+            "EXT_DEGREE: usize = <BabyBearExt6 as FieldExtension<BabyBearField>>::DEGREE;",
+            "fn draw_field_els_into_after_pow", "draw_field_els_into_uninit_after_pow::<BUF_CAP>(ts, dst);",
+            "fn draw_field_els_into_uninit_after_pow", "let n = dst.len();",
+            "let padded = (n * EXT_DEGREE + 1).next_multiple_of(BLAKE2S_DIGEST_SIZE_U32_WORDS);",
+            "ts.draw_raw_into_uninit(&mut words.spare_capacity_mut()[..padded]);",
+            "while i < n { let base = 1 + i * EXT_DEGREE;", "words.as_slice().as_ptr().add(base)",
+            "dst.get_unchecked_mut(i).write(ext_from_raw_words::< BabyBearField, BabyBearExt6, EXT_DEGREE, >(raw))")
+
+    # The two statement readers use the same memory draw. Only the positive-work branch skips a word.
+    ordered(source("verifier_common/src/lib.rs"), "memory work and hash mode",
+            "if matches!(level, ::prover::definitions::SecurityLevel::Sec152) { return 19; }",
+            "MEMORY_DELEGATION_POW_BITS: usize = "
+            "memory_delegation_pow_bits(::prover::definitions::SecurityLevel::Sec152);",
+            "pub use ::prover::definitions::{BlakeMode, GKRExternalChallenges, USE_REDUCED_BLAKE2_ROUNDS};")
+    ordered(source("full_statement_verifier/src/lib.rs"), "statement work",
+            "pub use verifier_common::MEMORY_DELEGATION_POW_BITS;")
+    for file, ts, nd, expected in (("unified_circuit_statement", "$transcript", "$nd", "$challenges"),
+                                  ("unrolled_proof_statement", "transcript", "nd_source", "external_challenges")):
+        statement = source(f"full_statement_verifier/src/{file}.rs")
+        ordered(statement, file, f"read_external_challenges::<BabyBearField, BabyBearExt6, I>({nd})",
+                f"let memory_seed = {ts}.finalize_reset(); let pow_challenge_low = {nd}.read_word(); "
+                f"let pow_challenge_high = {nd}.read_word(); "
+                "let pow_challenge = (pow_challenge_high as u64) << 32 | (pow_challenge_low as u64); "
+                "let expected_challenges = GKRExternalChallenges::draw_from_blake_transcript_seed( "
+                "memory_seed, MEMORY_DELEGATION_POW_BITS, pow_challenge, ); "
+                f"assert_eq!(expected_challenges, {expected});")
+    ordered(source("common_constants/src/timestamps.rs"), "memory timestamps",
+            "NUM_TIMESTAMP_COLUMNS_FOR_RAM: usize = 2;")
+    fields = [f"{key}_{half}" for key in ("ADDRESS", "TIMESTAMP", "VALUE") for half in ("LOW", "HIGH")]
+    ordered(source("cs/src/definitions/constants.rs"), "memory width and order", "REGISTER_SIZE: usize = 2;",
+            "NUM_PERMUTATION_ARGUMENT_KEY_PARTS: usize = "
+            "1 + REGISTER_SIZE + NUM_TIMESTAMP_COLUMNS_FOR_RAM + REGISTER_SIZE;",
+            "NUM_PERMUTATION_ARGUMENT_LINEARIZATION_CHALLENGES: usize = NUM_PERMUTATION_ARGUMENT_KEY_PARTS - 1;",
+            *(f"PERMUTATION_ARGUMENT_CHALLENGE_POWERS_{key}_IDX: usize = {i};" for i, key in enumerate(fields)))
+    lane = ('for i in 0..E::DEGREE { placeholder[i] = '
+            'F::from_raw_repr_with_reduction(it.next().expect("transcript word")); }')
+    ordered(source("prover/src/definitions/mod.rs"), "memory lanes", "fn draw_from_blake_transcript_seed",
+            "if pow_bits > 0 { Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS>::verify_pow_using_hasher(",
+            "&mut hasher, &mut seed, pow_challenge, pow_bits as u32, );",
+            "TranscriptState::<USE_REDUCED_BLAKE2_ROUNDS>::from_hasher_and_seed( hasher, seed, );",
+            'let mut it = transcript_state.iterator(); if pow_bits > 0 { let _ = it.next().expect("PoW word"); }',
+            "NUM_PERMUTATION_ARGUMENT_LINEARIZATION_CHALLENGES] = core::array::from_fn(|_| {",
+            lane, "E::from_coeffs_ref(&placeholder)", "let permutation_argument_additive_part: E = {",
+            lane, "E::from_coeffs(placeholder)")
+
+    # Both consumers take seed[0..8] first, then hash the preceding eight words.
+    ordered(source("blake2s_u32/src/lib.rs"), "digest width", "BLAKE2S_DIGEST_SIZE_U32_WORDS: usize = 8;")
+    transcript = source("transcript/src/blake2s.rs")
+    ordered(transcript, "work digest", "POW_NONCE_SIZE_U32_WORDS: usize = 2;",
+            "POW_PREIMAGE_SIZE_U32_WORDS: usize = BLAKE2S_DIGEST_SIZE_U32_WORDS + POW_NONCE_SIZE_U32_WORDS;",
+            "fn pow_threshold", "u32::MAX.checked_shr(pow_bits).unwrap_or(0)", "fn verify_pow_using_hasher",
+            "assert!(pow_bits <= 32);", "seed.0.as_ptr().cast::<u32>(),", "BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
+            "hasher.input_buffer[8] = nonce as u32; hasher.input_buffer[9] = (nonce >> 32) as u32;",
+            "hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);",
+            "hasher.state[0] <= Self::pow_threshold(pow_bits)", "*seed = Seed(hasher.read_state_for_output());")
+    copy = "seed.0.as_ptr().cast::<u32>(), dst_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );"
+    ordered(transcript, "digest chain", "fn draw_randomness_into_uninit_using_hasher",
+            "let num_rounds = dst.len() / BLAKE2S_DIGEST_SIZE_U32_WORDS;", copy,
+            "for _ in 1..(num_rounds as u32) { Self::draw_randomness_inner(hasher, seed);", copy,
+            "fn draw_randomness_inner", "seed.0.as_ptr().cast::<u32>(), buffer_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
+            "spec_run_single_round_into_destination::<REDUCED_ROUNDS>( BLAKE2S_DIGEST_SIZE_U32_WORDS, &mut seed.0",
+            "run_round_function::<REDUCED_ROUNDS>(BLAKE2S_DIGEST_SIZE_U32_WORDS, true);",
+            "seed.0 = hasher.read_state_for_output();", "fn draw_raw_into_uninit",
+            "draw_randomness_into_uninit_using_hasher( &mut self.hasher, &mut self.seed, dst, );",
+            "fn iterator", "buffer_offset: 0,", "fn next(",
+            "if self.buffer_offset == BLAKE2S_DIGEST_SIZE_U32_WORDS { self.buffer_offset = 0;",
+            "draw_randomness_inner( &mut self.state.hasher, &mut self.state.seed, );",
+            "let word = *self.state.seed.0.get_unchecked(self.buffer_offset); self.buffer_offset += 1; Some(word)")
+
+    ordered(source("verifier_common/src/structs.rs"), "lookup hash mode and conversion",
+            "type Blake2sTranscript = crate::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;",
+            "type TranscriptState = crate::transcript::TranscriptState<USE_REDUCED_BLAKE2_ROUNDS>;",
+            "fn ext_from_raw_words",
+            "assert_eq!(N, E::DEGREE);", "while i < E::DEGREE { dst.get_unchecked_mut(i)",
+            ".write(F::from_raw_repr_with_reduction(words[i])); i += 1;", "E::from_coeffs(coeffs.assume_init())")
+    subtract = "if c >= Self::ORDER { c -= Self::ORDER; } "
+    ordered(source("field/src/baby_bear/base.rs"), "raw reduction", "ORDER: u32 = 0x78000001;",
+            "fn from_raw_repr_with_reduction", "let mut c = value; " + subtract * 2 + "Self(c)")
+    pairs = [f"c{i}: BabyBearExt2 {{ c0: coeffs[{2*i}], c1: coeffs[{2*i+1}], }}" for i in range(3)]
+    ordered(source("field/src/baby_bear/ext6.rs"), "Ext6 coefficient order",
+            "impl FieldExtension<BabyBearField> for BabyBearExt6 { const DEGREE: usize = 6;",
+            "fn from_coeffs(", ", ".join(pairs), "fn from_coeffs_ref(",
+            "<Self as FieldExtension<BabyBearField>>::from_coeffs(*coeffs)")
+    print("PASS 16 lookup draws, both memory readers, nonce and work checks, digest chain and Ext6 lane order")
 
 
 def check_layout(data):

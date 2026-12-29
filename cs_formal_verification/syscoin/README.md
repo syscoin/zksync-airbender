@@ -11,6 +11,49 @@ The [upstream scope](../docs/VERIFICATION_STATUS.md) still applies. No result
 here derives a full execution or security guarantee from acceptance of a
 production proof.
 
+## Shared hash queries and the FF09 budget
+
+[`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
+of modeled single-batch index hits without execution over **all** samples
+of a uniform word-list oracle and independent padding. One table serves
+both lookup and memory. A request identifies the eight seed words and the
+two nonce words. Use one key per distinct input and fix its test in advance.
+The strategy may select requests adaptively, revisit them and stop early.
+
+1. [`NativeDigestReplies`](proofs/NativeDigestReplies.lean) partitions a
+   uniform block into a reply and unused words by a bijection. The inactive
+   side of the reply is padding. A lookup reads two actual digests and a
+   memory request reads six.
+2. [`NativeSharedStream`](proofs/NativeSharedStream.lean) exchanges the
+   visited slots with the corresponding hash table entries. When distinct
+   slots address distinct inputs, the terminal history recovers the exchange.
+   [`NativeStreamBound`](proofs/NativeStreamBound.lean) transfers any
+   terminal event with one additional term for address overlap.
+3. [`NativeStreamOverlap`](proofs/NativeStreamOverlap.lean) bounds this
+   term by `q × 5 × (5q + 4) / 2^256` for at most `q` requests, counting
+   discarded candidates. It charges five possible child addresses even
+   on a lookup. Repeated visits to a key reuse its original slots.
+   Rounding up once gives **one unit of 2⁻²⁰⁹** at 4,105 requests.
+   This example supplies no production query cap. The overlap charge,
+   retries, residual faults and correspondence loss share the same margin.
+
+[`NativeLookupStream`](proofs/NativeLookupStream.lean) and
+[`NativeLookupHash`](proofs/NativeLookupHash.lean) recover the unified
+callback's five-bit work check, two Ext6 points and signed count test.
+[`NativeMemoryStream`](proofs/NativeMemoryStream.lean) connects the 19-bit
+check and all seven Ext6 values to the header and row products.
+[`NativeStreamBlake`](proofs/NativeStreamBlake.lean) instantiates the shared
+table at the modeled ten-round hash. Given the matching seed, nonce and
+tag, every recorded visit recovers the same active reply, including rereads.
+[`native_spans.py`](native_spans.py) checks source ordering and parameters
+across 16 lookup families and two statement readers. These are syntax checks.
+
+The theorem restricts oracle access to these request streams. Applying it
+to a prover requires accounting for other hash calls, partially evaluated
+chains, test selection, seed derivation and the actual request budget.
+The three event bounds below remain inputs. Fixed ten-round BLAKE2s has
+no proved reduction here to the uniform table. The result is classical.
+
 ## Finite oracle bound for the direct adapter
 
 Start with [`Ledger.NativeAdaptiveOracle.Audit.audit_140`](proofs/NativeTableAudit.lean).
@@ -667,7 +710,8 @@ and all other unpriced faults remain explicit in the failure bound.
 The 4,095 accepted-component cap supplies no query bound. These classical
 models need a reduction from the actual Fiat–Shamir transcript, including
 binding the history-selected lists and accounting for every use of the
-oracle. The two-digest result leaves the six-digest memory stream open.
+oracle. The two-digest price here is specific to lookups. The restricted
+shared-table theorem above also covers the six-digest memory request.
 No model discounts an event conditioned on already passing its work check.
 
 The [tuple argument](proofs/LookupTuple.lean) binds width and degree to
