@@ -2466,6 +2466,26 @@
     "unchecked",
     "fixture_budget"
   ],
+  "NativeWorkComposition": [
+    "count_cover",
+    "count_pair",
+    "count_reached",
+    "count_ext6",
+    "count_floor",
+    "ff09_cost",
+    "family_bound",
+    "local_bound",
+    "local_recovery",
+    "pending_cover",
+    "pending_bound",
+    "ff09_estimates",
+    "paid",
+    "publication_check",
+    "returned_certified",
+    "certified_count",
+    "compose_140",
+    "ff09_140"
+  ],
   "NativeWorkConcrete": [
     "native_read",
     "prefix_play",
@@ -2504,6 +2524,17 @@
     "accounted_140",
     "fixture_units"
   ],
+  "NativeWorkDecisionTransfer": [
+    "match_returns",
+    "right_marginal",
+    "left_marginal",
+    "replay_left",
+    "excess_eq",
+    "forward_subset",
+    "excess_le",
+    "gated_advantage",
+    "compared_140"
+  ],
   "NativeWorkDispatch": [
     "index_count",
     "cap_count",
@@ -2512,6 +2543,30 @@
     "stages",
     "full_inventory",
     "fixture_exact"
+  ],
+  "NativeWorkEmission": [
+    "Table.multiplicity",
+    "Table.emits",
+    "Table.both",
+    "Table.side_card",
+    "Table.decodes_trace",
+    "Table.trace_geometry",
+    "geometry",
+    "launch_geometry",
+    "realizes",
+    "layer"
+  ],
+  "NativeWorkExecutionBridge": [
+    "advance",
+    "passes_exact",
+    "batch_exact",
+    "prefix_exact",
+    "execution",
+    "stopped",
+    "issued_execution",
+    "gated_histories",
+    "aligned_starts",
+    "returned_history"
   ],
   "NativeWorkFixed": [
     "fixed_budget",
@@ -2538,6 +2593,48 @@
     "Positions.recursive_limit",
     "geometry_limit",
     "recursive_geometry_limit"
+  ],
+  "NativeWorkGkrLocal": [
+    "decode_draw",
+    "endpoints",
+    "transition",
+    "step_loss",
+    "discrepancy",
+    "round_count",
+    "scan_length",
+    "walk_loss",
+    "main_endpoint",
+    "main_loss",
+    "whir_input",
+    "table_round",
+    "indexed_count",
+    "cover_main",
+    "coverage",
+    "pending_main",
+    "compose",
+    "unified_split"
+  ],
+  "NativeWorkHashRead": [
+    "lookup_seed",
+    "memory_seed",
+    "encoding",
+    "chain_words",
+    "lookup_lanes",
+    "lookup_stored",
+    "memory_lanes",
+    "verification",
+    "native",
+    "same_key",
+    "occurrences",
+    "at_read",
+    "read_at_key",
+    "repeated",
+    "authentic_log",
+    "authentic_of_records",
+    "complete_log",
+    "replay",
+    "reconstructed",
+    "from_inputs"
   ],
   "NativeWorkIndex": [
     "reconstruct",
@@ -2634,6 +2731,19 @@
     "fixture",
     "reservation_examples"
   ],
+  "NativeWorkReturnBridge": [
+    "profile",
+    "carrier_of_pass",
+    "statement_slots",
+    "reader",
+    "payload_cases",
+    "execution",
+    "conforms_of_return",
+    "certified_of_return",
+    "reserved",
+    "correspondence",
+    "transport"
+  ],
   "NativeWorkRows": [
     "double_trace_rate",
     "trace_rate"
@@ -2686,6 +2796,14 @@
     "shared",
     "events",
     "blake"
+  ],
+  "NativeWorkWhirLocal": [
+    "checked_positions",
+    "shift_cases",
+    "pinned",
+    "slot",
+    "shift_bound",
+    "pending_cover"
   ],
   "NativeWorkWidths": [
     "widths_spec",

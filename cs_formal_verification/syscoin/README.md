@@ -417,6 +417,40 @@ faithful seed and trace projection, local job coverage on every stopped
 history, a GKR and WHIR estimate, and verifier and execution correspondence.
 Source checks and a successful capture alone do not prove those premises.
 
+### From a trace to the receipt bound
+
+The following results use the same quota, query schedule and cost units.
+They distinguish the evidence for an actual return from the assumptions
+needed on **every** stopped ideal table.
+
+* [Memory factors](proofs/NativeWorkEmission.lean) index an occurrence
+  by component, cycle and lane, window word, register or PC. The map
+  preserves duplicate values. The two decoded multisets must still match
+  the trace of each tested candidate, including abandoned searches.
+* [Worker execution](proofs/NativeWorkExecutionBridge.lean) derives the
+  call permutation, launch charges and stopping condition from local
+  cursor transitions. Applying it to the comparison caller requires a
+  simulation on every table. A returned capture proves no such simulation.
+* [BLAKE2s records](proofs/NativeWorkHashRead.lean) recover authentic
+  reads from linked digest blocks, ordered requests and the native lane
+  encoding. [Decision transfer](proofs/NativeWorkDecisionTransfer.lean)
+  separately bounds the fixed-hash excess by a public-return shortfall
+  and the loss of matches when execution must be preserved. Both rates
+  need justification over the full ensemble, including rejections.
+* [GKR](proofs/NativeWorkGkrLocal.lean) counts the Unified main rounds
+  under the stated freshness law. [WHIR](proofs/NativeWorkWhirLocal.lean)
+  counts the first checked shift under its sampling and work laws.
+  Uncovered rounds and other components remain chargeable. A matching
+  verifier schedule does not establish those laws.
+* [Returned claims](proofs/NativeWorkReturnBridge.lean) connect the
+  guarded reader to the 16 output words and separately track four
+  counters. The deployment, payload binding, application execution
+  and exception charges remain explicit.
+* [Composition](proofs/NativeWorkComposition.lean) combines occurrence
+  counts, stopped histories and publication evidence. It requires
+  coverage by the charged events and a single shared remainder for the
+  other errors. The numerical production assumptions remain open.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
