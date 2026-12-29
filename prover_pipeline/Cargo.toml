@@ -65,5 +65,10 @@ riscv_transpiler = { path = "../riscv_transpiler", features = ["jit"] }
 [dev-dependencies]
 proof_fixtures = { workspace = true }
 
+# Keep the audit-only binary out of the default CPU fixture inventory.
+[[test]]
+name = "pow_chain"
+required-features = ["pow_audit"]
+
 [lints]
 workspace = true
