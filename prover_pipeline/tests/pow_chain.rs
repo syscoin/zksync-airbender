@@ -1,0 +1,148 @@
+#![cfg(feature = "pow_audit")]
+
+use full_statement_verifier::host_utils::native_verify_unified_in_mode;
+use full_statement_verifier::native_count::Count;
+use proof_fixtures::native_erc20;
+use prover::definitions::SoundnessMode;
+use prover::transcript::pow::audit::{capture, snapshot, AttemptError, Event, Quota};
+use prover::transcript::pow::chain::{self, Family, Stage};
+use prover::transcript::pow::{lookup_scope, whir_scope};
+use prover::transcript::{Blake2sTranscript, Seed};
+use prover::worker::Worker;
+
+type Full = Blake2sTranscript<false>;
+const QUOTA: Quota = Quota {
+    programs: 5,
+    components: 54,
+    lookups: 54,
+};
+
+fn counts(raw: [u32; 4]) -> (usize, usize) {
+    let (state, components) = Count::decode(raw);
+    (Count::programs(state) as usize, components as usize)
+}
+
+fn verify(words: &[u32]) -> (usize, usize) {
+    let (_, raw) =
+        native_verify_unified_in_mode(words.to_vec(), false, SoundnessMode::EthproofsSoundnessCalc)
+            .unwrap();
+    counts(raw)
+}
+
+// The archive carries a total of 52 for the prefix. This split, its slots
+// and all its inputs are synthetic. It exercises the accounting interface.
+fn synthetic_prefix(worker: &Worker) {
+    let mut total = 0;
+    for (i, (stage, n)) in [
+        (Stage::App, 24),
+        (Stage::Unrolled, 16),
+        (Stage::Bridge, 8),
+        (Stage::Loop(0), 4),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let family = Family::Machine(1);
+        chain::begin(stage);
+        chain::committed(|| vec![(family, n)]);
+        let seed = Seed([100 + i as u32; 8]);
+        let (_, memory) = Full::search_pow_for_memory(&seed, 19, worker, || Some(n));
+        let mut lookups = Vec::new();
+        for j in 0..n {
+            let _job = chain::job_scope(|| (family, j));
+            let _lookup = lookup_scope();
+            let key = Seed([(total + j) as u32; 8]);
+            lookups.push(((family, j), Full::search_pow(&key, 0, worker).1));
+        }
+        chain::finish(|| chain::Proof {
+            memory,
+            lookups,
+            inherited: (i > 0).then_some((i, total)),
+        });
+        total += n;
+    }
+}
+
+// Keep the process-wide capture in its own integration-test binary.
+#[test]
+fn replay_every_terminal_work_check() {
+    let w = native_erc20();
+    let (final_counts, log) = capture(68, || verify(&w)).unwrap();
+    assert_eq!(final_counts, (5, 54));
+    assert_eq!(
+        log.checked_chain(QUOTA),
+        Err(AttemptError::UnmatchedVerification)
+    );
+    let calls: Vec<_> = log
+        .events
+        .into_iter()
+        .map(|e| match e {
+            Event::Verification { seed, nonce, bits } => (seed, nonce, bits),
+            _ => panic!("unexpected search during verification"),
+        })
+        .collect();
+    assert_eq!(calls.len(), 68);
+
+    // Reconstruct the two lookup seeds and shared memory seed from the
+    // wire independently. The intervening WHIR inputs come from the verifier.
+    let (header, tops) = (&w[227..269], &w[271..273]);
+    let unified = Full::commit_initial(&[tops, header, &w[273..657]].concat());
+    let blake = Full::commit_initial(&[header, &w[186146..186530]].concat());
+    let memory = Full::commit_initial(
+        &[
+            &w[128..227],
+            &[0; 13],
+            &[128],
+            tops,
+            &[0; 13],
+            &w[401..529],
+            &[0x7c7],
+            &[0; 15],
+            &w[186274..186402],
+        ]
+        .concat(),
+    );
+    assert_eq!(calls[0], (unified, 15, 5));
+    assert_eq!(calls[34], (blake, 0, 3));
+    assert_eq!(calls[67], (memory, 327954, 19));
+    let inherited = counts(std::array::from_fn(|i| w[128 + 3 * (26 + i)]));
+    assert_eq!(inherited, (4, 52));
+
+    let worker = Worker::new_with_num_threads(1);
+    let probes = || (0..=32).map(|i| snapshot(i).candidates).sum::<u64>();
+    let (_, replay) = capture(316, || {
+        synthetic_prefix(&worker);
+        let before = probes();
+        let machine = Family::Machine(128);
+        let delegation = Family::Delegation(0x7c7);
+        chain::begin(Stage::Loop(1));
+        chain::committed(|| vec![(machine, 1), (delegation, 1)]);
+        let (_, nonce) = Full::search_pow_for_memory(&memory, 19, &worker, || Some(2));
+        assert_eq!(nonce, calls[67].1);
+        let mut lookups = Vec::new();
+        for (family, draws) in [(machine, &calls[..34]), (delegation, &calls[34..67])] {
+            let _job = chain::job_scope(|| (family, 0));
+            for (i, &(seed, winner, bits)) in draws.iter().enumerate() {
+                let _role = if i == 0 { lookup_scope() } else { whir_scope() };
+                let (_, found) = Full::search_pow(&seed, bits, &worker);
+                assert_eq!(found, winner);
+            }
+            lookups.push(((family, 0), draws[0].1));
+        }
+        chain::finish(|| chain::Proof {
+            memory: nonce,
+            lookups,
+            inherited: Some(inherited),
+        });
+        assert_eq!(probes() - before, 8_389_037);
+        let (programs, components) = verify(&w);
+        chain::verified(programs, components);
+    })
+    .unwrap();
+    let attempts = replay.checked_chain(QUOTA).unwrap();
+    assert_eq!(
+        (attempts.memory.len(), attempts.lookups, attempts.whir),
+        (5, 54, 65)
+    );
+    assert_eq!(replay.events.len(), 316);
+}
