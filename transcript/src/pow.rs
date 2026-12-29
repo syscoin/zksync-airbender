@@ -1,6 +1,9 @@
 use super::*;
 use worker::Worker;
 
+#[path = "pow_chain.rs"]
+pub mod chain;
+
 const BLAKE2S_NO_RESULT: u64 = u64::MAX;
 const BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;
 
@@ -54,7 +57,7 @@ pub fn whir_scope() -> WorkScope {
 /// key freshness, test identity or a bound on other executions.
 #[cfg(feature = "pow_audit")]
 pub mod audit {
-    use super::{Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
+    use super::{chain, Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -99,6 +102,8 @@ pub mod audit {
         /// Counter deltas indexed by work width, checked against the events.
         pub counts: [Counts; 33],
         starts: Vec<Start>,
+        markers: Vec<(usize, usize, chain::Marker)>,
+        jobs: usize,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +116,8 @@ pub mod audit {
     struct Pending {
         events: Vec<Event>,
         starts: Vec<Start>,
+        markers: Vec<(usize, usize, chain::Marker)>,
+        jobs: usize,
         limit: usize,
         truncated: bool,
     }
@@ -119,6 +126,7 @@ pub mod audit {
 
     struct Start {
         caller: std::thread::ThreadId,
+        job: Option<chain::Slot>,
         seed: Seed,
         bits: u32,
         workers: usize,
@@ -140,6 +148,7 @@ pub mod audit {
             }
             log.starts.push(Start {
                 caller: std::thread::current().id(),
+                job: chain::JOB.get(),
                 seed: *seed,
                 bits,
                 workers: worker.num_cores,
@@ -151,6 +160,35 @@ pub mod audit {
         };
         let role = role();
         ACTIVE.lock().unwrap().as_mut().unwrap().starts[index].role = role;
+    }
+
+    // Count job entry before witness preparation. Distinct lookups must
+    // also consume distinct slots, so an abandoned job cannot be replaced
+    // by executing its successor twice.
+    pub(super) fn start_job() {
+        if let Some(log) = ACTIVE.lock().unwrap().as_mut() {
+            if log.jobs == log.limit {
+                log.truncated = true;
+            } else {
+                log.jobs += 1;
+            }
+        }
+    }
+
+    pub(super) fn mark(make: impl FnOnce() -> chain::Marker) {
+        if ACTIVE.lock().unwrap().is_none() {
+            return;
+        }
+        // Decode caller data outside the lock, including on unwind.
+        let marker = make();
+        if let Some(log) = ACTIVE.lock().unwrap().as_mut() {
+            if log.markers.len() == log.limit {
+                log.truncated = true;
+            } else {
+                log.markers
+                    .push((log.starts.len(), log.events.len(), marker));
+            }
+        }
     }
 
     fn push(event: impl FnOnce() -> Event) {
@@ -189,7 +227,7 @@ pub mod audit {
     /// Run in an isolated process. Start with no outstanding work and join
     /// all caller threads before returning. All full-round callers share this
     /// log. Each verification and completed search consumes one event.
-    /// The same limit separately bounds search starts, including aborted ones.
+    /// The same limit separately bounds starts, CPU jobs and chain markers.
     /// Recording order can differ from candidate issue order. A nested capture
     /// returns Busy without running its closure. Errors discard the log.
     pub fn capture<T>(
@@ -205,6 +243,8 @@ pub mod audit {
         *slot = Some(Pending {
             events: Vec::new(),
             starts: Vec::new(),
+            markers: Vec::new(),
+            jobs: 0,
             limit: max_events,
             truncated: false,
         });
@@ -225,6 +265,8 @@ pub mod audit {
                 events,
                 counts,
                 starts,
+                markers: std::mem::take(&mut log.markers),
+                jobs: log.jobs,
             },
         ))
     }
@@ -287,6 +329,7 @@ pub mod audit {
         Overflow,
         ConflictingKey,
         UnmatchedVerification,
+        InvalidChain,
     }
 
     /// Limits for the lookup and memory projection of a single capture.
@@ -349,6 +392,94 @@ pub mod audit {
     }
 
     impl Capture {
+        /// Check one fresh, joined Standard chain through the native verifier.
+        /// No omitted, overlapping, resumed or abandoned program can be
+        /// represented by a successful subrange of this capture.
+        pub fn checked_chain(&self, quota: Quota) -> Result<Attempts, AttemptError> {
+            use chain::Marker::*;
+            use AttemptError::InvalidChain;
+            let attempts = self.checked_attempts()?;
+            if !quota.fits(&attempts) {
+                return Err(AttemptError::OverBudget);
+            }
+            let Some(((end, events, Verified(programs, components)), stages)) =
+                self.markers.split_last()
+            else {
+                return Err(InvalidChain);
+            };
+            if *end != self.starts.len()
+                || *events != self.events.len()
+                || self.jobs != attempts.lookups
+                || *programs < 4
+                || *programs != attempts.memory.len()
+                || *components != attempts.lookups
+                || stages.len() != programs.checked_mul(3).ok_or(InvalidChain)?
+            {
+                return Err(InvalidChain);
+            }
+
+            let (mut cursor, mut total) = (0, 0);
+            for (i, stage) in stages.chunks_exact(3).enumerate() {
+                let [(first, _, Begin(tag)), (caps, before, Committed(bins)), (next, after, Finish(proof))] =
+                    stage
+                else {
+                    return Err(InvalidChain);
+                };
+                if *tag != chain::Stage::at(i)
+                    || *first != cursor
+                    || first != caps
+                    || proof.inherited != (i != 0).then_some((i, total))
+                {
+                    return Err(InvalidChain);
+                }
+                let mut slots = std::collections::BTreeSet::new();
+                for &(family, count) in bins {
+                    if count > proof.lookups.len() || !(0..count).all(|j| slots.insert((family, j)))
+                    {
+                        return Err(InvalidChain);
+                    }
+                }
+                if slots.len() != attempts.memory[i].components {
+                    return Err(InvalidChain);
+                }
+                let mut expected = BTreeMap::new();
+                for &(slot, nonce) in &proof.lookups {
+                    if !slots.remove(&slot) {
+                        return Err(InvalidChain);
+                    }
+                    expected.insert(slot, Some(nonce));
+                }
+                let mut memory = Some(proof.memory);
+                for start in &self.starts[cursor..*next] {
+                    let index = start.report.ok_or(InvalidChain)?;
+                    if index >= *after || start.verification.ok_or(InvalidChain)? < *before {
+                        return Err(InvalidChain);
+                    }
+                    let Event::Search { report, .. } = &self.events[index] else {
+                        return Err(InvalidChain);
+                    };
+                    match (start.role, start.job) {
+                        (Role::Memory(_), None) if memory.take() == Some(report.winner) => {}
+                        (Role::Lookup, Some(slot))
+                            if memory.is_none()
+                                && expected.get_mut(&slot).and_then(Option::take)
+                                    == Some(report.winner) => {}
+                        (Role::Whir, Some(slot)) if expected.get(&slot) == Some(&None) => {}
+                        _ => return Err(InvalidChain),
+                    }
+                }
+                if memory.is_some() || !slots.is_empty() || expected.values().any(Option::is_some) {
+                    return Err(InvalidChain);
+                }
+                total += proof.lookups.len();
+                cursor = *next;
+            }
+            if cursor != *end || total != *components {
+                return Err(InvalidChain);
+            }
+            Ok(attempts)
+        }
+
         /// A stricter inventory for tagged CPU executions. Each winner check
         /// belongs to its own search. All other verifications must be covered
         /// by an earlier completed search, even when the check was rejected.
@@ -506,6 +637,132 @@ pub mod audit {
                 bits: pow_bits,
             });
         }
+    }
+
+    #[test]
+    fn chain_requires_one_job_per_slot_and_exact_prefixes() {
+        use chain::{Family, Marker, Proof, Stage};
+        // Exercise only the capture checker with synthetic, pre-paired entries.
+        // The real searches run separately in the isolated pow_audit test.
+        let mut log = Capture {
+            starts: Vec::new(),
+            events: Vec::new(),
+            markers: Vec::new(),
+            jobs: 0,
+            counts: [Counts::default(); 33],
+        };
+        let mark = |log: &mut Capture, m| {
+            log.markers.push((log.starts.len(), log.events.len(), m));
+        };
+        let issue = |log: &mut Capture, role, job, bits: u32, winner| {
+            let seed = Seed([log.starts.len() as u32; 8]);
+            let n = log.events.len();
+            log.starts.push(Start {
+                caller: std::thread::current().id(),
+                job,
+                seed,
+                bits,
+                workers: 1,
+                role,
+                verification: Some(n),
+                report: Some(n + 1),
+            });
+            log.events.push(Event::Verification {
+                seed,
+                bits,
+                nonce: winner,
+            });
+            log.events.push(Event::Search {
+                seed,
+                report: Search {
+                    bits,
+                    winner,
+                    prefixes: vec![winner + 1],
+                    passing_nonces: vec![Some(winner)],
+                },
+            });
+            let c = &mut log.counts[bits as usize];
+            c.candidates += winner + 1;
+            c.passing_candidates += 1;
+            c.verifications += 1;
+        };
+        let mut total = 0;
+        for (i, count) in [24, 16, 8, 4, 2].into_iter().enumerate() {
+            let family = Family::Machine(128);
+            mark(&mut log, Marker::Begin(Stage::at(i)));
+            mark(&mut log, Marker::Committed(vec![(family, count)]));
+            issue(&mut log, Role::Memory(Some(count)), None, 19, 1);
+            let mut lookups = Vec::new();
+            for j in (0..count).rev() {
+                let slot = (family, j);
+                log.jobs += 1;
+                issue(&mut log, Role::Lookup, Some(slot), 5, 2);
+                issue(&mut log, Role::Whir, Some(slot), 3, 0);
+                lookups.push((slot, 2));
+            }
+            lookups.reverse();
+            mark(
+                &mut log,
+                Marker::Finish(Proof {
+                    memory: 1,
+                    lookups,
+                    inherited: (i != 0).then_some((i, total)),
+                }),
+            );
+            total += count;
+        }
+        mark(&mut log, Marker::Verified(5, 54));
+        let quota = Quota {
+            programs: 5,
+            components: 54,
+            lookups: 54,
+        };
+        let ok = log.checked_chain(quota).unwrap();
+        assert_eq!((ok.lookups, ok.whir, ok.memory.len()), (54, 54, 5));
+        let reject =
+            |log: &Capture| assert_eq!(log.checked_chain(quota), Err(AttemptError::InvalidChain));
+        log.jobs += 1;
+        reject(&log);
+        log.jobs -= 1;
+        // Duplicate a slot without changing any aggregate counter.
+        let saved = log.starts[1].job;
+        log.starts[1].job = log.starts[3].job;
+        reject(&log);
+        log.starts[1].job = saved;
+        log.starts[2].job = log.starts[3].job;
+        reject(&log);
+        log.starts[2].job = saved;
+        for (index, mut wrong) in [
+            (12, Marker::Begin(Stage::Loop(0))),
+            (13, Marker::Committed(vec![(Family::Standalone, 2)])),
+            (15, Marker::Verified(5, 53)),
+        ] {
+            std::mem::swap(&mut log.markers[index].2, &mut wrong);
+            reject(&log);
+            std::mem::swap(&mut log.markers[index].2, &mut wrong);
+        }
+        let wrong_proof = |memory, nonce, prior| {
+            Marker::Finish(Proof {
+                memory,
+                lookups: vec![
+                    ((Family::Machine(128), 0), nonce),
+                    ((Family::Machine(128), 1), 2),
+                ],
+                inherited: Some((4, prior)),
+            })
+        };
+        for mut wrong in [
+            wrong_proof(0, 2, 52),
+            wrong_proof(1, 0, 52),
+            wrong_proof(1, 2, 51),
+        ] {
+            std::mem::swap(&mut log.markers[14].2, &mut wrong);
+            reject(&log);
+            std::mem::swap(&mut log.markers[14].2, &mut wrong);
+        }
+        assert_eq!(log.checked_chain(quota).unwrap(), ok);
+        log.markers.pop();
+        reject(&log);
     }
 
     #[test]
