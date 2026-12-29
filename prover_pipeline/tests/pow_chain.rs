@@ -9,6 +9,7 @@ use prover::transcript::pow::chain::{self, Family, Stage};
 use prover::transcript::pow::{lookup_scope, whir_scope};
 use prover::transcript::{Blake2sTranscript, Seed};
 use prover::worker::Worker;
+use prover_pipeline::work_schedule::check_widths;
 
 type Full = Blake2sTranscript<false>;
 const QUOTA: Quota = Quota {
@@ -139,10 +140,48 @@ fn replay_every_terminal_work_check() {
         chain::verified(programs, components);
     })
     .unwrap();
-    let attempts = replay.checked_chain(QUOTA).unwrap();
+    let inventory = replay.checked_inventory(QUOTA).unwrap();
+    let attempts = inventory.attempts;
     assert_eq!(
         (attempts.memory.len(), attempts.lookups, attempts.whir),
         (5, 54, 65)
     );
     assert_eq!(replay.events.len(), 316);
+    assert_eq!(inventory.searches.len(), 124);
+    assert_eq!(
+        inventory
+            .counts
+            .iter()
+            .map(|c| c.verifications)
+            .sum::<u64>(),
+        192
+    );
+    let terminal = &inventory.searches[56..];
+    assert_eq!(terminal.len(), calls.len());
+    assert!(terminal.iter().all(|s| s.program == 4));
+    assert_eq!(terminal[0].role, "memory");
+    assert_eq!(terminal[1].slot, Some((Family::Machine(128), 0)));
+    assert_eq!(terminal[35].slot, Some((Family::Delegation(0x7c7), 0)));
+    assert_eq!(
+        terminal.iter().flat_map(|s| &s.prefixes).sum::<u64>(),
+        8_389_037
+    );
+    check_widths(terminal).unwrap();
+    // The synthetic prefix supplied no WHIR calls and used placeholder
+    // lookup widths. It cannot pass the production schedule check.
+    assert!(check_widths(&inventory.searches).is_err());
+    assert!(check_widths(&terminal[..67]).is_err());
+    let mut searches = inventory.searches;
+    let terminal = &mut searches[56..];
+    terminal.swap(2, 36);
+    check_widths(terminal).unwrap_err(); // delegation before its lookup
+    terminal.swap(2, 36);
+    terminal.swap(2, 3);
+    check_widths(terminal).unwrap_err(); // same totals, wrong order
+    terminal.swap(2, 3);
+    terminal[35..].rotate_right(1);
+    check_widths(terminal).unwrap_err();
+    terminal[35..].rotate_left(1);
+    terminal[1..36].rotate_right(1);
+    check_widths(terminal).unwrap(); // both lookups before either WHIR suffix
 }
