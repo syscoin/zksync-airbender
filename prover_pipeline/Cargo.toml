@@ -72,3 +72,7 @@ required-features = ["pow_audit"]
 
 [lints]
 workspace = true
+
+[[example]]
+name = "ff09_reader"
+required-features = ["pow_audit"]

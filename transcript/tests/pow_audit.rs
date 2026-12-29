@@ -79,6 +79,7 @@ fn counts_full_round_calls() {
     check_output_gate(seed, &worker);
     terminal_archive(&worker);
     observe_packets(seed, &worker);
+    native_reader(seed);
 }
 
 // Replay only the final program's lookup and memory draws. The archive
@@ -584,4 +585,61 @@ fn observe_packets(seed: Seed, worker: &Worker) {
     }
     assert_eq!(seen, [114, 114]);
     assert_eq!(checks, 2 + usize::from(cfg!(panic = "unwind")));
+}
+
+fn native_reader(seed: Seed) {
+    use transcript::pow::audit::{capture_reader, Read};
+    let draw = move || {
+        let mut s = TranscriptState::<false>::new(seed);
+        let mut raw = [0; 16];
+        s.draw_raw(&mut raw);
+        raw
+    };
+    let (raw, data) = capture_reader(2, || {
+        assert!(matches!(
+            capture_reader(1, || unreachable!()),
+            Err(CaptureError::Busy)
+        ));
+        std::thread::spawn(draw).join().unwrap()
+    })
+    .unwrap();
+    assert!(matches!(data.as_slice(), [
+        Read::Raw {block:0,count:2,words:a},Read::Raw {block:1,count:2,words:b}
+    ] if *a == raw[..8] && *b == raw[8..]));
+    assert!(matches!(
+        capture_reader(1, draw),
+        Err(CaptureError::Truncated)
+    ));
+    assert!(matches!(
+        capture_reader(4, || {
+            draw();
+            std::thread::spawn(draw).join().unwrap()
+        }),
+        Err(CaptureError::Busy)
+    ));
+    assert!(std::panic::catch_unwind(|| capture_reader(1, || panic!("aborted"))).is_err());
+    let (got, reads) = capture_reader(9, || {
+        TranscriptState::<true>::new(seed).draw_raw(&mut [0; 8]);
+        TranscriptState::<false>::new(seed)
+            .iterator()
+            .take(9)
+            .collect::<Vec<_>>()
+    })
+    .unwrap();
+    assert_eq!(got, raw[..9]);
+    assert_eq!(reads.len(), 9);
+    for (i, r) in reads.iter().enumerate() {
+        assert!(matches!(r,Read::Next {offset,words} if *offset==i%8 && words[*offset]==raw[i]));
+    }
+    let (result, reads) = capture_reader(1, || {
+        std::panic::catch_unwind(|| {
+            Full::verify_pow(&mut { seed }, 0, 32);
+        })
+    })
+    .unwrap();
+    assert!(result.is_err());
+    assert!(
+        matches!(reads.as_slice(), [Read::Verify {seed:input,nonce:0,bits:32,digest}]
+        if *input==seed.0 && digest[0]>0)
+    );
 }

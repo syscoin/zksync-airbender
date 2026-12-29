@@ -277,11 +277,17 @@ def check_draws(pinned):
             "hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);",
             '#[cfg(feature = "pow_audit")] if let Some(index) = event { '
             'crate::pow::audit::digest(index, hasher.read_state_for_output()); }',
+            '#[cfg(feature = "pow_audit")] observe::<REDUCED_ROUNDS>(|| Read::Verify { '
+            'seed: seed.0, nonce, bits: pow_bits, digest: hasher.read_state_for_output(), });',
             "hasher.state[0] <= Self::pow_threshold(pow_bits)", "*seed = Seed(hasher.read_state_for_output());")
     copy = "seed.0.as_ptr().cast::<u32>(), dst_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );"
     ordered(transcript, "digest chain", "fn draw_randomness_into_uninit_using_hasher",
-            "let num_rounds = dst.len() / BLAKE2S_DIGEST_SIZE_U32_WORDS;", copy,
-            "for _ in 1..(num_rounds as u32) { Self::draw_randomness_inner(hasher, seed);", copy,
+            "let num_rounds = dst.len() / BLAKE2S_DIGEST_SIZE_U32_WORDS;",
+            '#[cfg(feature = "pow_audit")] observe::<REDUCED_ROUNDS>(|| Read::Raw { '
+            'block: 0, count: num_rounds, words: seed.0, });', copy,
+            "for _block in 1..(num_rounds as u32) { Self::draw_randomness_inner(hasher, seed);",
+            '#[cfg(feature = "pow_audit")] observe::<REDUCED_ROUNDS>(|| Read::Raw { '
+            'block: _block as usize, count: num_rounds, words: seed.0, });', copy,
             "fn draw_randomness_inner", "seed.0.as_ptr().cast::<u32>(), buffer_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
             "spec_run_single_round_into_destination::<REDUCED_ROUNDS>( BLAKE2S_DIGEST_SIZE_U32_WORDS, &mut seed.0",
             "run_round_function::<REDUCED_ROUNDS>(BLAKE2S_DIGEST_SIZE_U32_WORDS, true);",
@@ -290,7 +296,21 @@ def check_draws(pinned):
             "fn iterator", "buffer_offset: 0,", "fn next(",
             "if self.buffer_offset == BLAKE2S_DIGEST_SIZE_U32_WORDS { self.buffer_offset = 0;",
             "draw_randomness_inner( &mut self.state.hasher, &mut self.state.seed, );",
-            "let word = *self.state.seed.0.get_unchecked(self.buffer_offset); self.buffer_offset += 1; Some(word)")
+            "let word = *self.state.seed.0.get_unchecked(self.buffer_offset);",
+            '#[cfg(feature = "pow_audit")] observe::<REDUCED_ROUNDS>(|| Read::Next { '
+            'offset: self.buffer_offset, words: self.state.seed.0, });',
+            "self.buffer_offset += 1; Some(word)")
+    ordered(source("transcript/src/pow/audit/reader.rs"), "native verifier recorder",
+            "fn observe<const REDUCED: bool>", "if REDUCED { return; }",
+            "if *reader.owner.get_or_insert(id) != id", "Some(CaptureError::Busy)",
+            "reader.data.len() >= reader.limit", "Some(CaptureError::Truncated)",
+            "reader.data.push(make());", "pub fn capture_reader", "let _reset = Reset;",
+            "let result = run();", "if let Some(error) = reader.error", "return Err(error);")
+    ordered(source("prover_pipeline/examples/ff09_reader.rs"), "native read stream",
+            "put(&[0]);", "put(&seed);", "put(&[nonce as u32, (nonce >> 32) as u32, bits]);",
+            "put(&digest);", "put(&[1, narrow(block)?, narrow(count)?]);", "put(&words);",
+            "put(&[2, narrow(offset)?]);", "put(&words);", "native_sidecar::verify(&wire)",
+            "native_verify_unified_in_mode(", "a != b || b.is_empty()", "encode(&b)?;")
 
     ordered(source("verifier_common/src/structs.rs"), "lookup hash mode and conversion",
             "type Blake2sTranscript = crate::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;",

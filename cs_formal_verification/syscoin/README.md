@@ -724,6 +724,65 @@ rejection in the denominator. A production comparison still needs the
 actual fixed population, enough observed ideal mass and the residual
 budget for that same experiment.
 
+#### Checking the verifier's recorded reads
+
+For public inputs only, run these commands from the repository root.
+The example requires a new output filename. The checker accepts this
+archive shape only. The read log carries complete transcript states.
+
+```sh
+cargo run --locked -p prover_pipeline --features pow_audit --example ff09_reader -- \
+  fixtures/native/erc20_320.le32 reader.bin
+python3 -IB cs_formal_verification/syscoin/check.py --kernel --archive-reader reader.bin
+```
+
+The audit feature [records](../../transcript/src/pow/audit/reader.rs)
+one joined verifier thread per capture. The example separately runs the
+NC4 and direct readers and compares their outputs and complete read sequences.
+It rejects empty or truncated observations and overlapping reader threads.
+Each row starts with a little-endian u32 tag. All remaining fields are u32s.
+
+| Tag | Meaning | Fields after tag |
+| --- | --- | --- |
+| 0 | Work verification before assertion | Seed (8), nonce (2), width, digest (8) |
+| 1 | Raw draw | Block index, total block count, copied block (8) |
+| 2 | Iterator read | Word offset within the current block, retained block (8) |
+
+[VerifierReads](proofs/NativeWorkVerifierReads.lean) checks the supplied
+bytes against the ordered work widths for the two terminal slots, recomputes
+every work digest and pass bit and expands all recorded draws. The final
+43 iterator observations include the work word and 42 field words. The
+last block retains five unused words. For the archived fixture the
+[driver](inspect_reader.lean) also derives both lookup seeds and the memory
+seed from the proof, compares their nonces and checks the memory coefficients
+against the header. The observed 350 records take 17,676 bytes.
+
+The 65 intervening WHIR work seeds and the initial states of independent
+draws are still inputs to this comparison. Recomputing a digest or draw
+does not establish where that starting state came from. The recorder
+observes work assertions, block copies and iterator reads. Other transcript
+operations and the later use of coefficients need separate correspondence.
+The historical receipt has a different program identity from the registered
+guest.
+
+#### What remains for production
+
+| Evidence checked | Additional evidence needed |
+| --- | --- |
+| [Concrete Unified lookup](proofs/NativeWorkRecordedChecks.lean) against one public cap slice, including all 16 candidates | Complete production history, physical event order and caller simulation for every admissible table |
+| [Memory cells](proofs/NativeWorkMemoryCells.lean) from supplied base columns | Provenance and coverage of every component and trace row, including discarded work |
+| [GKR origin](proofs/NativeWorkGkrOrigin.lean) for the first main stage of a Unified machine | Actual challenge correspondence throughout the protocol and coverage of residual events |
+| [First shift openings](proofs/NativeWorkWhirOpenings.lean) relative to reference trees | Realization of the committed oracles, later rounds, list coverage and a bound on disagreement |
+| [History reader](proofs/NativeWorkHistoryRead.lean) for a supplied fresh CPU history and reservation | Faithful extraction, deployment and guest correspondence and a qualifying receipt |
+| [Residual costs](proofs/NativeWorkResidualPrices.lean) for supplied event families and counts | Instantiated event coverage, fixed-hash and Fiat–Shamir comparison costs and numerical exception bounds |
+
+The local selector calculation in `schedule_guard` is conditional on the
+specified counts and the observed query prefix. It leaves the verifier
+schedule unchanged. The public calculation in `small_population` shows
+that for a coin population of size at most 2^144 the remaining allowance
+covers zero exceptional returns. This is a constraint on an instantiation.
+A successful fixture supplies no frequency estimate.
+
 #### Comparing native returns
 
 From the repository root, the [exporter](../../prover_pipeline/examples/ff09_readback.rs)

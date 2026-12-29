@@ -1,3 +1,5 @@
+#[cfg(feature = "pow_audit")]
+use crate::pow::audit::{reader::observe, Read};
 use crate::{ChallengePointMass, Transcript};
 use blake2s_u32::*;
 use core::mem::MaybeUninit;
@@ -274,6 +276,12 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         let num_rounds = dst.len() / BLAKE2S_DIGEST_SIZE_U32_WORDS;
         unsafe {
             let mut dst_ptr: *mut u32 = dst.as_mut_ptr().cast::<u32>();
+            #[cfg(feature = "pow_audit")]
+            observe::<REDUCED_ROUNDS>(|| Read::Raw {
+                block: 0,
+                count: num_rounds,
+                words: seed.0,
+            });
             // first we can just take values from the seed
             crate::spec_memcopy_u32_nonoverlapping(
                 seed.0.as_ptr().cast::<u32>(),
@@ -282,8 +290,14 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
             );
             dst_ptr = dst_ptr.add(BLAKE2S_DIGEST_SIZE_U32_WORDS);
             // and if we need more - we will hash it with the increasing sequence counter
-            for _ in 1..(num_rounds as u32) {
+            for _block in 1..(num_rounds as u32) {
                 Self::draw_randomness_inner(hasher, seed);
+                #[cfg(feature = "pow_audit")]
+                observe::<REDUCED_ROUNDS>(|| Read::Raw {
+                    block: _block as usize,
+                    count: num_rounds,
+                    words: seed.0,
+                });
                 crate::spec_memcopy_u32_nonoverlapping(
                     seed.0.as_ptr().cast::<u32>(),
                     dst_ptr,
@@ -385,6 +399,13 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         if let Some(index) = event {
             crate::pow::audit::digest(index, hasher.read_state_for_output());
         }
+        #[cfg(feature = "pow_audit")]
+        observe::<REDUCED_ROUNDS>(|| Read::Verify {
+            seed: seed.0,
+            nonce,
+            bits: pow_bits,
+            digest: hasher.read_state_for_output(),
+        });
         // check that first element is small enough
         assert!(
             hasher.state[0] <= Self::pow_threshold(pow_bits),
@@ -628,6 +649,11 @@ impl<'a, const REDUCED_ROUNDS: bool> core::iter::Iterator
             }
 
             let word = *self.state.seed.0.get_unchecked(self.buffer_offset);
+            #[cfg(feature = "pow_audit")]
+            observe::<REDUCED_ROUNDS>(|| Read::Next {
+                offset: self.buffer_offset,
+                words: self.state.seed.0,
+            });
             self.buffer_offset += 1;
 
             Some(word)

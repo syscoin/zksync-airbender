@@ -98,11 +98,11 @@ theorem prefix_bound (slot : c.header.slot = l.src.slot)
   have width : l.bits = bits c.header.slot := by
     rw [checked.launch.width,slot]
     cases l.src <;> rfl
-  have ser := (dispatch c.header.slot).1
+  have serialWidth := (dispatch c.header.slot).1
   have dim : c.size = l.workers := by
-    simp [Config.size,ProbePacket.Launch.workers,cores,ser,width]
+    simp [Config.size,ProbePacket.Launch.workers,cores,serialWidth,width]
   have cap : c.cap = l.capacity := by
-    simp [Config.cap,ProbePacket.Launch.capacity,dim,ser,width]
+    simp [Config.cap,ProbePacket.Launch.capacity,dim,serialWidth,width]
   have len := checked.order.length_eq
   rw [List.length_map,NativeWorkSchedule.length_candidates] at len
   rw [feed_length,order,List.length_map,List.length_nil,Nat.zero_add,len,dim,cap,← checked.width]

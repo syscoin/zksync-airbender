@@ -58,8 +58,10 @@ pub fn whir_scope() -> WorkScope {
 #[cfg(feature = "pow_audit")]
 pub mod audit {
     pub(super) mod packets;
+    pub(crate) mod reader;
     pub(crate) use packets::digest;
     pub use packets::{capture_probes, Observation, ProbeCapture};
+    pub use reader::{capture_reader, Read};
 
     use super::{chain, Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
     use std::cell::RefCell;
