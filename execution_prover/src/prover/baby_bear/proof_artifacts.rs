@@ -113,10 +113,20 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 {
             0
         } else {
-            Blake2sTranscript::search_pow(
+            Blake2sTranscript::search_pow_for_memory(
                 &all_challenges_seed,
                 MEMORY_DELEGATION_POW_BITS as u32,
                 &self.worker,
+                || {
+                    // Count committed sequences once, regardless of coset count.
+                    // Unified teardown windows are part of the machine sequence.
+                    circuit_families_memory_caps
+                        .values()
+                        .chain(delegation_circuits_memory_caps.values())
+                        .try_fold(inits_and_teardowns_memory_caps.len(), |total, sequences| {
+                            total.checked_add(sequences.len())
+                        })
+                },
             )
             .1
         };
