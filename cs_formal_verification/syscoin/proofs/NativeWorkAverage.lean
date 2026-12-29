@@ -22,10 +22,10 @@ variable {J : Type} [Fintype J] (ask : Strategy J (Reply Draw)) (q : Nat) (test 
 private def forgetSupport (h : Past J (Answer space)) : Log J :=
   h.map fun p => (p.1,p.2.val)
 
-private def supportedAsk : Strategy J (Answer space) := fun h => ask (forgetSupport h)
+def supportedAsk : Strategy J (Answer space) := fun h => ask (forgetSupport h)
 
 omit [Fintype J] in
-private theorem supported_keys (f : J → Answer space) :
+theorem supported_keys (f : J → Answer space) :
     ((Audit.calls ask q f).map Prod.fst).toFinset = seen (supportedAsk ask) f q [] := by
   have same (n : Nat) (h : Past J (Answer space)) :
       seen (supportedAsk ask) f n h = seen ask (fun i => (f i).val) n (forgetSupport h) := by
@@ -64,23 +64,35 @@ private theorem checked_outside (f : J → Answer space)
     rw [chosen,NativeMemoryTrials.hit_iff _ _ draw] at miss
     exact Classical.byContradiction fun ne => miss ⟨paid,ne,eq⟩
 
+/-- The exchange argument only needs a proved price for each key.
+This allows a memory test to use its own trace length. -/
+theorem units_by (live : (draws space).Nonempty) (rate : J → Nat)
+    (priced : ∀ i, (exceptional (test i).choice).card * 2^209 ≤
+      rate i * Fintype.card (Answer space)) :
+    ((tables J space).filter fun f => ¬ Audit.checkedRows test (Audit.calls ask q f)).card *
+      2^209 ≤ ∑ f ∈ tables J space,
+        ∑ i ∈ ((Audit.calls ask q f).map Prod.fst).toFinset, rate i := by
+  have pos : 0 < Fintype.card (Answer space) := by
+    rw [Fintype.card_coe]
+    exact card_pos.mpr live
+  have bill := QueryOracle.accounting (supportedAsk ask) q
+    (fun i => exceptional (test i).choice) rate (2^209) pos priced
+  refine (Nat.mul_le_mul_right _ (card_le_card ?_)).trans (bill.trans ?_)
+  · intro f hf
+    exact Classical.byContradiction fun outside =>
+      (mem_filter.mp hf).2 (checked_outside ask q test f outside)
+  · simp only [tables,supported_keys,le_refl]
+
 /-- Both sides count each table once. The bill includes distinct failed
 work attempts and all other visited keys, regardless of final selection. -/
 theorem unchecked_units (live : (draws space).Nonempty) :
     ((tables J space).filter fun f => ¬ Audit.checkedRows test (Audit.calls ask q f)).card *
       2^209 ≤ ∑ f ∈ tables J space, Meter.cost test (Audit.calls ask q f) := by
-  have pos : 0 < Fintype.card (Answer space) := by
-    rw [Fintype.card_coe]
-    exact card_pos.mpr live
-  have bill := QueryOracle.accounting (supportedAsk ask) q
-    (fun i => exceptional (test i).choice) (fun i => price (test i).choice) (2^209)
-    pos (fun i => answer_cost (test i).choice)
-  refine (Nat.mul_le_mul_right _ (card_le_card ?_)).trans (bill.trans ?_)
-  · intro f hf
-    exact Classical.byContradiction fun outside =>
-      (mem_filter.mp hf).2 (checked_outside ask q test f outside)
-  · simp only [tables,Meter.cost,supported_keys,le_refl]
+  exact units_by ask q test live (fun i => price (test i).choice)
+    (fun i => answer_cost (test i).choice)
 
+#print axioms supported_keys
+#print axioms units_by
 #print axioms unchecked_units
 end Ledger.NativeAdaptiveOracle.Blocks
 end

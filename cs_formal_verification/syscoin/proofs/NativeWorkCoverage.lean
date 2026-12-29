@@ -198,17 +198,16 @@ open NativeMemoryTrials (Draw space)
 open scoped Classical
 attribute [local irreducible] draws hits space Fintype.card NativeSampler.limit
 
-/-- Averaging is over every uniform vector table with multiplicity.
-No truncation on long searches, conditioning on acceptance or observed
-mean of sampled proof runs can justify this hypothesis. -/
-theorem average_140 {J K : Type} [Fintype J]
+/-- Separate the receipt reduction from the price assigned to unchecked rows. -/
+theorem from_unchecked_140 {J K : Type} [Fintype J]
     (req : J → Request) (ask : Strategy J (Reply Draw)) (q : Nat)
     (test : J → Action space)
     (finish : Log J → Input K) (executes : Log J → Digest → Prop)
     (v : Release) (extra : Log J → Bool)
     {bits : Nat} {key : Boundary.Hash} (fallback : Adapter.Reader)
-    (p : Profile v key bits) (live : (draws space).Nonempty) {b a r d : Nat}
-    (budget : (∑ f ∈ tables J space, Meter.cost test (calls ask q f)) ≤ b * (tables J space).card)
+    (p : Profile v key bits) {b a r d : Nat}
+    (unchecked : ((tables J space).filter fun f => ¬ checkedRows test (calls ask q f)).card *
+      2^209 ≤ b * (tables J space).card)
     (localBound : ((tables J space).filter (pending ask q test finish v extra)).card * 2^209 ≤
       a * (tables J space).card)
     (outside : ((tables J space).filter (rest ask q finish v extra)).card * 2^209 ≤
@@ -262,11 +261,38 @@ theorem average_140 {J K : Type} [Fintype J]
     apply (Nat.mul_le_mul_right _ count).trans
     simp only [Nat.add_mul]
     exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add
-      ((unchecked_units ask q test live).trans budget) localBound) outside) transport
+      unchecked localBound) outside) transport
   have priced := switch_units req (modeOf ∘ test) ask q e bad paid
     (rounded req ask q (modeOf ∘ test) e unique)
   have : Nonempty NativeSampler.DrawLayout.Word := ⟨⟨0,by unfold NativeSampler.limit; decide⟩⟩
   exact ⟨Fintype.card_pos,to_140 priced room⟩
+
+/-- Averaging is over every uniform vector table with multiplicity.
+No truncation on long searches, conditioning on acceptance or observed
+mean of sampled proof runs can justify this hypothesis. -/
+theorem average_140 {J K : Type} [Fintype J]
+    (req : J → Request) (ask : Strategy J (Reply Draw)) (q : Nat)
+    (test : J → Action space)
+    (finish : Log J → Input K) (executes : Log J → Digest → Prop)
+    (v : Release) (extra : Log J → Bool)
+    {bits : Nat} {key : Boundary.Hash} (fallback : Adapter.Reader)
+    (p : Profile v key bits) (live : (draws space).Nonempty) {b a r d : Nat}
+    (budget : (∑ f ∈ tables J space, Meter.cost test (calls ask q f)) ≤ b * (tables J space).card)
+    (localBound : ((tables J space).filter (pending ask q test finish v extra)).card * 2^209 ≤
+      a * (tables J space).card)
+    (outside : ((tables J space).filter (rest ask q finish v extra)).card * 2^209 ≤
+      r * (tables J space).card)
+    (transport : ((tables J space).filter fun f =>
+      discrepancy v key bits fallback (actual ask q finish f) (executes (calls ask q f))).card *
+        2^209 ≤ d * (tables J space).card)
+    (e : Nat) (unique : Function.Injective req)
+    (room : b + a + r + d + overlapUnits q ≤ target) :
+    0 < Fintype.card (Joint J e) ∧
+    (sharedBad req (modeOf ∘ test) ask q e fun h =>
+      hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^140 ≤
+        Fintype.card (Joint J e) := by
+  exact from_unchecked_140 req ask q test finish executes v extra fallback p
+    ((unchecked_units ask q test live).trans budget) localBound outside transport e unique room
 
 /-- Substitute the complete work inventory for recursive prefix coverage.
 Here b pays for ALL lookup and memory trials, including scheduled ones.
@@ -308,6 +334,7 @@ theorem fixture_units :
     extraCost 0 587200 = 471126258476354750400 ∧
     remaining < extraCost 0 587200 := by decide +kernel
 
+#print axioms from_unchecked_140
 #print axioms average_140
 #print axioms accounted_140
 #print axioms fixture_units

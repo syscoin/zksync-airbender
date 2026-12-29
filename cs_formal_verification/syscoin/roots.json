@@ -2431,7 +2431,16 @@
     "count"
   ],
   "NativeWorkAverage": [
+    "supported_keys",
+    "units_by",
     "unchecked_units"
+  ],
+  "NativeWorkBalance": [
+    "weighted",
+    "passing_mass",
+    "expected",
+    "meter_identity",
+    "budget"
   ],
   "NativeWorkCoverage": [
     "request_count",
@@ -2442,9 +2451,60 @@
     "finished",
     "complete",
     "coverage",
+    "from_unchecked_140",
     "average_140",
     "accounted_140",
     "fixture_units"
+  ],
+  "NativeWorkFixed": [
+    "fixed_budget",
+    "untilPass_stop",
+    "single_memory",
+    "single_room"
+  ],
+  "NativeWorkLimits": [
+    "live",
+    "by_count",
+    "memory_le",
+    "memory_balance",
+    "memory_cap",
+    "two_jobs"
+  ],
+  "NativeWorkMean": [
+    "service",
+    "single_bracket"
+  ],
+  "NativeWorkPlan": [
+    "priced",
+    "no_credit",
+    "fits",
+    "passing_bound",
+    "plan_budget",
+    "plan_unchecked"
+  ],
+  "NativeWorkProbe": [
+    "passing_iff_reveal",
+    "passing_iff_probe",
+    "passes_iff_reveal",
+    "passes_iff_visible"
+  ],
+  "NativeWorkReceipt": [
+    "from_prefix",
+    "from_visible",
+    "schedule_exact",
+    "recursion_limit",
+    "schedule_bound",
+    "example_units",
+    "planned_140",
+    "example_140"
+  ],
+  "NativeWorkRows": [
+    "double_trace_rate",
+    "trace_rate"
+  ],
+  "NativeWorkScan": [
+    "scan_unique",
+    "scan_covered"
   ],
   "NativeWorkSchedule": [
     "nonce_injective",
@@ -2459,6 +2519,9 @@
     "scanned",
     "parallel",
     "discarded"
+  ],
+  "NativeWorkStopRule": [
+    "prefix_injective"
   ],
   "NativeWorkView": [
     "observed",

@@ -137,6 +137,52 @@ keeps the request limit and bounds the [sum of trial charges](proofs/NativeWorkA
 over all uniform vector tables, including rejections. The test measures
 one execution of each case. It supplies neither bound.
 
+### Average work over finite tables
+
+[The first-visit identity](proofs/NativeWorkBalance.lean) prices every
+distinct key, whether the proof uses the result or discards it. Over all
+uniform tables the sum of these bills equals the sum over distinct passing
+keys with each price multiplied by `2^work`. The decision to visit a
+key for the first time precedes its own answer. No independence of later
+queries, conditioning on acceptance or empirical runtime average is needed.
+[Passing](proofs/NativeWorkProbe.lean) agrees with the existing projected
+work check at active keys.
+
+[Fixed prices](proofs/NativeWorkFixed.lean) discharge the original
+`Blocks.average_140` budget for jobs that stop issuing fresh keys after
+their first pass. They use the full uncredited price per job. A single
+19-bit memory job has mean cost at most `SharedCharge.raw`. For a
+[finite enumeration](proofs/NativeWorkMean.lean) with at least 2^19
+available keys and that much fuel, the mean is also at least half that
+price. Replacing even one credited memory slot at the maximum scheduled
+subtotal with this search exceeds the target. This is a statement about
+the flat bill. It supplies no lower bound on error probability.
+
+[Trace pricing](proofs/NativeWorkRows.lean) retains the factor of four,
+the work width and the original field estimate. It uses the larger of the
+read and write multiset sizes for a key whose fixed test matches the modeled
+memory event. [The inventory](proofs/NativeWorkPlan.lean) must cover every
+distinct active pass, including abandoned passes, in a separate place on
+each table. A [local stopping rule](proofs/NativeWorkStopRule.lean) or a
+[worker scan](proofs/NativeWorkScan.lean) can supply uniqueness. Parallel
+workers can return separate passing keys for a single final job.
+
+[`Blocks.example_140`](proofs/NativeWorkReceipt.lean) illustrates the
+[320-transfer dimensions](../../docs/native_ext6.md) with 54 lookup places,
+one application place at the global cap and four recursive places of at
+most 4,697,620,513 rows per side each. The largest combined work and local
+allowance is 456002930636990447616 units of 2⁻²⁰⁹. The remaining
+134292879721715204096 units must cover overlap, outside events and
+transport together. This calculation replaces the scheduled subtotal for
+this inventory. There is no lookup work credit in the combined charge.
+
+The archived receipt counts do not establish this inventory on all
+histories. Its use requires a fixed test for each key, complete coverage
+of work passes including parallel workers and restarts, and the row bounds
+for the actual tested traces. The general receipt theorem still requires
+the local event estimate, residual and transport bounds, profile and
+injective request map. The concrete hash reduction remains external.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
