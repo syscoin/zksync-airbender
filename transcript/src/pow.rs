@@ -57,6 +57,10 @@ pub fn whir_scope() -> WorkScope {
 /// key freshness, test identity or a bound on other executions.
 #[cfg(feature = "pow_audit")]
 pub mod audit {
+    pub(super) mod packets;
+    pub(crate) use packets::digest;
+    pub use packets::{capture_probes, Observation, ProbeCapture};
+
     use super::{chain, Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
@@ -114,6 +118,7 @@ pub mod audit {
     }
 
     struct Pending {
+        recorder: Option<packets::Recorder>,
         events: Vec<Event>,
         starts: Vec<Start>,
         markers: Vec<(usize, usize, chain::Marker)>,
@@ -145,6 +150,9 @@ pub mod audit {
             if index == log.limit {
                 log.truncated = true;
                 return;
+            }
+            if let Some(rec) = log.recorder.as_mut() {
+                rec.observations.push(Observation::Start(index));
             }
             log.starts.push(Start {
                 caller: std::thread::current().id(),
@@ -191,7 +199,7 @@ pub mod audit {
         }
     }
 
-    fn push(event: impl FnOnce() -> Event) {
+    fn push(event: impl FnOnce() -> Event) -> Option<usize> {
         if let Some(log) = ACTIVE.lock().unwrap().as_mut() {
             if log.events.len() == log.limit {
                 log.truncated = true;
@@ -211,9 +219,15 @@ pub mod audit {
                         Event::Search { .. } => s.report = Some(log.events.len()),
                     }
                 }
+                let id = log.events.len();
                 log.events.push(event);
+                if let Some(rec) = log.recorder.as_mut() {
+                    rec.observations.push(Observation::Event(id));
+                    return Some(id);
+                }
             }
         }
+        None
     }
 
     struct Reset;
@@ -234,6 +248,14 @@ pub mod audit {
         max_events: usize,
         run: impl FnOnce() -> T,
     ) -> Result<(T, Capture), CaptureError> {
+        capture_inner(max_events, None, run).map(|(value, log, _)| (value, log))
+    }
+
+    fn capture_inner<T>(
+        max_events: usize,
+        max_probes: Option<usize>,
+        run: impl FnOnce() -> T,
+    ) -> Result<(T, Capture, Vec<Observation>), CaptureError> {
         let snapshots = || std::array::from_fn(|i| snapshot(i as u32));
         let mut slot = ACTIVE.lock().unwrap();
         if slot.is_some() {
@@ -241,6 +263,10 @@ pub mod audit {
         }
         let before = snapshots();
         *slot = Some(Pending {
+            recorder: max_probes.map(|left| packets::Recorder {
+                observations: Vec::new(),
+                left,
+            }),
             events: Vec::new(),
             starts: Vec::new(),
             markers: Vec::new(),
@@ -268,6 +294,10 @@ pub mod audit {
                 markers: std::mem::take(&mut log.markers),
                 jobs: log.jobs,
             },
+            log.recorder
+                .take()
+                .map(|r| r.observations)
+                .unwrap_or_default(),
         ))
     }
 
@@ -653,7 +683,7 @@ pub mod audit {
             passing_nonces,
             winner,
         };
-        push(|| Event::Search {
+        let _ = push(|| Event::Search {
             seed: *seed,
             report: report.clone(),
         });
@@ -684,15 +714,20 @@ pub mod audit {
         increment(&PASSING_CANDIDATES[pow_bits as usize]);
     }
 
-    pub(crate) fn verification<const REDUCED_ROUNDS: bool>(pow_bits: u32, seed: &Seed, nonce: u64) {
+    pub(crate) fn verification<const REDUCED_ROUNDS: bool>(
+        pow_bits: u32,
+        seed: &Seed,
+        nonce: u64,
+    ) -> Option<usize> {
         if !REDUCED_ROUNDS {
             increment(&VERIFICATIONS[pow_bits as usize]);
-            push(|| Event::Verification {
+            return push(|| Event::Verification {
                 seed: *seed,
                 nonce,
                 bits: pow_bits,
             });
         }
+        None
     }
 
     #[test]
@@ -959,8 +994,17 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
     ) -> (Seed, u64) {
         let threshold = Self::pow_threshold(pow_bits);
         let mut input = base_input;
+        #[cfg(feature = "pow_audit")]
+        let launch = audit::packets::current();
         for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) {
-            if Self::pow_challenge_matches(&mut input, &initial_state, challenge, threshold) {
+            if Self::pow_challenge_matches(
+                &mut input,
+                &initial_state,
+                challenge,
+                threshold,
+                #[cfg(feature = "pow_audit")]
+                (launch, 0),
+            ) {
                 let answer = Self::finalize_pow_result(seed, challenge, pow_bits);
                 #[cfg(feature = "pow_audit")]
                 if !REDUCED_ROUNDS {
@@ -997,6 +1041,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         let mut prefixes = vec![0u64; worker.num_cores];
         #[cfg(feature = "pow_audit")]
         let mut passing_nonces = vec![None; worker.num_cores];
+        #[cfg(feature = "pow_audit")]
+        let launch = audit::packets::current();
 
         worker.scope(usize::MAX, |scope, _| {
             #[cfg(feature = "pow_audit")]
@@ -1035,6 +1081,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
                                 &initial_state,
                                 challenge_u64,
                                 threshold,
+                                #[cfg(feature = "pow_audit")]
+                                (launch, worker_idx),
                             ) {
                                 #[cfg(feature = "pow_audit")]
                                 if !REDUCED_ROUNDS {
@@ -1072,6 +1120,7 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         initial_state: &[u32; BLAKE2S_BLOCK_SIZE_U32_WORDS],
         challenge_u64: u64,
         threshold: u32,
+        #[cfg(feature = "pow_audit")] origin: (Option<usize>, u64),
     ) -> bool {
         #[cfg(feature = "pow_audit")]
         if !REDUCED_ROUNDS {
@@ -1080,6 +1129,12 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         }
         input[BLAKE2S_DIGEST_SIZE_U32_WORDS] = challenge_u64 as u32;
         input[BLAKE2S_DIGEST_SIZE_U32_WORDS + 1] = (challenge_u64 >> 32) as u32;
+        #[cfg(feature = "pow_audit")]
+        let ticket = if REDUCED_ROUNDS {
+            None
+        } else {
+            audit::packets::issue(origin.0, origin.1, input)
+        };
         let mut state = *initial_state;
         if REDUCED_ROUNDS {
             round_function_reduced_rounds(&mut state, input);
@@ -1089,6 +1144,10 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
 
         let word_to_test = CONFIGURED_IV[0] ^ state[0] ^ state[8];
         let passed = word_to_test <= threshold;
+        #[cfg(feature = "pow_audit")]
+        if let Some(id) = ticket {
+            audit::packets::complete(id, word_to_test, passed);
+        }
         #[cfg(feature = "pow_audit")]
         if !REDUCED_ROUNDS && passed {
             audit::passing_candidate(threshold.leading_zeros());

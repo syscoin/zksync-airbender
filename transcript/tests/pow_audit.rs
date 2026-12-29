@@ -78,6 +78,7 @@ fn counts_full_round_calls() {
     checked_inventory(seed, &worker);
     check_output_gate(seed, &worker);
     terminal_archive(&worker);
+    observe_packets(seed, &worker);
 }
 
 // Replay only the final program's lookup and memory draws. The archive
@@ -517,3 +518,62 @@ const MEMORY_VECTOR: [u32; 42] = [
     0xa0b939be, 0x00de8c2c, 0x3502ec56, 0x66352961, 0xe17d7545, 0x1828a187, 0xb180902c, 0xc54cc7aa,
     0x10f24df4, 0xfeb9c948,
 ];
+
+fn observe_packets(seed: Seed, worker: &Worker) {
+    use transcript::pow::audit::{capture_probes, Observation::*};
+    let search = || {
+        let _scope = lookup_scope();
+        Full::search_pow(&seed, 9, worker)
+    };
+    assert!(matches!(
+        capture_probes(2, 113, search),
+        Err(AttemptError::Capture(CaptureError::Truncated))
+    ));
+    // Two identical launches must remain separate. A rejected check of a
+    // previously issued candidate still contributes its pre-assertion digest.
+    let ((advanced, nonce), trace) = capture_probes(5, 228, || {
+        let first = search();
+        #[cfg(panic = "unwind")]
+        assert!(std::panic::catch_unwind(|| Full::verify_pow(&mut { seed }, 0, 9)).is_err());
+        assert_eq!(first, search());
+        first
+    })
+    .unwrap();
+    assert_eq!(nonce, 113);
+    let mut seen = [0, 0];
+    let mut checks = 0;
+    for obs in trace.observations() {
+        match *obs {
+            Probe {
+                start,
+                packet: [lane, lo, hi, word, flag],
+            } => {
+                let (shared, report) = trace.search(start).unwrap();
+                assert_eq!(shared, &seed);
+                assert_eq!(report.prefixes, [114]);
+                assert_eq!((lane, lo, hi), (0, seen[start], 0));
+                assert_eq!(flag, u32::from(lo == 113));
+                if flag == 1 {
+                    assert_eq!(word, advanced.0[0]);
+                }
+                seen[start] += 1;
+            }
+            Digest { event, words } => {
+                let transcript::pow::audit::Event::Verification { nonce, .. } =
+                    trace.log().events[event]
+                else {
+                    panic!("Digest must refer to a verification");
+                };
+                if nonce == 0 {
+                    assert!(words[0] > u32::MAX >> 9);
+                } else {
+                    assert_eq!(words, advanced.0);
+                }
+                checks += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(seen, [114, 114]);
+    assert_eq!(checks, 2 + usize::from(cfg!(panic = "unwind")));
+}

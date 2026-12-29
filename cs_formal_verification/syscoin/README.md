@@ -129,6 +129,30 @@ is logged before the seed advances or the check can reject. Search reports
 follow finalization, so event order can differ from candidate issue order.
 Capture rejects nesting, truncated logs and mismatches with the counters.
 
+For the full CPU trace, use `audit::capture_probes(max_events, max_probes, || ...)`
+under the same isolation conditions. The [recorder](../../transcript/src/pow/audit/packets.rs)
+records each candidate issue before hashing, its completion before winner
+selection, and all eight verification words before the work assertion.
+The checker matches each worker's ordered prefix and pass status, requires
+all completions before finalization and compares the winning word with
+the finalizer before the report. Repeated launches receive separate indices.
+A missing observation or exhausted limit invalidates the capture. Storage
+grows with the number of probes. Keep private inputs and traces local.
+
+The [example](../../transcript/examples/ff09_probes.rs) exports only the
+candidate packets for a fresh public fixture search in issue order. Each
+packet contains five little-endian u32 words giving the worker index, low
+and high nonce halves, first digest word and a 0 or 1 pass flag. The
+[Python checker](check_probes.py) reconstructs the seed from the archive
+and recomputes every exported digest word with hashlib. The projection
+omits completion times, selection and finalization. Worker timing may
+change both the number of candidates and the winner.
+
+```sh
+cargo run --locked -p transcript --features pow_audit --example ff09_probes -- memory 1 > /tmp/ff09-probes.bin
+python3 -IB cs_formal_verification/syscoin/check_probes.py memory 1 /tmp/ff09-probes.bin
+```
+
 For seed words 0 through 7, one worker and 19 work bits, the first passing
 nonce is 587,200. The test issues 587,201 candidates, including 587,200
 discarded attempts. Finalization and the host memory draw each recheck
@@ -363,7 +387,10 @@ runs the native verifier on the same archive. It records 68 verification
 calls, including 65 WHIR checks, and reconstructs the memory and two
 lookup seeds independently. A new single-worker search for each of the
 68 inputs takes **8,389,037 candidates** in total and reproduces all
-winners. Verification alone fails the inventory check. The positive test
+winners. Each search has a separate bounded capture. The test also
+recomputes every first digest word using the ten-word transcript input
+and compares each full finalization digest outside the capture.
+Verification alone fails the inventory check. The positive test
 uses a synthetic four-program prefix totaling 52 components, then pairs
 the archived terminal inputs with a second native verification. Only
 the terminal inputs and the inherited totals come from the archive.

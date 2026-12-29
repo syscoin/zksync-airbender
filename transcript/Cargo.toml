@@ -28,3 +28,7 @@ default = []
 
 [lints]
 workspace = true
+
+[[example]]
+name = "ff09_probes"
+required-features = ["pow_audit"]

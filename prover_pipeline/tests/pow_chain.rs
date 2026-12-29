@@ -110,6 +110,7 @@ fn replay_every_terminal_work_check() {
     assert_eq!(inherited, (4, 52));
 
     let worker = Worker::new_with_num_threads(1);
+    terminal_packets(&worker, &calls);
     let probes = || (0..=32).map(|i| snapshot(i).candidates).sum::<u64>();
     let (_, replay) = capture(316, || {
         synthetic_prefix(&worker);
@@ -184,4 +185,54 @@ fn replay_every_terminal_work_check() {
     terminal[35..].rotate_left(1);
     terminal[1..36].rotate_right(1);
     check_widths(terminal).unwrap(); // both lookups before either WHIR suffix
+}
+
+// Bound peak storage by dropping each terminal search before starting the
+// next. These disjoint captures are a test of probe extraction only. The
+// joined capture above remains responsible for the actual chain inventory.
+fn terminal_packets(worker: &Worker, calls: &[(Seed, u64, u32)]) {
+    use prover::transcript::pow::audit::{capture_probes, Observation};
+    let mut total = 0u64;
+    for (i, &(seed, winner, bits)) in calls.iter().enumerate() {
+        let expected = usize::try_from(winner + 1).unwrap();
+        let ((advanced, nonce), evidence) = capture_probes(2, expected, || match i {
+            67 => Full::search_pow_for_memory(&seed, bits, worker, || Some(2)),
+            _ => {
+                let _role = if i == 0 || i == 34 {
+                    lookup_scope()
+                } else {
+                    whir_scope()
+                };
+                Full::search_pow(&seed, bits, worker)
+            }
+        })
+        .unwrap();
+        assert_eq!(nonce, winner);
+        let mut input = [0; 10];
+        input[..8].copy_from_slice(&seed.0);
+        let mut checked = 0;
+        for obs in evidence.observations() {
+            match obs {
+                Observation::Probe {
+                    start: 0,
+                    packet: [0, lo, hi, word, passed],
+                } => {
+                    input[8] = *lo;
+                    input[9] = *hi;
+                    // Replay the ten-word preimage via the normal transcript,
+                    // independently of the optimized work predicate.
+                    let digest = Full::commit_initial(&input);
+                    assert_eq!(digest.0[0], *word);
+                    assert_eq!(*passed, u32::from(checked == winner));
+                    checked += 1;
+                }
+                Observation::Digest { event: 0, words } => assert_eq!(*words, advanced.0),
+                Observation::Start(0) | Observation::Complete(_) | Observation::Event(0 | 1) => {}
+                _ => panic!("Unexpected packet in single-worker replay"),
+            }
+        }
+        assert_eq!(checked, winner + 1);
+        total += checked;
+    }
+    assert_eq!(total, 8_389_037);
 }

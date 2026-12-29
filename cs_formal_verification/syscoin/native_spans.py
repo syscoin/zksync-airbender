@@ -273,8 +273,10 @@ def check_draws(pinned):
             "fn verify_pow_using_hasher", "assert!(pow_bits <= 32);",
             "seed.0.as_ptr().cast::<u32>(),", "BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
             "hasher.input_buffer[8] = nonce as u32; hasher.input_buffer[9] = (nonce >> 32) as u32;",
-            '#[cfg(feature = "pow_audit")] crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits, seed, nonce);',
+            '#[cfg(feature = "pow_audit")] { event = crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits, seed, nonce); }',
             "hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);",
+            '#[cfg(feature = "pow_audit")] if let Some(index) = event { '
+            'crate::pow::audit::digest(index, hasher.read_state_for_output()); }',
             "hasher.state[0] <= Self::pow_threshold(pow_bits)", "*seed = Seed(hasher.read_state_for_output());")
     copy = "seed.0.as_ptr().cast::<u32>(), dst_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );"
     ordered(transcript, "digest chain", "fn draw_randomness_into_uninit_using_hasher",
@@ -657,7 +659,7 @@ def check_search(source, ordered):
             "pub fn lookup_scope()", "ROLE.replace(Role::Lookup)",
             "pub fn whir_scope()", "ROLE.replace(Role::Whir)",
             "fn start(", "if index == log.limit { log.truncated = true; return; }",
-            "log.starts.push(Start {", "caller: std::thread::current().id(), job: chain::JOB.get(),",
+            "rec.observations.push(Observation::Start(index));", "log.starts.push(Start {", "caller: std::thread::current().id(), job: chain::JOB.get(),",
             "workers: worker.num_cores,",
             "let role = role();", "starts[index].role = role;",
             "fn start_job()", "if log.jobs == log.limit { log.truncated = true; } else { log.jobs += 1; }",
@@ -668,6 +670,7 @@ def check_search(source, ordered):
             "if log.events.len() == log.limit { log.truncated = true; } else {",
             ".find(|s| s.caller == caller && s.report.is_none())",
             "s.verification = Some(log.events.len())", "s.report = Some(log.events.len())", "log.events.push(event);",
+            "rec.observations.push(Observation::Event(id));",
             "impl Drop for Reset", "ACTIVE.lock().unwrap().take();", "pub fn capture<T>(",
             "if slot.is_some() { return Err(CaptureError::Busy); } let before = snapshots();",
             "limit: max_events,", "let _reset = Reset; let value = run();",
@@ -730,13 +733,13 @@ def check_search(source, ordered):
             ".get(&(seed.0, *bits))", "logs.iter().any(|r| r.issued(*nonce))",
             "return Err(UnmatchedVerification);", "if reports != self.starts.len()",
             "let report = Search { bits, prefixes, passing_nonces, winner, }; "
-            "push(|| Event::Search { seed: *seed, report: report.clone(), }); LAST_SEARCH.set(Some(report));",
+            "let _ = push(|| Event::Search { seed: *seed, report: report.clone(), }); LAST_SEARCH.set(Some(report));",
             "passing_candidates: PASSING_CANDIDATES[pow_bits as usize].load(Relaxed),",
             "fn candidate(", "increment(&CANDIDATES[pow_bits as usize]);",
             "fn passing_candidate(pow_bits: u32) { increment(&PASSING_CANDIDATES[pow_bits as usize]); }",
             "fn verification<const REDUCED_ROUNDS: bool>", "if !REDUCED_ROUNDS",
             "increment(&VERIFICATIONS[pow_bits as usize]); "
-            "push(|| Event::Verification { seed: *seed, nonce, bits: pow_bits, });",
+            "return push(|| Event::Verification { seed: *seed, nonce, bits: pow_bits, });",
             "fn search_pow(", "audit::start(seed, pow_bits, worker, || ROLE.get());",
             "Self::run_pow(seed, pow_bits, worker)", "fn search_pow_for_memory(",
             "audit::start(seed, pow_bits, worker, || Role::Memory(_components()));",
@@ -747,7 +750,9 @@ def check_search(source, ordered):
             "base_input[..BLAKE2S_DIGEST_SIZE_U32_WORDS].copy_from_slice(&seed.0);",
             "fn search_pow_serial_from_prepared(",
             "let threshold = Self::pow_threshold(pow_bits);",
-            "for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) { if Self::pow_challenge_matches(",
+            'let launch = audit::packets::current();',
+            "for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) { if Self::pow_challenge_matches( "
+            '&mut input, &initial_state, challenge, threshold, #[cfg(feature = "pow_audit")] (launch, 0), ) {',
             "let answer = Self::finalize_pow_result(seed, challenge, pow_bits);",
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
             "audit::record( seed, pow_bits, vec![challenge + 1], vec![Some(challenge)], challenge, ); } return answer;",
@@ -756,6 +761,7 @@ def check_search(source, ordered):
             "let pow_rounds_per_invocation = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;",
             "let num_workers = worker.num_cores as u64;", "let mut prefixes = vec![0u64; worker.num_cores];",
             "let mut passing_nonces = vec![None; worker.num_cores];",
+            "let launch = audit::packets::current();",
             "let mut records = prefixes.iter_mut().zip(&mut passing_nonces);", "for worker_idx in 0..num_workers",
             "let (issued, passing_nonce) = records.next()", "Worker::smart_spawn(",
             "for round_idx in 0..((BLAKE2S_NO_RESULT - 1) / num_workers / pow_rounds_per_invocation)",
@@ -768,7 +774,8 @@ def check_search(source, ordered):
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
             '*issued = issued.checked_add(1).expect("PoW audit prefix overflow"); } '
             # Every matching worker records its nonce before either winner update.
-            "if Self::pow_challenge_matches( &mut input, &initial_state, challenge_u64, threshold, ) { "
+            "if Self::pow_challenge_matches( &mut input, &initial_state, challenge_u64, threshold, "
+            '#[cfg(feature = "pow_audit")] (launch, worker_idx), ) { '
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { *passing_nonce = Some(challenge_u64); } '
             '#[cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
             'cfg(not(feature = "deterministic_pow"))] let _ = result.compare_exchange( '
@@ -781,11 +788,33 @@ def check_search(source, ordered):
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { audit::candidate(threshold.leading_zeros()); }',
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS] = challenge_u64 as u32;",
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS + 1] = (challenge_u64 >> 32) as u32;",
+            'let ticket = if REDUCED_ROUNDS { None } else { audit::packets::issue(origin.0, origin.1, input) };',
             "round_function_full_rounds(&mut state, input);",
             "CONFIGURED_IV[0] ^ state[0] ^ state[8]; let passed = word_to_test <= threshold; "
+            '#[cfg(feature = "pow_audit")] if let Some(id) = ticket { '
+            "audit::packets::complete(id, word_to_test, passed); } "
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS && passed { '
             "audit::passing_candidate(threshold.leading_zeros()); } passed }",
             "fn finalize_pow_result(", "Self::verify_pow(&mut new_seed, challenge_u64, pow_bits);")
+
+    ordered(source("transcript/src/pow/audit/packets.rs"), "CPU probe observation",
+            "fn issue(", "rec.left == 0", "s.seed.0 != input[..8]", "rec.left -= 1;",
+            "packet: [worker, input[8], input[9], 0, u32::MAX]",
+            "fn complete(", "packet[3] = word;", "packet[4] = u32::from(passed);",
+            "rec.observations.push(Observation::Complete(id));",
+            "fn digest(", "rec.observations.push(Observation::Digest { event, words });",
+            "fn capture_probes", "log.checked_attempts()?;", "capture.check()?;",
+            "pending.insert((start, worker), pos).is_some()", "report.position(nonce) != (lane, *local)",
+            "pass != u32::from(word <= threshold)",
+            "pass != u32::from(report.passing_nonces[lane] == Some(nonce))",
+            "winners[start].replace(word).is_some()",
+            "pending.remove(&(*start, packet[0])) != Some(id)",
+            "let first = winners[start].ok_or(Incomplete)?;",
+            "digests.get(v) != Some(&Some(first))", "digests[event] = Some(words[0]);",
+            "!pending.is_empty()", "lanes != &report.prefixes")
+    ordered(source("transcript/examples/ff09_probes.rs"), "public FF09 probe export",
+            "Full::commit_initial(&message)", "capture_probes(2, 1 << 22, ||",
+            "for entry in trace.observations()", "for word in packet", "out.write_all(&word.to_le_bytes())?;")
 
     # GPU lookup only. The execution prover still derives the memory challenge on the host.
     ordered(source("gpu/core/src/primitives/field/baby_bear.rs"), "GPU lookup lanes",
