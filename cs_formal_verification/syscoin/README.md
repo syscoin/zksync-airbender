@@ -1,7 +1,10 @@
 # Native verification for zkSYS
 
-**The largest scheduled FF09 subtotal is 140.403488 modeled bits.** Charging
-lookups at full cost gives 138.144399 with the same WHIR and memory assumptions.
+**The scheduled FF09 algebraic subtotal at the cap is 140.403488 modeled bits.**
+See [how to report v33 security](../../docs/native_ext6.md#how-to-report-v33-security)
+for the distinction between committed batch inputs, proof choices and system targets.
+Charging lookups at full cost gives 138.144399 with the same WHIR and
+memory assumptions.
 The [term-by-term ledger](LOOKUP_BUDGET.md) gives all six WHIR layouts, all
 16 circuit families, the shared memory term and the limits of this calculation.
 

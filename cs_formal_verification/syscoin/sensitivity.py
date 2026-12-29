@@ -58,7 +58,9 @@ def main():
 
 **140.403488 modeled bits** at the cap with the scheduled work credit.
 Removing only lookup credit gives **138.144399**. The same WHIR terms
-and shared memory assumptions apply to both numbers.
+and shared memory assumptions apply to both numbers. These are algebraic
+subtotals. See [how to report v33 security](../../docs/native_ext6.md#how-to-report-v33-security)
+and the [nonce search bounds](README.md#what-a-prover-can-choose-by-searching-nonces).
 
 Each component contributes once across the whole statement. The program
 count scales the shared memory charge only. Counts include every terminal
