@@ -61,7 +61,7 @@ pub mod audit {
     pub(crate) mod reader;
     pub(crate) use packets::digest;
     pub use packets::{capture_probes, Observation, ProbeCapture};
-    pub use reader::{capture_reader, Read};
+    pub use reader::{capture_reader, capture_transcript, Read, TranscriptLog};
 
     use super::{chain, Role, Seed, Worker, BLAKE2S_ROUNDS_PER_INVOCAITON};
     use std::cell::RefCell;

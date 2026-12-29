@@ -300,6 +300,21 @@ def check_draws(pinned):
             '#[cfg(feature = "pow_audit")] observe::<REDUCED_ROUNDS>(|| Read::Next { '
             'offset: self.buffer_offset, words: self.state.seed.0, });',
             "self.buffer_offset += 1; Some(word)")
+    ordered(source("transcript/src/blake2s.rs"), "same-call seed and commitment steps",
+            "pub fn advance(&mut self)", "let old = self.seed;",
+            "advance_seed_using_hasher(", "step::<REDUCED_ROUNDS>(2, &old.0, &self.seed.0);",
+            "pub fn draw_digest(&self)", "step::<REDUCED_ROUNDS>(1, &self.seed.0, &[]);",
+            "&self.seed.0", "let written = unsafe { self.inner.assume_init_prefix(padded) };",
+            "step::<REDUCED_ROUNDS>(0, &seed.0, &initialized[..total]);",
+            "commit_with_seed_using_hasher_and_aligned_buffer(")
+    ordered(source("transcript/src/pow/audit/reader.rs"), "ordered step recording",
+            "fn step<const REDUCED: bool>", "if REDUCED { return; }",
+            "if *reader.owner.get_or_insert(id) != id", "Some(CaptureError::Busy)",
+            "u32::try_from(reader.data.len())", "u32::try_from(data.len())",
+            "limit.saturating_sub(out.len())", "Some(CaptureError::Truncated)",
+            "out.extend([tag, prior, len]);", "out.extend_from_slice(seed);",
+            "out.extend_from_slice(data);", "pub fn capture_transcript",
+            "record(limit, Some(max_words), run)")
     ordered(source("transcript/src/pow/audit/reader.rs"), "native verifier recorder",
             "fn observe<const REDUCED: bool>", "if REDUCED { return; }",
             "if *reader.owner.get_or_insert(id) != id", "Some(CaptureError::Busy)",
@@ -310,7 +325,7 @@ def check_draws(pinned):
             "put(&[0]);", "put(&seed);", "put(&[nonce as u32, (nonce >> 32) as u32, bits]);",
             "put(&digest);", "put(&[1, narrow(block)?, narrow(count)?]);", "put(&words);",
             "put(&[2, narrow(offset)?]);", "put(&words);", "native_sidecar::verify(&wire)",
-            "native_verify_unified_in_mode(", "a != b || b.is_empty()", "encode(&b)?;")
+            "native_verify_unified_in_mode(", "a != b || ac != bc || b.is_empty() || bc.words().is_empty()", "encode(&b)?;")
 
     ordered(source("verifier_common/src/structs.rs"), "lookup hash mode and conversion",
             "type Blake2sTranscript = crate::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS>;",

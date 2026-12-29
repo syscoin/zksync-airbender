@@ -186,6 +186,10 @@ def main():
                        action="append", nargs=6, default=[],
                        metavar=("LE32", "NC4", "REGISTERS", "COUNTS", "CARRIER", "READER"),
                        help=f"compare {profile} return files and the two-slot verifier work log")
+        p.add_argument(option + "-steps", dest=profile + "_steps", type=Path,
+                       action="append", nargs=7, default=[],
+                       metavar=("LE32", "NC4", "REGISTERS", "COUNTS", "CARRIER", "READER", "STEPS"),
+                       help=f"check the same {profile} return against both verifier logs")
     p.add_argument("--archive-probes", action="append", nargs=3, default=[],
                    metavar=("ROLE", "PREFIXES", "PACKETS"),
                    help="check a fresh terminal search by role, comma-separated counts and raw file")
@@ -217,15 +221,18 @@ def main():
     streams = []
     transcripts = []
     for mode in ("release", "archive"):
-        for files in getattr(args, mode + "_stream") + getattr(args, mode + "_transcript"):
+        for files in (getattr(args, mode + "_stream") + getattr(args, mode + "_transcript") +
+                      getattr(args, mode + "_steps")):
             full, wire, registers, counts, carrier = (f.stat().st_size for f in files[:5])
             if not (4 <= full <= 2**21 and full % 4 == 0 and 9 <= wire <= 2**21 and
                     (registers, counts, carrier) == (64, 16, 33)):
                 p.error("Expected full LE32, NC4 and 64, 16 and 33 bytes of return data")
             group = [mode, *(f.resolve() for f in files)]
-            if len(files) == 6:
+            if len(files) >= 6:
                 if not 0 < files[5].stat().st_size <= 2**21:
                     p.error("Expected bounded verifier read records")
+                if len(files) == 7 and files[6].stat().st_size != 214792:
+                    p.error("Expected the two-slot verifier action log")
                 transcripts.append(group)
             else:
                 streams.extend(group)

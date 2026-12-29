@@ -832,6 +832,48 @@ specific two-slot shape. Authentication of the committed data, the full
 stopped caller log, later stages, the selected batch and deployment
 correspondence remain separate obligations.
 
+#### Replaying the intermediate transcript steps
+
+For a public two-slot input, give the same example a second new filename.
+The two executions must agree on both logs and on the output.
+
+```sh
+cargo run --locked -p prover_pipeline --features pow_audit --example ff09_reader -- \
+  fixtures/native/erc20_320.le32 reader.bin steps.bin
+python3 -IB cs_formal_verification/syscoin/check.py cs_formal_verification/lean --kernel \
+  --archive-sidecar-steps fixtures/native/erc20_320.le32 archive.nc4 \
+  registers.bin counts.bin carrier.bin reader.bin steps.bin
+```
+
+The registered variant `--sidecar-steps` requires the release identity.
+[TranscriptSteps](proofs/NativeWorkTranscriptSteps.lean) interleaves the
+two logs by the number of preceding reader observations. Each extra record
+contains a tag, that count, a payload length in words, the eight-word
+prior seed and the payload, all little-endian u32s. A commit (0) supplies
+the initialized message before padding. A digest view (1) has no payload.
+An explicit advance (2) supplies the eight resulting words.
+
+For this archive the two logs cover 823 commits, 710 digest views, 11
+explicit advances and 350 reader observations. The 214,792-byte step log
+is specific to this shape. [The certificate](proofs/NativeWorkTranscriptCertificate.lean)
+uses the same return and reader bytes throughout, derives the initial
+states for both lookups and memory from the input and replays subsequent
+states against the supplied messages. Establishing which bytes the
+protocol committed at each site and how it consumed each output still
+requires correspondence to the actual verifier.
+
+[ObservedSequence](proofs/NativeWorkObservedSequence.lean) relates a flat
+log of consecutive searches with interleaved workers to local launch
+replays, preserving absolute completion tickets. It requires the launch
+sources, configuration and host draws. [VerifierSuffix](proofs/NativeWorkVerifierSuffix.lean)
+relates the final two markers, 68 events and 136 unfiltered observations
+to the independent reader. Both logs must come from one isolated run.
+[FixedInputs](proofs/NativeWorkFixedInputs.lean) preserves the public
+selection on every table for a caller that carries immutable initial
+inputs. Applying this result requires matching the executable transitions,
+including the initial witness reference and batch selection. It gives no
+distributional guarantee for a fixed hash function.
+
 #### Private same-run capture
 
 With `pow_audit`, [ProgramProver::prove_words_with_probes](../../prover_pipeline/src/lib.rs)

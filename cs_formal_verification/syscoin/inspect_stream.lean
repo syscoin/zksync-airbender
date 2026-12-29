@@ -1,4 +1,4 @@
-import NativeWorkTranscriptRead
+import NativeWorkTranscriptCertificate
 
 /-! Compare an independent full return and the NC4 reader. Settlement
 provenance and the batch statement must be checked by the caller. -/
@@ -10,7 +10,7 @@ private def bytes (file : String) : IO Buf := do
   let data ← IO.FS.readBinFile file
   return data.data.toList.map UInt8.toBitVec
 
-private def compareReturn (mode input wireFile regs meter typed : String) (reader : Option String := none) : IO Unit := do
+private def compareReturn (mode input wireFile regs meter typed : String) (reader steps : Option String := none) : IO Unit := do
   let full ← bytes input
   let wire ← bytes wireFile
   let f : Files := ⟨full, ← bytes regs, ← bytes meter, ← bytes typed⟩
@@ -24,9 +24,20 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
     | some path => do
       let data ← IO.FS.readBinFile path
       unless data.size == 17676 do throw (IO.userError "Unexpected two-slot transcript size")
-      let some (r,draws) := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TranscriptRead.run
-          (mode == "release") wire f (data.data.toList.map UInt8.toBitVec)
-        | throw (IO.userError "Return, identity, GKR or first WHIR shift mismatch")
+      let (r,draws) ← match steps with
+        | none => do
+          let some pair := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TranscriptRead.run
+              (mode == "release") wire f (data.data.toList.map UInt8.toBitVec)
+            | throw (IO.userError "Return, identity, GKR or first WHIR shift mismatch")
+          pure pair
+        | some stepPath => do
+          let ss ← IO.FS.readBinFile stepPath
+          unless ss.size == 214792 do throw (IO.userError "Unexpected action file size")
+          let some c := Ledger.NativeAdaptiveOracle.Blocks.Concrete.TranscriptCertificate.validate
+              (mode == "release") wire f data ss
+            | throw (IO.userError "Return, identity or ordered transcript mismatch")
+          IO.println s!"PASS {c.actions.length} ordered actions on the same return"
+          pure (c.report,c.draws)
       unless draws.raw.length == 160 && draws.delta.length == 8 &&
           draws.schedule.length == 201 do throw (IO.userError "First WHIR draw size")
       IO.println "PASS first Unified main GKR stage, 24 ordered coordinates"
@@ -35,6 +46,10 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
   IO.println s!"PASS {mode} comparison, {full.length / 4} words, {wire.length} NC4 bytes, {d.rounds} Unified, {d.components} components, v33 identity match = {registered d}"
 
 def main (args : List String) : IO Unit := do
+  if let [mode,input,wire,regs,meter,typed,reader,steps] := args then
+    unless mode == "release" || mode == "archive" do
+      throw (IO.userError "Unknown comparison mode")
+    return ← compareReturn mode input wire regs meter typed (some reader) (some steps)
   if let [mode,input,wire,regs,meter,typed,reader] := args then
     unless mode == "release" || mode == "archive" do
       throw (IO.userError "Unknown comparison mode")

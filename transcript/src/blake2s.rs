@@ -1,5 +1,8 @@
 #[cfg(feature = "pow_audit")]
-use crate::pow::audit::{reader::observe, Read};
+use crate::pow::audit::{
+    reader::{observe, step},
+    Read,
+};
 use crate::{ChallengePointMass, Transcript};
 use blake2s_u32::*;
 use core::mem::MaybeUninit;
@@ -581,15 +584,21 @@ impl<const REDUCED_ROUNDS: bool> TranscriptState<REDUCED_ROUNDS> {
 
     #[inline(always)]
     pub fn advance(&mut self) {
+        #[cfg(feature = "pow_audit")]
+        let old = self.seed;
         Blake2sTranscript::<REDUCED_ROUNDS>::advance_seed_using_hasher(
             &mut self.hasher,
             &mut self.seed,
         );
+        #[cfg(feature = "pow_audit")]
+        step::<REDUCED_ROUNDS>(2, &old.0, &self.seed.0);
     }
 
     /// The words `draw_raw` writes into an 8-word destination; the transcript does not advance.
     #[inline(always)]
     pub fn draw_digest(&self) -> &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS] {
+        #[cfg(feature = "pow_audit")]
+        step::<REDUCED_ROUNDS>(1, &self.seed.0, &[]);
         &self.seed.0
     }
 
@@ -702,6 +711,14 @@ impl<const N: usize, const REDUCED_ROUNDS: bool> CommitBuf<N, REDUCED_ROUNDS> {
             // of the capacity may not be and stays out of the view. The buffer is 64-byte
             // aligned.
             let written = unsafe { self.inner.assume_init_prefix(padded) };
+            #[cfg(feature = "pow_audit")]
+            {
+                // SAFETY: written is the initialized padded prefix above.
+                // Only the unpadded commitment words belong to the observation.
+                let initialized =
+                    unsafe { core::slice::from_raw_parts(written.as_ptr(), written.len()) };
+                step::<REDUCED_ROUNDS>(0, &seed.0, &initialized[..total]);
+            }
             Blake2sTranscript::<REDUCED_ROUNDS>::commit_with_seed_using_hasher_and_aligned_buffer(
                 hasher, seed, written, total,
             );

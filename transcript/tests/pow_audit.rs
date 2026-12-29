@@ -80,6 +80,7 @@ fn counts_full_round_calls() {
     terminal_archive(&worker);
     observe_packets(seed, &worker);
     native_reader(seed);
+    detailed_reader(seed);
     verifier_occurrences(seed, &worker);
 }
 
@@ -698,4 +699,63 @@ fn verifier_occurrences(seed: Seed, worker: &Worker) {
         digest: [0; 8],
     });
     assert!(trace.check_verifier_work(&reads).is_err());
+}
+
+// Interleave the two output streams so anchors cannot be derived just
+// from the number of commitment records. Padding is never a message word.
+fn detailed_reader(seed: Seed) {
+    use transcript::pow::audit::{capture_transcript, CaptureError};
+    use transcript::CommitBuf;
+    let exercise = || {
+        let mut t = TranscriptState::<false>::new(seed);
+        let mut buf = CommitBuf::<32, false>::new();
+        for i in 0..17 {
+            buf.data_write(i, i as u32 + 1);
+        }
+        t.draw_raw(&mut [0; 8]);
+        t.commit(&mut buf, 17);
+        let digest = *t.draw_digest();
+        t.advance();
+        let after = t.seed.0;
+        t.draw_raw(&mut [0; 8]);
+        let _ = t.draw_digest();
+        (digest, after)
+    };
+    let ((digest, after), reads, log) = capture_transcript(2, 69, exercise).unwrap();
+    assert_eq!(reads.len(), 2);
+    let mut expected = vec![0, 1, 17];
+    expected.extend(seed.0);
+    expected.extend(1..=17);
+    expected.extend([1, 1, 0]);
+    expected.extend(digest);
+    expected.extend([2, 1, 8]);
+    expected.extend(digest);
+    expected.extend(after);
+    expected.extend([1, 2, 0]);
+    expected.extend(after);
+    assert_eq!(log.words(), expected);
+    assert!(matches!(
+        capture_transcript(2, 68, exercise),
+        Err(CaptureError::Truncated)
+    ));
+    assert!(matches!(
+        capture_transcript(1, 69, exercise),
+        Err(CaptureError::Truncated)
+    ));
+    assert!(matches!(
+        capture_transcript(2, 69, || {
+            let _ = TranscriptState::<false>::new(seed).draw_digest();
+            std::thread::spawn(move || {
+                let _ = TranscriptState::<false>::new(seed).draw_digest();
+            })
+            .join()
+            .unwrap();
+        }),
+        Err(CaptureError::Busy)
+    ));
+    let (_, reads, log) = capture_transcript(0, 0, || {
+        let _ = TranscriptState::<true>::new(seed).draw_digest();
+    })
+    .unwrap();
+    assert!(reads.is_empty() && log.words().is_empty());
 }
