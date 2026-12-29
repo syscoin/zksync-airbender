@@ -2566,7 +2566,11 @@
     "issued_execution",
     "gated_histories",
     "aligned_starts",
-    "returned_history"
+    "returned_history",
+    "Header.memory_bound",
+    "Step.memory_probe",
+    "Batch.memory_verify",
+    "Prefix.recheck"
   ],
   "NativeWorkFixed": [
     "fixed_budget",
@@ -2643,6 +2647,11 @@
     "rechecks_iff",
     "sample_positions"
   ],
+  "NativeWorkIntegrated": [
+    "room_iff",
+    "paid_of_simulation",
+    "receipt_140"
+  ],
   "NativeWorkLayers": [
     "Positions.in_recursion",
     "Positions.enumerated",
@@ -2666,6 +2675,17 @@
     "memory_balance",
     "memory_cap",
     "two_jobs"
+  ],
+  "NativeWorkLocalComposition": [
+    "split_remainder",
+    "partition",
+    "shift_count",
+    "pending_cost",
+    "unified_row",
+    "row_room",
+    "residual_bound",
+    "pending_bound",
+    "paid"
   ],
   "NativeWorkMatches": [
     "consumed",
@@ -2742,7 +2762,9 @@
     "certified_of_return",
     "reserved",
     "correspondence",
-    "transport"
+    "transport",
+    "covered_return",
+    "correspondence_of_records"
   ],
   "NativeWorkRows": [
     "double_trace_rate",

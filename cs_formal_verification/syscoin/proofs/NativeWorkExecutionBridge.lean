@@ -1,6 +1,7 @@
 import NativeWorkGate
 import NativeWorkIndex
 import NativeWorkReservation
+import NativeWorkEmission
 
 /-!
 SYSCOIN. A refinement of the full-round CPU lookup/memory projection.
@@ -526,6 +527,66 @@ theorem returned_history {α : Type} {b : Quota} {used : Bool}
   apply checked_history _ _ _ _ (execution s width f plan run short halt last)
   exact (check_perm b (List.perm_append_comm.trans perm)).mpr paid
 
+/-! Use the emitted table for the actual candidate, including failed
+probes. The cap count belongs to the launch. No publication, matching
+winner, successful test or receipt is needed for any of these steps. -/
+
+section Memory
+variable {α : Type} {d : Header J}
+
+/-- Discharge the memory case of the per-key binding from the two exact
+multiset projections for this key and the launch's cap inventory. -/
+theorem Header.memory_bound (slot : d.slot = .memory) (i : Nat)
+    (caps : Caps α) (leading : Nat) (count : caps.count = d.components)
+    (table : Emission.Table (Emission.inventory caps.bins leading))
+    (decoded : table.Decodes (s.trace (d.key i)))
+    (action : s.test (d.key i) = NativeMemoryTrials.action (s.trace (d.key i))) :
+    d.bound s i := by
+  rw [Header.bound,slot]
+  exact ⟨action,Emission.geometry caps leading table count decoded⟩
+
+/-- Only earlier probes of this worker must have failed. The newly
+issued candidate can fail, pass and lose, or be the last call at a cut. -/
+theorem Step.memory_probe {seed : Seed} {a b checks : List Nat} {n : Nat}
+    (slot : d.slot = .memory)
+    (live : lastPass (okAt s.test f ∘ d.key) (lane (a ++ n :: b).length a.length n) = none)
+    (caps : Caps α) (leading : Nat) (count : caps.count = d.components)
+    (table : Emission.Table (Emission.inventory caps.bins leading))
+    (decoded : table.Decodes (s.trace (d.key (nonce (a ++ n :: b).length a.length n))))
+    (action : let j := d.key (nonce (a ++ n :: b).length a.length n)
+      s.test j = NativeMemoryTrials.action (s.trace j))
+    (physical : let i := nonce (a ++ n :: b).length a.length n
+      (s.req (d.key i)).1 = seed ∧ (s.req (d.key i)).2.val = i) :
+    Step s f ⟨d,some seed,a ++ n :: b,checks⟩ (d.key (nonce (a ++ n :: b).length a.length n))
+      ⟨d,some seed,a ++ (n+1) :: b,checks⟩ :=
+  .probe live (Header.memory_bound s slot _ caps leading count table decoded action) physical
+
+/-- A standalone verification uses logical index zero. Its physical
+nonce remains unrestricted. It consumes one memory start and one call. -/
+theorem Batch.memory_verify {xs : List (Cursor J)}
+    (slot : d.slot = .memory) (room : 1 ≤ width)
+    (caps : Caps α) (leading : Nat) (count : caps.count = d.components)
+    (table : Emission.Table (Emission.inventory caps.bins leading))
+    (decoded : table.Decodes (s.trace (d.key 0)))
+    (action : s.test (d.key 0) = NativeMemoryTrials.action (s.trace (d.key 0))) :
+    Batch s width f xs [.memory caps.count] [d.key 0] (⟨d,none,[1],[]⟩ :: xs) := by
+  have charge : d.charge = .memory caps.count := by rw [Header.charge,slot,count]
+  rw [← charge]
+  exact .verify (by rw [Header.shape,slot]; exact room)
+    (Header.memory_bound s slot 0 caps leading count table decoded action)
+
+end Memory
+
+/-- Rechecks reuse the binding proved at the original probe or singleton.
+The inverse schedule identifies an issued index of this occurrence.
+A repeated verification still makes a new call, even on a failed key. -/
+theorem Prefix.recheck {h : Log J} {xs : List (Cursor J)} {c : Cursor J} {i : Nat}
+    (run : Prefix s width f plan h xs) (mem : c ∈ xs)
+    (seen : NativeWorkSchedule.issued c.counts i = true) :
+    c.header.bound s i ∧ Step s f c (c.header.key i) { c with checks := i :: c.checks } := by
+  have ok := (prefix_exact s width f plan run).1 c mem
+  exact ⟨ok.tested i ((issued_iff _ _).mp seen),.recheck seen⟩
+
 #print axioms advance
 #print axioms passes_exact
 #print axioms batch_exact
@@ -536,5 +597,9 @@ theorem returned_history {α : Type} {b : Quota} {used : Bool}
 #print axioms gated_histories
 #print axioms aligned_starts
 #print axioms returned_history
+#print axioms Header.memory_bound
+#print axioms Step.memory_probe
+#print axioms Batch.memory_verify
+#print axioms Prefix.recheck
 end Ledger.NativeAdaptiveOracle.WorkStops.CPU.Bridge
 end

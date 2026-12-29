@@ -2,6 +2,7 @@ import NativeWorkGate
 import NativeWorkWidths
 import NativeFinalABI
 import NativeProgram
+import NativeWorkHashRead
 
 /-!
 FF09. Compare a non-base unified return with the normalized receipt model.
@@ -307,6 +308,74 @@ theorem transport {F : Type} (d : Deployment v key bits it) (space : Finset F)
   obtain ⟨mem,yes,gap⟩ := Finset.mem_filter.mp hf
   exact Finset.mem_filter.mpr ⟨mem,yes,gap.imp_left (fun no ok => no (carrier_of_pass d ok))⟩
 
+/-- Evidence for the pair actually returned on this call. The array is in
+native order. ExecutionLink is indexed by the external claim, before its
+equality to the trial claim has been proved. -/
+structure OutputLink (it : Counted.Iterations U B) (v : Release) (key : Boundary.Hash)
+    (bits : Nat) (fallback : Adapter.Reader) (s : Scenario J K) (h : Seen J)
+    (out : Outcome) (a : Native) (app : Application σ) (id claim : Digest) : Prop where
+  read : Readback it v key bits fallback (s.finish h) a
+  words : List.ofFn a.output = List.ofFn claim ++ List.ofFn id
+  binding : ¬ Different v.carrierHash (trial v (s.finish h)).record.answer
+    v.id (trial v (s.finish h)).claim
+  application : ExecutionLink app (s.executes h) out claim
+
+/-- Use one recorded history for the caller, reader and application.
+The paired conclusion also supplies the result field of the composition
+interface. Publication and its inventory are checked separately. -/
+theorem covered_return (d : Deployment v key bits it)
+    (ev : HashRead.Evidence s h) (fuel : h.length ≤ s.fuel) (stop : s.next h = none)
+    {id claim : Digest} (ret : out.result = some (id,claim))
+    (link : OutputLink it v key bits fallback s h out a app id claim) :
+    Comparison it v key bits fallback s h out a app ∧
+    id = v.id ∧ claim = (trial v (s.finish h)).claim ∧ hit v key (s.finish h) ∧
+    (s.executes h claim → out.executes claim) := by
+  have log := HashRead.complete_log ev fuel stop
+  have bytes : copyOut (List.ofFn a.output) = payload id claim := by
+    rw [link.words]
+    exact copy_exact ⟨claim,id,NC1.start⟩
+  have same := (payload_cases d link.read).resolve_left link.binding
+  obtain ⟨hi,lo⟩ := payload_eq (bytes.symm.trans same.2)
+  have yes := ((Machine.selected fallback (profile d) (s.finish h)).mp (reader d link.read).1).1
+  refine ⟨⟨log.1,log.2.1,log.2.2,link.read,?_,link.binding,?_⟩,
+    hi,lo,yes,execution link.application⟩
+  · intro ident c result
+    have pair := Option.some.inj (result.symm.trans ret)
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj pair
+    exact link.words
+  · rw [← lo]
+    exact link.application
+
+/-- The exception charge is for returns in the original ensemble. A
+rejection needs no records or dummy output. Every covered success uses
+the same coin for its log, paired result, application and issued starts. -/
+theorem correspondence_of_records {C : Type} (d : Deployment v key bits it)
+    (coins : Finset C) (exception : C → Prop) (plans : C → Plan J)
+    (game : C → Scenario J K) (book : C → Seen J) (impl : C → Outcome)
+    (apps : C → Application σ) (fallback : Adapter.Reader) {m : Nat}
+    (covered : ∀ c ∈ coins, ¬ exception c → ∀ id claim,
+      (impl c).result = some (id,claim) →
+      HashRead.Evidence (game c) (book c) ∧
+      (book c).length ≤ (game c).fuel ∧ (game c).next (book c) = none ∧
+      ∃ a lookups sizes,
+        OutputLink it v key bits fallback (game c) (book c) (impl c) a (apps c) id claim ∧
+        (issued (plans c) (book c)).Perm (grouped lookups sizes) ∧
+        outputCheck b lookups sizes = true)
+    (cost : (coins.filter fun c => (impl c).result ≠ none ∧ exception c).card *
+      2^209 ≤ m * coins.card) :
+    (coins.filter fun c =>
+      ¬ certified b (plans c) (game c) v key (book c) (impl c)).card *
+        2^209 ≤ m * coins.card := by
+  refine correspondence d coins
+    (coins.filter fun c => (impl c).result ≠ none ∧ exception c)
+    plans game book impl apps fallback ?_ cost
+  intro c mem outside returned
+  have good : ¬ exception c :=
+    fun bad => outside (Finset.mem_filter.mpr ⟨mem,returned,bad⟩)
+  obtain ⟨⟨id,claim⟩,ret⟩ := Option.ne_none_iff_exists'.mp returned
+  obtain ⟨ev,fuel,stop,a,lookups,sizes,link,matched,passed⟩ := covered c mem good id claim ret
+  exact ⟨a,lookups,sizes,(covered_return d ev fuel stop ret link).1,matched,passed⟩
+
 #print axioms profile
 #print axioms carrier_of_pass
 #print axioms statement_slots
@@ -318,5 +387,7 @@ theorem transport {F : Type} (d : Deployment v key bits it) (space : Finset F)
 #print axioms reserved
 #print axioms correspondence
 #print axioms transport
+#print axioms covered_return
+#print axioms correspondence_of_records
 end Ledger.NativeAdaptiveOracle.Blocks.Concrete.ReturnBridge
 end

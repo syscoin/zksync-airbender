@@ -451,6 +451,32 @@ needed on **every** stopped ideal table.
   coverage by the charged events and a single shared remainder for the
   other errors. The numerical production assumptions remain open.
 
+[Local composition](proofs/NativeWorkLocalComposition.lean) partitions
+the pending tables into the Unified main GKR case, the first checked
+WHIR shift on the remainder, and all other cases. For a Unified slot the
+first shift uses floor entry 5, counted from zero. Removing that occurrence
+leaves the other floor entries available to the residual exactly once.
+
+[The integrated receipt theorem](proofs/NativeWorkIntegrated.lean)
+`Integrated.receipt_140` uses the 54-component, 192-worker example.
+It derives the history field from the cursor simulation and the return
+comparison from ordered hash records, a guarded readback, output binding,
+execution correspondence and the publication check. Only returned
+exceptions contribute to the implementation charge.
+
+The theorem takes two hash comparison bounds in units of 2⁻²⁵⁶. Their
+sum is rounded **once**. With the extra, boundary, transport and returned
+exception costs in units of 2⁻²⁰⁹, the exact remaining condition is
+
+```text
+(extra + boundary + transport + exceptions) * 2^47 + public + execution
+    ≤ 30084127145704030207 * 2^47
+```
+
+This proves a conditional implication. It supplies neither the numerical
+hash comparison nor a production witness for the simulation, event laws,
+residual coverage, deployment and return evidence.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
