@@ -30,6 +30,8 @@ pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
 use guests::{fsv_input, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
 pub use prover::definitions::SoundnessMode;
+#[cfg(feature = "pow_audit")]
+use prover::transcript::pow::{audit, chain as work};
 
 use clap::ValueEnum;
 use execution_prover::{BinaryHandle, ProofProfile};
@@ -888,6 +890,8 @@ fn advance_standard_stages(
         let guest = fsv.get(FsvProgram::UnrolledBaseLayer, SetupMachine::UnrolledReduced);
         let nd_words = fsv_input(guest, &state.setups, &state.proof);
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::Unrolled);
         let (mut new_proof, new_setups) = backend.prove(ProveRequest {
             batch_id,
             bin: guest.bin(),
@@ -897,6 +901,8 @@ fn advance_standard_stages(
             nd_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&new_proof, true);
         state.timings.unrolled_recursion_ms.push(elapsed_ms(start));
         new_proof.set_recursion_chain(&state.chain);
 
@@ -922,6 +928,8 @@ fn advance_standard_stages(
     let bridge = fsv.get(FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified);
     let nd_words = fsv_input(bridge, &state.setups, &state.proof);
     let start = Instant::now();
+    #[cfg(feature = "pow_audit")]
+    work::begin(work::Stage::Bridge);
     let (mut bridge_proof, bridge_setups) = backend.prove(ProveRequest {
         batch_id,
         bin: bridge.bin(),
@@ -931,6 +939,8 @@ fn advance_standard_stages(
         nd_words,
         profile: ProofProfile::Standard,
     });
+    #[cfg(feature = "pow_audit")]
+    record_work(&bridge_proof, true);
     state.timings.unified_recursion_ms.push(elapsed_ms(start));
     bridge_proof.set_recursion_chain(&state.chain);
     let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
@@ -952,6 +962,8 @@ fn advance_standard_stages(
     loop {
         let nd_words = fsv_input(final_guest, &setups, &proof);
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::Loop(rounds));
         let (mut new_proof, new_setups) = backend.prove(ProveRequest {
             batch_id,
             bin: final_guest.bin(),
@@ -961,6 +973,8 @@ fn advance_standard_stages(
             nd_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&new_proof, true);
         state.timings.unified_recursion_ms.push(elapsed_ms(start));
         new_proof.set_recursion_chain(&state.chain);
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
@@ -1014,6 +1028,36 @@ fn advance_standard_stages(
 // ==============================================================================
 // ProgramProver — the CLI-facing driver
 // ==============================================================================
+
+#[cfg(feature = "pow_audit")]
+fn record_work(proof: &ProgramProof, recursive: bool) {
+    use full_statement_verifier::native_count::Count;
+    use work::Family;
+    work::finish(|| {
+        let mut lookups = Vec::new();
+        for (&id, proofs) in &proof.riscv_proofs {
+            for (n, p) in proofs.iter().enumerate() {
+                lookups.push(((Family::Machine(id), n), p.lookup_challenges_pow_nonce));
+            }
+        }
+        for (n, p) in proof.inits_and_teardown_proofs.iter().enumerate() {
+            lookups.push(((Family::Standalone, n), p.lookup_challenges_pow_nonce));
+        }
+        for (&id, proofs) in &proof.delegation_proofs {
+            for (n, p) in proofs.iter().enumerate() {
+                lookups.push(((Family::Delegation(id), n), p.lookup_challenges_pow_nonce));
+            }
+        }
+        work::Proof {
+            memory: proof.pow_challenge,
+            lookups,
+            inherited: recursive.then(|| {
+                let (state, components) = Count::decode(proof.recursion_chain_state());
+                (Count::programs(state) as usize, components as usize)
+            }),
+        }
+    });
+}
 
 enum BackendImpl {
     Cpu(PipelineBackend<cpu_execution_prover::CpuBackend>),
@@ -1186,6 +1230,34 @@ impl ProgramProver {
         )
     }
 
+    /// Prove and verify one fresh CPU chain inside a single isolated capture.
+    /// Return the artifact only if every program and lookup is accounted for.
+    /// Start with no outstanding work. Separate runs need separate accounting.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_checked(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Attempts), String> {
+        if !matches!(self.backend, BackendImpl::Cpu(_)) {
+            return Err("the work audit requires the CPU backend".into());
+        }
+        self.config.validate()?;
+        let (result, log) = audit::capture(max_events, || {
+            let artifact = self.prove_words(batch_id, input_words)?;
+            self.verify(&artifact)?;
+            Ok::<_, String>(artifact)
+        })
+        .map_err(|e| format!("CPU work capture failed: {e:?}"))?;
+        let artifact = result?;
+        let attempts = log
+            .checked_chain(quota)
+            .map_err(|e| format!("CPU work inventory failed: {e:?}"))?;
+        Ok((artifact, attempts))
+    }
+
     /// Prove `input_words` from the base layer to the configured target.
     pub fn prove_words(
         &mut self,
@@ -1194,6 +1266,8 @@ impl ProgramProver {
     ) -> Result<ProofArtifact, String> {
         // Base layer: the user program, unrolled, full-unsigned ISA.
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::App);
         let (proof, setups) = self.backend.as_dyn().prove(ProveRequest {
             batch_id,
             bin: &self.program.bin_u32,
@@ -1203,6 +1277,8 @@ impl ProgramProver {
             nd_words: input_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&proof, false);
         let base_ms = elapsed_ms(start);
         let program_cycles = proof.executed_cycles();
         validate_base_exit_pc(
@@ -1710,6 +1786,11 @@ fn verify_against_chain(
     let (chain_state, components) =
         full_statement_verifier::native_count::Count::decode(chain_state);
     ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
+    #[cfg(feature = "pow_audit")]
+    work::verified(
+        full_statement_verifier::native_count::Count::programs(chain_state) as usize,
+        components as usize,
+    );
     log::info!(
         "NC1 components={components} programs={}",
         full_statement_verifier::native_count::Count::programs(chain_state)
