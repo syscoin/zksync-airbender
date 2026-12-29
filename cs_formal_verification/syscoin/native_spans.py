@@ -202,11 +202,9 @@ def check_draws(pinned):
     # The lookup path also consumes the nonce and skips word zero for zero work bits.
     shapes = json.loads((ROOT / "inputs.json").read_text())["component_shapes"]
     require(len(shapes) == 16, "FF09 family count")
-    for name, row in shapes.items():
+    check_geometry(pinned, source, ordered, shapes)
+    for name in shapes:
         folder = f"verifier/src/generated/{name}/native140/"
-        widths = re.findall(r"const LOOKUP_CHALLENGES_POW_BITS: u32 = (\d+)u32;",
-                            source(folder + "constants.rs"))
-        require(widths == [str(row["ff09"])], "lookup work width " + name)
         gkr = source(folder + "gkr.rs")
         require(gkr.count("LOOKUP_CHALLENGES_POW_BITS") == 1 and
                 "let mut init_challenges = [BabyBearExt6::ZERO; 2]; "
@@ -274,7 +272,7 @@ def check_draws(pinned):
             "fn verify_pow_using_hasher", "assert!(pow_bits <= 32);",
             "seed.0.as_ptr().cast::<u32>(),", "BLAKE2S_DIGEST_SIZE_U32_WORDS, );",
             "hasher.input_buffer[8] = nonce as u32; hasher.input_buffer[9] = (nonce >> 32) as u32;",
-            '#[cfg(feature = "pow_audit")] crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits);',
+            '#[cfg(feature = "pow_audit")] crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits, seed, nonce);',
             "hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);",
             "hasher.state[0] <= Self::pow_threshold(pow_bits)", "*seed = Seed(hasher.read_state_for_output());")
     copy = "seed.0.as_ptr().cast::<u32>(), dst_ptr, BLAKE2S_DIGEST_SIZE_U32_WORDS, );"
@@ -306,6 +304,98 @@ def check_draws(pinned):
             "fn from_coeffs(", ", ".join(pairs), "fn from_coeffs_ref(",
             "<Self as FieldExtension<BabyBearField>>::from_coeffs(*coeffs)")
     print("PASS 16 lookup draws, both memory readers, nonce and work checks, digest chain and Ext6 lane order")
+
+
+def check_geometry(pinned, source, ordered, shapes):
+    """Compare the standard verifier's dimensions with the Lean position inventory."""
+    proofs = ROOT / "proofs"
+    lean = " ".join((proofs / "NativeWorkGeometry.lean").read_text().split())
+    lean_widths = dict(re.findall(r"\| \.ff09, \.(\w+) => ⟨[^⟩]+, (\d+)⟩",
+                                  (proofs / "BudgetInputs.lean").read_text()))
+    factors = {}
+    for cases, log, extra, count in re.findall(r"((?:\| \.\w+ )+)=> \(2\^(\d+), (1 \+ )?(\d+)\)", lean):
+        for kind in re.findall(r"\.(\w+)", cases):
+            factors[kind] = (int(log), int(count) + bool(extra))
+    require(factors.keys() == lean_widths.keys() == shapes.keys(), "geometry family coverage")
+    windows = {"inits_and_teardowns": 8, "unified_reduced_machine": 2}
+    ordered(lean, "position inventory", "def windows", "| .inits_and_teardowns => 8 "
+            "| .unified_reduced_machine => if c.attached then 2 else 0 | _ => 0",
+            "(Window cs × Fin (2^24))) ⊕ (Fin 32 ⊕ Unit)", "index : Window cs → Fin 64, Function.Injective index")
+    for name, (log, _) in factors.items():
+        constants = source(f"verifier/src/generated/{name}/native140/constants.rs")
+        widths = re.findall(r"const LOOKUP_CHALLENGES_POW_BITS: u32 = (\d+)u32;", constants)
+        require(widths == [str(shapes[name]["ff09"])] == [lean_widths[name]], "lookup work width " + name)
+        ordered(constants, name,
+                f"TRACE_LEN_LOG2: u32 = {log}u32;",
+                f"INIT_AND_TEARDOWN_SETS: usize = {windows.get(name, 0)}usize;")
+
+    ordered(source("circuit_defs/setups/src/circuits/mod.rs"), "delegation terms",
+            "let mut num_permutation_terms_per_cycle = 1; "
+            "num_permutation_terms_per_cycle += circuit.compiled_circuit.memory_layout.ram_access_sets.len();",
+            "num_permutation_terms_per_circuit: (num_permutation_terms_per_cycle * circuit.trace_len) as u32,")
+    delegations = {1991: "blake2_with_extended_control", 1994: "bigint_with_extended_control",
+                   1995: "keccak_special5", 1996: "keccak_theta_rho", 1997: "keccak_column_parity",
+                   1998: "keccak_chi5", 2002: "sha256_group4"}
+    setup = " ".join(source("circuit_defs/setups/generated/" + file) for file in
+                     ("delegation_parameters_ethproofs_soundcalc.rs", "sha256_group4_native140.rs"))
+    terms = re.findall(r"delegation_type\s*:\s*(\d+)u32\s*, num_permutation_terms_per_circuit\s*:\s*(\d+)u32", setup)
+    require([(int(k), int(n)) for k, n in terms] ==
+            [(k, factors[name][1] << factors[name][0]) for k, name in delegations.items()], "delegation counts")
+    # The G-function family has no entry in the selected setup table.
+    layout = json.loads(pinned("circuit_defs/blake2_g_function/generated/layout.json"))
+    log, count = factors["blake2_g_function"]
+    require(1 << log == layout["trace_len"] and count == 1 + len(layout["memory_layout"]["ram_access_sets"]),
+            "BLAKE G geometry")
+
+    base = ["add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binop", "unsigned_mul_div",
+            "mem_word_only", "mem_subword_only"]
+    recursion = base[:3] + ["mem_word_only"]
+    require(all(factors[k][1] == 4 for k in base + ["unified_reduced_machine"]) and
+            factors["inits_and_teardowns"] == (24, 0), "machine factors")
+    tables = source("full_statement_verifier/src/unrolled_circuit_params.rs")
+    require(re.findall(r"imports::(\w+)::TRACE_LEN_LOG2,", tables) == base + recursion, "unrolled families")
+    allowed = recursion + ["inits_and_teardowns", "unified_reduced_machine", "blake2_with_extended_control"]
+    ordered(lean, "recursion families", "def recursive : Kind → Bool | ." + " | .".join(allowed) +
+            " => true | _ => false")
+    ordered(source("full_statement_verifier/src/delegation_params.rs"), "recursion delegation",
+            "fn reduced_machine_delegation_circuit_verifiers<", "common_constants::BLAKE2S_DELEGATION_CSR_REGISTER",
+            "blake2_with_extended_control::verify::<I, E> as _", "unsupported_in_recursion_layers::<I, E> as _")
+    ordered(tables, "standalone windows",
+            "NUM_INIT_WORDS_PER_INIT_TEARDOWN_CIRCUIT: u32 = (1 << "
+            "crate::imports::ethproofs_soundcalc::inits_and_teardowns::TRACE_LEN_LOG2) * "
+            "(crate::imports::ethproofs_soundcalc::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);",
+            "MAX_NUM_INIT_WORDS: u32 = 1 << 30;",
+            "MAX_NUM_INIT_WORDS / NUM_INIT_WORDS_PER_INIT_TEARDOWN_CIRCUIT;",
+            "TOP_BITS_UPPER_BOUND: u32 = MAX_INITS_AND_TEARDOWN_CIRCUITS * "
+            "(crate::imports::ethproofs_soundcalc::inits_and_teardowns::INIT_AND_TEARDOWN_SETS as u32);")
+    delegation = "total_permutation_elements += delegation_circuit_params.num_permutation_terms_per_circuit as u64;"
+    boundary = "produce_initial_permutation_product_separate_contributions"
+    ordered(source("full_statement_verifier/src/unrolled_proof_statement.rs"), "unrolled geometry",
+            "total_cycles += 1u64 << *trace_len_log2;", "assert!(top_bit < TOP_BITS_UPPER_BOUND);",
+            "assert!(top_bit > top_bits_previous_el);", "total_permutation_elements = total_cycles << 2;",
+            delegation, boundary + "(")
+    ordered(source("full_statement_verifier/src/unified_circuit_statement.rs"), "unified geometry",
+            "let max_top_bit: u32 = 1 << (32 - 16 - $shift);", "total_cycles += $cycles;",
+            "if circuit_sequence >= first_it_circuit {", "$read_acc.mul_assign(&it.read_product);",
+            "$write_acc.mul_assign(&it.write_product);", "assert!(*top_bit < max_top_bit,",
+            "assert!((*top_bit as i32) > prev_top_bit);", "$total_perm = total_cycles << 2;", boundary + "(", delegation,
+            "STANDARD_CYCLES_PER_INSTANCE: u64 = 1 << STANDARD_TRACE_LEN_LOG2;",
+            "assert!(STANDARD_TRACE_LEN_LOG2 == 24 && STANDARD_ADDRESS_HIGH_BITS_SHIFT == 11);")
+    ordered(source("cs/src/definitions/constants.rs"), "register count", "NUM_REGISTERS: usize = 32;")
+    ordered(source("prover/src/definitions/mod.rs"), "register and PC terms", "fn " + boundary + "<",
+            "for reg_idx in 0..NUM_REGISTERS {", "write_set_contribution.mul_assign(&contribution);",
+            "in register_final_data.iter().enumerate() {", "read_set_contribution.mul_assign(&contribution);",
+            "[&mut write_set_contribution, &mut read_set_contribution] .into_iter() "
+            ".zip([(initial_pc, initial_timestamp), (final_pc, final_timestamp)])", "dst.mul_assign(&contribution);")
+    # The cap is enforced by standard constructors. Worker fields are public.
+    ordered(" ".join((proofs / "NativeWorkCPU.lean").read_text().split()),
+            "CPU worker limit", "def workers : Nat := 192")
+    ordered(source("worker/src/lib.rs"), "CPU worker constructors", "MAX_WORKER_SIZE: usize = 192;",
+            "std::cmp::min(num_cpus::get(), Self::MAX_WORKER_SIZE);", "Self::new_with_num_threads(num_cores)",
+            "fn new_with_num_threads(", "assert!(num_threads > 0,", "assert!( num_threads <= Self::MAX_WORKER_SIZE,",
+            ".num_threads(num_threads)", "Self { pool, num_cores: num_threads, }",
+            "impl Default for Worker", "Self::new()")
+    print("PASS 16 family widths and position counts, register and PC boundaries, standard CPU worker limits")
 
 
 def check_search(source, ordered):
@@ -352,11 +442,30 @@ def check_search(source, ordered):
             "BabyBearField::from_raw_repr_with_reduction(", "(state.into_seed(), pow_challenge)")
     search = source("transcript/src/pow.rs")
     require(search.count("Self::pow_challenge_matches(") == 2, "CPU predicate call sites")
+    require(search.count("audit::passing_candidate(") == 1, "CPU passing candidate count site")
     ordered(search, "CPU serial and worker search",
             "BLAKE2S_NO_RESULT: u64 = u64::MAX;", "BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;",
+            "if let Some(log) = ACTIVE.lock().unwrap().as_mut() { "
+            "if log.events.len() == log.limit { log.truncated = true; } else { log.events.push(event()); }",
+            "impl Drop for Reset", "ACTIVE.lock().unwrap().take();", "pub fn capture<T>(",
+            "if slot.is_some() { return Err(CaptureError::Busy); } let before = snapshots();",
+            "limit: max_events,", "let _reset = Reset; let value = run();",
+            "if log.truncated { return Err(CaptureError::Truncated); }",
+            "let counts = reconcile(&events, before, snapshots())?;",
+            "let c = &mut counts[report.bits as usize];", "for n in &report.prefixes",
+            "c.candidates.checked_add(*n).ok_or(CountMismatch)?;",
+            "c.passing_candidates += report.passing_nonces.iter().flatten().count() as u64;",
+            "counts[*bits as usize].verifications += 1,", "before.iter().zip(after).zip(counts)",
+            *(f"end.{k}.checked_sub(start.{k}) != Some(c.{k})" for k in
+              ("candidates", "passing_candidates", "verifications")),
+            "return Err(CountMismatch);", "let report = Search { bits, prefixes, passing_nonces, winner, }; "
+            "push(|| Event::Search { seed: *seed, report: report.clone(), }); LAST_SEARCH.set(Some(report));",
+            "passing_candidates: PASSING_CANDIDATES[pow_bits as usize].load(Relaxed),",
             "fn candidate(", "increment(&CANDIDATES[pow_bits as usize]);",
+            "fn passing_candidate(pow_bits: u32) { increment(&PASSING_CANDIDATES[pow_bits as usize]); }",
             "fn verification<const REDUCED_ROUNDS: bool>", "if !REDUCED_ROUNDS",
-            "increment(&VERIFICATIONS[pow_bits as usize]);",
+            "increment(&VERIFICATIONS[pow_bits as usize]); "
+            "push(|| Event::Verification { seed: *seed, nonce, bits: pow_bits, });",
             "fn search_pow(", "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
             "if pow_bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros() { "
             "return Self::search_pow_serial_from_prepared(", "Self::search_pow_parallel_from_prepared(",
@@ -366,13 +475,14 @@ def check_search(source, ordered):
             "for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) { if Self::pow_challenge_matches(",
             "let answer = Self::finalize_pow_result(seed, challenge, pow_bits);",
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
-            "audit::record(pow_bits, vec![challenge + 1], challenge); } return answer;",
+            "audit::record( seed, pow_bits, vec![challenge + 1], vec![Some(challenge)], challenge, ); } return answer;",
             "fn search_pow_parallel_from_prepared(", "AtomicU64::new(BLAKE2S_NO_RESULT)",
             "let threshold = Self::pow_threshold(pow_bits);",
             "let pow_rounds_per_invocation = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;",
             "let num_workers = worker.num_cores as u64;", "let mut prefixes = vec![0u64; worker.num_cores];",
-            "let mut lengths = prefixes.iter_mut();", "for worker_idx in 0..num_workers",
-            "let issued = lengths.next()", "Worker::smart_spawn(",
+            "let mut passing_nonces = vec![None; worker.num_cores];",
+            "let mut records = prefixes.iter_mut().zip(&mut passing_nonces);", "for worker_idx in 0..num_workers",
+            "let (issued, passing_nonce) = records.next()", "Worker::smart_spawn(",
             "for round_idx in 0..((BLAKE2S_NO_RESULT - 1) / num_workers / pow_rounds_per_invocation)",
             "let base = (worker_idx + round_idx * num_workers) * pow_rounds_per_invocation;",
             'cfg(feature = "deterministic_pow")] if result.load(Ordering::Relaxed) <= base { break; }',
@@ -381,20 +491,25 @@ def check_search(source, ordered):
             "pow_rounds_per_invocation.min((BLAKE2S_NO_RESULT - 1) - base);",
             "for j in 0..rounds_this_invocation { let challenge_u64 = base + j; "
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
-            '*issued = issued.checked_add(1).expect("PoW audit prefix overflow"); } if Self::pow_challenge_matches(',
-            'cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
+            '*issued = issued.checked_add(1).expect("PoW audit prefix overflow"); } '
+            # Every matching worker records its nonce before either winner update.
+            "if Self::pow_challenge_matches( &mut input, &initial_state, challenge_u64, threshold, ) { "
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { *passing_nonce = Some(challenge_u64); } '
+            '#[cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
             'cfg(not(feature = "deterministic_pow"))] let _ = result.compare_exchange( '
             'BLAKE2S_NO_RESULT, challenge_u64, Ordering::Relaxed, Ordering::Relaxed, ); return;',
             "let challenge_u64 = result.load(Ordering::Relaxed);",
             "let answer = Self::finalize_pow_result(seed, challenge_u64, pow_bits);",
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
-            "audit::record(pow_bits, prefixes, challenge_u64); } answer",
+            "audit::record(seed, pow_bits, prefixes, passing_nonces, challenge_u64); } answer",
             "fn pow_challenge_matches(",
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { audit::candidate(threshold.leading_zeros()); }',
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS] = challenge_u64 as u32;",
             "input[BLAKE2S_DIGEST_SIZE_U32_WORDS + 1] = (challenge_u64 >> 32) as u32;",
             "round_function_full_rounds(&mut state, input);",
-            "CONFIGURED_IV[0] ^ state[0] ^ state[8]; word_to_test <= threshold",
+            "CONFIGURED_IV[0] ^ state[0] ^ state[8]; let passed = word_to_test <= threshold; "
+            '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS && passed { '
+            "audit::passing_candidate(threshold.leading_zeros()); } passed }",
             "fn finalize_pow_result(", "Self::verify_pow(&mut new_seed, challenge_u64, pow_bits);")
 
     # GPU lookup only. The execution prover still derives the memory challenge on the host.

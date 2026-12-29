@@ -2442,6 +2442,21 @@
     "meter_identity",
     "budget"
   ],
+  "NativeWorkBound": [
+    "cpu_rounded",
+    "cpu_140",
+    "cpu_example"
+  ],
+  "NativeWorkCPU": [
+    "serial_lookups",
+    "valid",
+    "launch_le",
+    "launches_le",
+    "singleton_encoded",
+    "common_fuel",
+    "unchecked",
+    "fixture_budget"
+  ],
   "NativeWorkCoverage": [
     "request_count",
     "job_exact",
@@ -2451,6 +2466,7 @@
     "finished",
     "complete",
     "coverage",
+    "from_charges_140",
     "from_unchecked_140",
     "average_140",
     "accounted_140",
@@ -2461,6 +2477,31 @@
     "untilPass_stop",
     "single_memory",
     "single_room"
+  ],
+  "NativeWorkGeometry": [
+    "Positions.component_limit",
+    "Positions.emitted",
+    "Positions.source_count",
+    "Positions.both_count",
+    "Positions.recursive_limit",
+    "geometry_limit",
+    "recursive_geometry_limit"
+  ],
+  "NativeWorkLayers": [
+    "Positions.in_recursion",
+    "Positions.enumerated",
+    "Positions.scan_spec",
+    "Positions.layer_length",
+    "layer_geometry",
+    "recursive_stage",
+    "accepted_layer_limit"
+  ],
+  "NativeWorkLedger": [
+    "reported_keys",
+    "run_le",
+    "runs_le",
+    "complete_bill",
+    "ledger_unchecked"
   ],
   "NativeWorkLimits": [
     "live",
@@ -2473,6 +2514,20 @@
   "NativeWorkMean": [
     "service",
     "single_bracket"
+  ],
+  "NativeWorkOverlap": [
+    "distinct_price",
+    "lifted_visits",
+    "lifted_mean",
+    "mean_overlap"
+  ],
+  "NativeWorkParallel": [
+    "scan_report",
+    "recorded_exact",
+    "recorded_limit",
+    "parallel_report",
+    "serial_report",
+    "two_workers"
   ],
   "NativeWorkPlan": [
     "priced",
@@ -2522,6 +2577,12 @@
   ],
   "NativeWorkStopRule": [
     "prefix_injective"
+  ],
+  "NativeWorkTraffic": [
+    "launch_keys",
+    "launch_passes",
+    "history_counts",
+    "mean_keys"
   ],
   "NativeWorkView": [
     "observed",

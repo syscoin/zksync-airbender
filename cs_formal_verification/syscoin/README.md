@@ -120,11 +120,26 @@ failed candidates, losing workers, finalization and rejected checks.
 Different protocols can share a work width. Instrumentation can change
 worker timing.
 
+Use `audit::capture(max_events, || ...)` to retain the input seeds, work
+widths, worker prefixes, passing nonces and verification inputs in memory.
+Start with no work in flight and join every caller inside the closure.
+Each completed search and each verification takes one event. Verification
+is logged before the seed advances or the check can reject. Search reports
+follow finalization, so event order can differ from candidate issue order.
+Capture rejects nesting, truncated logs and mismatches with the counters.
+
 For seed words 0 through 7, one worker and 19 work bits, the first passing
 nonce is 587,200. The test issues 587,201 candidates, including 587,200
 discarded attempts. Finalization and the host memory draw each recheck
 the winner, bringing the count to 587,203. One verifier replay gives
 **587,204 requests**. All three rechecks reuse the same key and fixed test.
+
+The deterministic test also queues two logical workers on one pool thread.
+Worker 1 publishes 618,975 first. Worker 0 then replaces it with 587,200.
+The two prefixes of lengths 325,057 and 291,296 cover **616,353 candidates**
+and both passes, followed by one finalization. The test exercises several
+work widths on the same seed. Its combined log cannot serve as a history
+with one fixed test per key.
 
 The [worker model](proofs/NativeWorkSchedule.lean) reconstructs the issued
 nonces from the prefix lengths. A [work-word probe](proofs/NativeWorkView.lean)
@@ -182,6 +197,45 @@ of work passes including parallel workers and restarts, and the row bounds
 for the actual tested traces. The general receipt theorem still requires
 the local event estimate, residual and transport bounds, profile and
 injective request map. The concrete hash reduction remains external.
+
+### CPU histories with concurrent successes
+
+[Worker reports](proofs/NativeWorkParallel.lean) recover every passing
+occurrence for the modeled serial and parallel scans. Workers stop at
+their own first pass even if publication fails. The [ledger](proofs/NativeWorkLedger.lean)
+requires the complete stopped log to match the jobs up to permutation,
+including failed probes, discarded searches and repeated checks.
+Rechecks reuse a previously issued key and the same test. A standalone
+verification, including an unmatched finalization at `u64::MAX`, can use a
+separately charged [singleton launch](proofs/NativeWorkCPU.lean).
+
+[Trace positions](proofs/NativeWorkGeometry.lean) bound either side of the
+memory product by `n * 2^27 + 33` for a job with `n` components. The 33
+boundary positions cover 32 registers and the program counter. Each side
+needs a witness mapping distinct positions to its actual row occurrences.
+For a [recursive layer](proofs/NativeWorkLayers.lean) of an accepted chain,
+matching the decoded inventory and checking the ordered window indices
+gives the sharper `n * 2^26 + 2^30 + 33` bound using the chain component
+count. The CPU budget uses the first bound and sums each job's own size.
+
+[`Blocks.cpu_140`](proofs/NativeWorkBound.lean) charges [stream overlap](proofs/NativeWorkOverlap.lean)
+using the [peak and mean counts of distinct keys](proofs/NativeWorkTraffic.lean).
+It needs termination on every ideal table. Repeated visits require no
+numerical request ceiling in the charge. The example `cpu_example` assumes
+at most 54 serial lookup launches and 54 component occurrences in total
+across at most five memory launches, including any restarts or abandoned
+work. It reserves up to 192 passes per memory launch, the limit for the
+standard worker constructors. The peak is bounded by `59 * 2^64` distinct
+keys and the mean by 531,628,032 over all tables.
+
+With zero lookup work credit and a separate local allowance of
+`54 * localPrice`, overlap costs 102,780,285,380,198,401 units of 2⁻²⁰⁹.
+This leaves **30,084,127,145,704,030,207 units (5.09645%)** for residual
+events and implementation correspondence. Applying this result to a
+production execution still requires the launch and trace witnesses on
+all histories, including rejected ones, and proofs of the separate local,
+residual and correspondence estimates. The CPU capture covers full-round
+calls only and supplies no evidence about GPU execution.
 
 ## Shared hash queries and the FF09 budget
 

@@ -4,7 +4,10 @@
   "blake2s_u32/src/mixing_function.rs": "3ecef32c793e27a2718673e514302e67f944611ce2868c8045ae1bb372919dbc",
   "blake2s_u32/src/state_with_extended_control/baseline_impl.rs": "9c9c43f67bf778fa276b7ed92143ba30ea8fe701bfa757e95995d558f8ed43d1",
   "blake2s_u32/src/state_with_extended_control/mod.rs": "a833a01030c228a5f610ce76f3d33d16d6bf03c821eefeb26f2e921a839f513e",
+  "circuit_defs/blake2_g_function/generated/layout.json": "ed88f3fde0376a9d257d0d500c093cf69586619e67f42504b79a368588683f57",
   "circuit_defs/setups/generated/delegation_parameters_ethproofs_soundcalc.rs": "9374c521d7aab97c33b5db717a4a23add63688f1b660e8e1d9202a8802b96796",
+  "circuit_defs/setups/generated/sha256_group4_native140.rs": "57c68066f8402a6f3c3aa983686ad6b6b35d5677270bce16f28253fd65beb3f3",
+  "circuit_defs/setups/src/circuits/mod.rs": "585878a76db78e8462990473a7730d421cc360002d1b7a94e4f5eaca8a323056",
   "circuit_defs/sha256_group4/build.rs": "87c2815126f25cc902a4b94cc51f873ce5083c762f667e30401ed582dbc17582",
   "circuit_defs/sha256_group4/tests/abc.fields.le32": "b656447beaa846cc09fe5df2f391f199039487b55965c194d991df3f451513c7",
   "circuit_defs/sha256_group4/tests/abc.rows": "a049ad0c3b40d142924417e36af9d3a55e522ce50fab50d4c364f27722b7cad9",
@@ -50,6 +53,7 @@
   "full_statement_verifier/src/soundness_modes.rs": "b743d87860ea7da960e0528f939a2612ab9f432d48ca4365c0f2c8cfe6d2aae6",
   "full_statement_verifier/src/statement_common.rs": "8d271d014fce932e239982a64657e3bc5d41de539175fadeafe83606fcbc697f",
   "full_statement_verifier/src/unified_circuit_statement.rs": "9d2aa0e00499d1656167525dc4c130e0087587e0f2e9344018850f83ae560f00",
+  "full_statement_verifier/src/unrolled_circuit_params.rs": "a367e6b304a499ad98180383026e9945dda5eef3034d90b0ae44b4f063d0f605",
   "full_statement_verifier/src/unrolled_proof_statement.rs": "4197a5bc842e995c995315400542cf6ef31c47b1665e0d97e4176d85b34b807c",
   "gpu/circuit_prover/src/baby_bear/orchestration/stage1_forward.rs": "0e117a11a0d29f4da494c21e27ef55c9be5d52810ec87662014b133dbdd43678",
   "gpu/core/src/primitives/field/baby_bear.rs": "e02a78cc228779132fee97d276f6a4ff77eb983f42d5f6ec89b5b13f3a8968e7",
@@ -80,8 +84,8 @@
   "tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/fsv_unified_recursion_layer_sec_152_blake2_with_compression.elf": "ecadfc3fae8e208bcd419681268d7c63dae65644c0a6b77677faae2b1f7e36b3",
   "tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/fsv_unrolled_base_layer_sec_152_blake2_with_compression.elf": "d9f914dc6f64603fad55c2382fe9d3e61dc7bfccf45028208d78fe2b10763cc4",
   "tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_152_blake2_with_compression.elf": "ab6df03ab163c8fa979690bd5572bea80552f052b3ce1905abdf171ef10c9aac",
-  "transcript/src/blake2s.rs": "42e63ac3acce13bdb636d6b843097edd4f8f3aa1059c97705ae6e8e8fb4977da",
-  "transcript/src/pow.rs": "5bf0f769cc660b30cec539f950ea05af4a251bd40969002c6a57b53c0d26143d",
+  "transcript/src/blake2s.rs": "1ec16cc5e16c532a1ef0a87bb4775c983d7aeaa120dea6307166e396d5c8d323",
+  "transcript/src/pow.rs": "384ab79703c37261add56c4578ca37d43ce4ba2d8b9185110b385f0bfa42cb2b",
   "verifier/src/generated/add_sub_lui_auipc_mop/native140/constants.rs": "89d6e9f11e92e9977a921837736855f517f79bc2b8cfda3149930e9415bdcaf2",
   "verifier/src/generated/add_sub_lui_auipc_mop/native140/gkr.rs": "991f0a35c89954d669c7ed7523ad3d8764b65773df49fe78385187f950b3258d",
   "verifier/src/generated/add_sub_lui_auipc_mop/native140/whir.rs": "1e2e6625d10fe394f27753beebe4b7bb13a5d457484450a8ad0d46089d009dcf",
@@ -139,5 +143,6 @@
   "verifier_common/src/structs.rs": "d482df83c9ef8ff8398b2d8ac7108155e83dfac5fae7ba38329711033b985cb0",
   "verifier_common/src/whir/mod.rs": "f2aa0bc728c193eb31319298443a71339611e203cbefcc4b1c51a0d15ec9f1e0",
   "verifier_common/src/whir/multiproof.rs": "af37b96a306aa5773dc369f15bd6d6cafcd459989af2515d206d536e5fbd7f5a",
-  "verifier_generator/src/utils/transcript.rs": "94e3b1bc032ad618160e5dd391c55febfa52e181f387f9873b999fec8d4bb2fa"
+  "verifier_generator/src/utils/transcript.rs": "94e3b1bc032ad618160e5dd391c55febfa52e181f387f9873b999fec8d4bb2fa",
+  "worker/src/lib.rs": "7bb98ebfeeca9cce92f84504320d1c3270987f9dd6f4cee38906ab84f0cfd7c4"
 }
