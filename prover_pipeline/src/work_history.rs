@@ -19,6 +19,15 @@ pub struct History {
     pub frames: Vec<Vec<u8>>,
 }
 
+/// Private same-run data. No serialization or Debug to keep the raw
+/// per-candidate words, transcript seeds and verifier draws out of logs.
+pub struct Trace {
+    pub history: History,
+    pub inventory: Inventory,
+    pub probes: prover::transcript::pow::audit::ProbeCapture,
+    pub reader: Vec<prover::transcript::pow::audit::Read>,
+}
+
 struct Snapshot {
     batch: u64,
     trusted: Vec<End>,

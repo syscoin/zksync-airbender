@@ -1301,6 +1301,57 @@ impl ProgramProver {
         })
     }
 
+    /// Full, private alternative to the inventory-only CPU audit.
+    /// Use in an isolated process under a fresh single-use reservation.
+    /// Limits bound storage. A truncated observation fails the entire capture.
+    /// The returned observations still require transcript and draw replay.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_probes(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        max_probes: usize,
+        max_reads: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, work_history::Trace), String> {
+        if !matches!(self.backend, BackendImpl::Cpu(_)) {
+            return Err("the work audit requires the CPU backend".into());
+        }
+        self.config.validate()?;
+        let ((artifact, probes, reader), inventory, history) =
+            work_history::capture(batch_id, || {
+                let (result, probes) = audit::capture_probes(max_events, max_probes, || {
+                    let artifact = self.prove_words(batch_id, input_words)?;
+                    let (output, reader) =
+                        audit::capture_reader(max_reads, || self.verify(&artifact))
+                            .map_err(|e| format!("CPU verifier capture failed: {e:?}"))?;
+                    output?;
+                    Ok::<_, String>((artifact, reader))
+                })
+                .map_err(|e| format!("CPU probe capture failed: {e:?}"))?;
+                let (artifact, reader) = result?;
+                let inventory = probes
+                    .log()
+                    .checked_inventory(quota)
+                    .map_err(|e| format!("CPU work inventory failed: {e:?}"))?;
+                work_schedule::check_widths(&inventory.searches)?;
+                probes
+                    .check_verifier_work(&reader)
+                    .map_err(|e| format!("CPU verifier work mismatch: {e:?}"))?;
+                Ok(((artifact, probes, reader), inventory))
+            })?;
+        Ok((
+            artifact,
+            work_history::Trace {
+                history,
+                inventory,
+                probes,
+                reader,
+            },
+        ))
+    }
+
     /// Prove `input_words` from the base layer to the configured target.
     pub fn prove_words(
         &mut self,

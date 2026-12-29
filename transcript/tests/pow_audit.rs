@@ -80,6 +80,7 @@ fn counts_full_round_calls() {
     terminal_archive(&worker);
     observe_packets(seed, &worker);
     native_reader(seed);
+    verifier_occurrences(seed, &worker);
 }
 
 // Replay only the final program's lookup and memory draws. The archive
@@ -642,4 +643,59 @@ fn native_reader(seed: Seed) {
         matches!(reads.as_slice(), [Read::Verify {seed:input,nonce:0,bits:32,digest}]
         if *input==seed.0 && digest[0]>0)
     );
+}
+
+// Isolate the suffix comparison. These synthetic boundary markers do
+// not represent a complete chain and cannot pass the inventory check.
+fn verifier_occurrences(seed: Seed, worker: &Worker) {
+    use transcript::pow::audit::{capture_probes, capture_reader, Read};
+    use transcript::pow::chain::{self, Proof};
+    let (mut reads, trace) = capture_probes(7, 115, || {
+        let other = Seed([42; 8]);
+        let (a, b) = {
+            let _scope = lookup_scope();
+            (
+                Full::search_pow(&seed, 9, worker).1,
+                Full::search_pow(&other, 0, worker).1,
+            )
+        };
+        chain::finish(|| Proof {
+            memory: 0,
+            lookups: vec![],
+            inherited: None,
+        });
+        let (_, reads) = capture_reader(4, || {
+            std::thread::spawn(move || {
+                Full::verify_pow(&mut { seed }, a, 9);
+                TranscriptState::<false>::new(seed).draw_raw(&mut [0; 8]);
+                Full::verify_pow(&mut { other }, b, 0);
+                Full::verify_pow(&mut { seed }, a, 9);
+            })
+            .join()
+            .unwrap();
+        })
+        .unwrap();
+        chain::verified(1, 2);
+        reads
+    })
+    .unwrap();
+    assert_eq!(reads.len(), 4);
+    trace.check_verifier_work(&reads).unwrap();
+    assert!(trace.check_verifier_work(&reads[1..]).is_err());
+    assert!(trace.check_verifier_work(&reads[..3]).is_err());
+    reads.swap(0, 2);
+    assert!(trace.check_verifier_work(&reads).is_err());
+    reads.swap(0, 2);
+    let Read::Verify { digest, .. } = &mut reads[3] else {
+        panic!()
+    };
+    digest[7] ^= 1;
+    assert!(trace.check_verifier_work(&reads).is_err());
+    reads.push(Read::Verify {
+        seed: seed.0,
+        nonce: 113,
+        bits: 9,
+        digest: [0; 8],
+    });
+    assert!(trace.check_verifier_work(&reads).is_err());
 }

@@ -112,7 +112,7 @@ fn replay_every_terminal_work_check() {
     let worker = Worker::new_with_num_threads(1);
     terminal_packets(&worker, &calls);
     let probes = || (0..=32).map(|i| snapshot(i).candidates).sum::<u64>();
-    let (_, replay) = capture(316, || {
+    let run = || {
         synthetic_prefix(&worker);
         let before = probes();
         let machine = Family::Machine(128);
@@ -137,11 +137,52 @@ fn replay_every_terminal_work_check() {
             inherited: Some(inherited),
         });
         assert_eq!(probes() - before, 8_389_037);
-        let (programs, components) = verify(&w);
+        let ((programs, components), reads) =
+            prover::transcript::pow::audit::capture_reader(350, || verify(&w)).unwrap();
         chain::verified(programs, components);
-    })
-    .unwrap();
+        assert_eq!(reads.len(), 350);
+        reads
+    };
+    let (_, replay) = capture(316, run).unwrap();
     let inventory = replay.checked_inventory(QUOTA).unwrap();
+    // This version retains millions of probe and completion records at once.
+    // Keep the normal test small enough for low-memory builders.
+    if std::env::var_os("FF09_TEST_FULL_TRACE").is_some() {
+        use prover::transcript::pow::audit::{capture_probes, Observation, Read};
+        let (mut reads, trace) = capture_probes(316, 1 << 24, run).unwrap();
+        let measured = trace.log().checked_inventory(QUOTA).unwrap();
+        assert_eq!(measured.searches, inventory.searches);
+        assert_eq!(measured.counts, inventory.counts);
+        let issued = trace
+            .observations()
+            .iter()
+            .filter(|p| matches!(p, Observation::Probe { .. }))
+            .count();
+        assert_eq!(
+            issued as u64,
+            measured.counts.iter().map(|c| c.candidates).sum::<u64>()
+        );
+        trace.check_verifier_work(&reads).unwrap();
+        let checks: Vec<_> = reads
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| matches!(r, Read::Verify { .. }).then_some(i))
+            .collect();
+        assert_eq!(checks.len(), 68);
+        reads.swap(checks[0], checks[34]);
+        assert!(trace.check_verifier_work(&reads).is_err());
+        reads.swap(checks[0], checks[34]);
+        let Read::Verify { digest, .. } = &mut reads[checks[67]] else {
+            unreachable!()
+        };
+        digest[7] ^= 1;
+        assert!(trace.check_verifier_work(&reads).is_err());
+        println!(
+            "Joined {issued} probes, {} events and {} verifier observations with synthetic prefix",
+            trace.log().events.len(),
+            reads.len()
+        );
+    }
     let attempts = inventory.attempts;
     assert_eq!(
         (attempts.memory.len(), attempts.lookups, attempts.whir),

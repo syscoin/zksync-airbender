@@ -319,7 +319,7 @@ The recorder keeps every Unified launch even when program bytes repeat.
 From this directory, check the published report with
 
 ```sh
-python3 -IB check.py --kernel --work-history "$SCOPE/ff09-attempt/complete/work.json"
+python3 -IB check.py ../lean --kernel --work-history "$SCOPE/ff09-attempt/complete/work.json"
 ```
 
 [HistoryFrames](proofs/NativeWorkHistoryFrames.lean) checks the registered
@@ -765,7 +765,7 @@ archive shape only. The read log carries complete transcript states.
 ```sh
 cargo run --locked -p prover_pipeline --features pow_audit --example ff09_reader -- \
   fixtures/native/erc20_320.le32 reader.bin
-python3 -IB cs_formal_verification/syscoin/check.py --kernel --archive-reader reader.bin
+python3 -IB cs_formal_verification/syscoin/check.py cs_formal_verification/lean --kernel --archive-reader reader.bin
 ```
 
 The audit feature [records](../../transcript/src/pow/audit/reader.rs)
@@ -789,13 +789,72 @@ last block retains five unused words. For the archived fixture the
 seed from the proof, compares their nonces and checks the memory coefficients
 against the header. The observed 350 records take 17,676 bytes.
 
-The 65 intervening WHIR work seeds and the initial states of independent
-draws are still inputs to this comparison. Recomputing a digest or draw
-does not establish where that starting state came from. The recorder
+In this standalone comparison the 65 intervening work seeds and the
+starting states of independent draws are inputs. The additional combined
+check below reconstructs the first Unified main stage and first WHIR shift
+from the retained stream. The recorder
 observes work assertions, block copies and iterator reads. Other transcript
 operations and the later use of coefficients need separate correspondence.
 The historical receipt has a different program identity from the registered
 guest.
+
+#### Checking work against the same return
+
+When both `--archive-events` and `--archive-reader` are given, each
+[worker replay](inspect_events.lean) must select the same nonce as the
+archive and match its own verifier occurrence. A different valid winner
+can be checked separately by omitting the reader.
+[ArchiveReader](proofs/NativeWorkArchiveReader.lean) checks the complete
+wire image and locates the two lookup records and the memory suffix.
+[ReaderReplay](proofs/NativeWorkReaderReplay.lean) relates their digest,
+post-state and padded and reduced words to a completed launch. The
+chronological result requires the worker binding and counts the verifier
+reread as two physical occurrences without adding another launch.
+
+For the two-slot log, pass the full LE32 verifier input, NC4 wire,
+16 output words, tagged counts, typed carrier and reader observations
+together. From the repository root run
+
+```sh
+python3 -IB cs_formal_verification/syscoin/check.py cs_formal_verification/lean --kernel \
+  --archive-sidecar-transcript fixtures/native/erc20_320.le32 archive.nc4 \
+  registers.bin counts.bin carrier.bin reader.bin
+```
+
+Use `--sidecar-transcript` for the registered profile. It additionally
+checks the program identity. [TranscriptRead](proofs/NativeWorkTranscriptRead.lean)
+ties the [GKR replay](proofs/NativeWorkGkrReads.lean) to the
+[WHIR draw](proofs/NativeWorkWhirDraws.lean) using the same return and
+reader bytes. GKR reconstructs 24 ordered coordinates. The first shift
+checks fold, outside-domain and query work, 160 query words, the delta
+block and the order of 201 opening positions. These checks have a
+specific two-slot shape. Authentication of the committed data, the full
+stopped caller log, later stages, the selected batch and deployment
+correspondence remain separate obligations.
+
+#### Private same-run capture
+
+With `pow_audit`, [ProgramProver::prove_words_with_probes](../../prover_pipeline/src/lib.rs)
+keeps the worker observations, inventory, pipeline history and terminal
+reader in one process. Use an isolated process under a fresh single-use
+reservation. The API itself does not create that reservation. The event,
+probe and reader limits govern storage. Incomplete recordings return an
+error. The captured data can contain private inputs. This API keeps it
+in memory and leaves the CLI report format unchanged.
+
+The [suffix check](../../transcript/src/pow/audit/packets.rs) matches
+every terminal verification between Finish and Verified against its
+event ID, seed, nonce, width and eight-word digest. It preserves order
+and repeats. Raw draws and iterator states need the separate reader
+comparison. For a higher-memory test of the combined recorder run
+
+```sh
+FF09_TEST_FULL_TRACE=1 cargo test --locked -p prover_pipeline --features pow_audit --test pow_chain -- --nocapture
+```
+
+This test uses a synthetic four-stage prefix, the archive's terminal
+work and its native verifier. It checks the terminal width schedule
+and explicitly rejects the synthetic prefix as a production schedule.
 
 #### What remains for production
 

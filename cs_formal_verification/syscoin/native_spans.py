@@ -541,6 +541,26 @@ def check_cpu_pipeline(source, ordered):
             "slots: words(slots.as_flattened())", "state: words(&state)", "meter: words(&meter)",
             "ACTIVE.set(Some(Journal::default()));", "let _reset = Reset;", "let (result, inventory) = f()?;",
             ".checked(id, inventory.attempts.memory.len())?;")
+    ordered(pipeline, "FF09 private chain trace",
+            '#[cfg(feature = "pow_audit")] pub fn prove_words_with_probes(',
+            "if !matches!(self.backend, BackendImpl::Cpu(_))", "self.config.validate()?;",
+            "work_history::capture(batch_id, || {",
+            "audit::capture_probes(max_events, max_probes, || {",
+            "let artifact = self.prove_words(batch_id, input_words)?;",
+            "audit::capture_reader(max_reads, || self.verify(&artifact))",
+            "output?;", "let (artifact, reader) = result?;",
+            "let inventory = probes .log() .checked_inventory(quota)",
+            "work_schedule::check_widths(&inventory.searches)?;",
+            "probes .check_verifier_work(&reader)", "Ok(((artifact, probes, reader), inventory))")
+    ordered(source("transcript/src/pow/audit/packets.rs"), "FF09 verifier work suffix",
+            "pub fn check_verifier_work(", "Finish(_)", "Verified(_, _)",
+            "if first >= end || *end != self.log.events.len()",
+            ".filter(|r| matches!(r, Read::Verify { .. }))",
+            "let mut tail = self.observations.iter().rev();",
+            "for index in (*first..*end).rev()", "Some(Observation::Digest { event, words })",
+            "Some(Observation::Event(id))", "Event::Verification {",
+            "*event != index", "*id != index", "words != digest", "&k.0 != seed",
+            "n != nonce", "b != bits", "if checks.next().is_some()")
     check_chain(source, ordered, pipeline)
     standard = pipeline.partition("fn advance_standard_stages(")[2].partition("fn unified_recursion_has_converged(")[0]
     require(standard.count("backend.prove(ProveRequest {") == 3, "standard recursion proof sites")

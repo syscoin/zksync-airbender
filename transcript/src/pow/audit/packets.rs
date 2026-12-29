@@ -68,6 +68,65 @@ impl ProbeCapture {
         Some(out)
     }
 
+    /// Compare verifier work in occurrence order, including repeats.
+    /// Use alongside checked_inventory for the program and stage checks.
+    /// Raw and iterator draw words are checked by the separate Lean reader.
+    pub fn check_verifier_work(&self, reads: &[super::Read]) -> Result<(), AttemptError> {
+        use super::chain::Marker::{Finish, Verified};
+        use super::Read;
+        use AttemptError::InvalidChain;
+        let [.., (_, first, Finish(_)), (_, end, Verified(_, _))] = self.log.markers.as_slice()
+        else {
+            return Err(InvalidChain);
+        };
+        if first >= end || *end != self.log.events.len() {
+            return Err(InvalidChain);
+        }
+        let mut checks = reads
+            .iter()
+            .rev()
+            .filter(|r| matches!(r, Read::Verify { .. }));
+        let mut tail = self.observations.iter().rev();
+        for index in (*first..*end).rev() {
+            let (
+                Some(Read::Verify {
+                    seed,
+                    nonce,
+                    bits,
+                    digest,
+                }),
+                Some(Observation::Digest { event, words }),
+                Some(Observation::Event(id)),
+                Event::Verification {
+                    seed: k,
+                    nonce: n,
+                    bits: b,
+                },
+            ) = (
+                checks.next(),
+                tail.next(),
+                tail.next(),
+                &self.log.events[index],
+            )
+            else {
+                return Err(InvalidChain);
+            };
+            if *event != index
+                || *id != index
+                || words != digest
+                || &k.0 != seed
+                || n != nonce
+                || b != bits
+            {
+                return Err(InvalidChain);
+            }
+        }
+        if checks.next().is_some() {
+            return Err(InvalidChain);
+        }
+        Ok(())
+    }
+
     pub fn search(&self, start: usize) -> Option<(&Seed, &Search)> {
         match self.log.events.get(self.log.starts.get(start)?.report?)? {
             Event::Search { seed, report } => Some((seed, report)),
