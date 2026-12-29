@@ -357,7 +357,7 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         assert!(pow_bits <= 32);
         unsafe {
             hasher.reset();
-            // first we can just take values from the seed
+            // Copy the seed, then use one pointer for both ends of the zero fill.
             crate::spec_memcopy_u32_nonoverlapping(
                 seed.0.as_ptr().cast::<u32>(),
                 hasher.input_buffer.as_mut_ptr().cast::<u32>(),
@@ -366,8 +366,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
             // LE words of nonce
             hasher.input_buffer[8] = nonce as u32;
             hasher.input_buffer[9] = (nonce >> 32) as u32;
-            // both ends come from one pointer: a second borrow of the buffer for the end
-            // would invalidate the start
+            #[cfg(feature = "pow_audit")]
+            crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits);
             let buffer_ptr = hasher.input_buffer.as_mut_ptr().cast::<u32>();
             crate::spec_memzero_u32(
                 buffer_ptr.add(POW_PREIMAGE_SIZE_U32_WORDS),
