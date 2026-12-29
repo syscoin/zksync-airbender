@@ -401,10 +401,45 @@ def check_geometry(pinned, source, ordered, shapes):
 
 def check_chain(source, ordered, pipeline):
     """Trace the opt-in chain inventory from the CPU caller to the final NC1 check."""
-    for package, feature in (("prover_pipeline", "prover/pow_audit"),
+    for package, feature in (("tools/cli", "prover_pipeline/pow_audit"),
+                             ("prover_pipeline", "prover/pow_audit"),
                              ("prover", "transcript/pow_audit"), ("transcript", "pow")):
         ordered(source(package + "/Cargo.toml"), package + " audit feature",
                 "[features]", f'pow_audit = ["{feature}"]')
+    ordered(source("tools/cli/src/main.rs"), "single proof only",
+            'conflicts_with_all = ["output_dir", "output_file"]', "ff09_audit_dir:",
+            "Commands::Prove {", "if let Some(dir) = ff09_audit_dir {",
+            "work_audit::prove(&dir, source, prover_config, batch_id, input_words)",
+            "return; }", "ProgramProver::new(source, prover_config)", "Commands::ProveBatch {")
+    ordered(source("tools/cli/src/work_audit.rs"), "single-use CPU attempt",
+            "const QUOTA: Quota = Quota { lookups: 54, components: 54, programs: 5, };",
+            "config.validate()?;", "if config.backend != ProverBackend::Cpu",
+            "once(dir, || { let mut prover = ProgramProver::new(source, config)?;",
+            "prover.prove_words_with_inventory(batch_id, input_words, MAX_EVENTS, QUOTA)?;",
+            '"inventory": report(&inventory)?', "Ok((artifact, report))",
+            'let marker = dir.join("ff09-attempt"); fs::create_dir(&marker)?; parent.sync_all()?;',
+            "let (proof, work) = run()?;", 'write_json(&pending.join("work.json"), &work)?;',
+            'write_json(&pending.join("proof.json"), &proof)?;', "File::open(&pending)?.sync_all()?;",
+            'fs::rename(&pending, marker.join("complete"))?;', "File::open(&marker)?.sync_all()?;",
+            "File::create_new(path)?", "out.flush()?;", "out.get_ref().sync_all()",
+            "finalized[s.bits as usize] += 1;", "let n = finalized[bits];",
+            ".passing_candidates .checked_sub(n)", ".verifications .checked_sub(n)")
+    ordered(source("prover_pipeline/src/work_schedule.rs"), "per-slot work order",
+            "pub fn check_widths(", "let key = (s.program, slot);", '"lookup" =>',
+            "schedule(slot.0, s.program)", "s.bits != bits || remaining.insert(key, widths).is_some()",
+            '"whir" =>', "remaining.get_mut(&key)", "widths.split_first()", "if s.bits != bits",
+            "*widths = rest;", "remaining.iter().find(|(_, widths)| !widths.is_empty())")
+    ordered(source("prover/src/gkr/whir/mod.rs"), "optional WHIR prover work",
+            "if pow_bits > 0 { let (nonce, challenges) = draw_random_field_els_with_pow",
+            "nonces.push(nonce);", "if round.ood_pow_bits > 0 {",
+            "let (nonce, points) = draw_random_field_els_with_pow", "oracle.ood_pow_nonce = Some(nonce);")
+    ordered(source(COMMON), "optional WHIR fold verification",
+            "let alpha = if folding_pow_bits > 0 {",
+            "::verifier_common::whir::read_and_verify_pow::<I>(ts, folding_pow_bits, nd_source);")
+    ordered(source("verifier_common/src/whir/mod.rs"), "two-word WHIR nonce",
+            "pub fn read_and_verify_pow<", "let lo = nd_source.read_word(); let hi = nd_source.read_word();",
+            "let nonce = (lo as u64) | ((hi as u64) << 32);",
+            "Blake2sTranscript::verify_pow_using_hasher(&mut ts.hasher, &mut ts.seed, nonce, pow_bits);")
     ordered(source("transcript/src/pow_chain.rs"), "CPU job and stage markers",
             "pub type Slot = (Family, usize);", "thread_local! { pub(super) static JOB:",
             "impl Drop for JobScope", "JOB.set(self.previous);", "pub fn job_scope(",
@@ -429,10 +464,13 @@ def check_chain(source, ordered, pipeline):
             "(Count::programs(state) as usize, components as usize)",
             "pub fn verify(", "validate_artifact_chain(artifact)?;", "verify_against_chain(",
             '#[cfg(feature = "pow_audit")] pub fn prove_words_checked(',
+            "self.prove_words_with_inventory(batch_id, input_words, max_events, quota)",
+            '#[cfg(feature = "pow_audit")] pub fn prove_words_with_inventory(',
             "if !matches!(self.backend, BackendImpl::Cpu(_))", "self.config.validate()?;",
             "audit::capture(max_events, || { let artifact = self.prove_words(batch_id, input_words)?; "
             "self.verify(&artifact)?; Ok::<_, String>(artifact) })", "let artifact = result?;",
-            "let attempts = log .checked_chain(quota)", "Ok((artifact, attempts))",
+            "let inventory = log .checked_inventory(quota)", "work_schedule::check_widths(&inventory.searches)?;",
+            "Ok((artifact, inventory))",
             "fn verify_against_chain(", "ProofTarget::RecursionUnified => native_verify_unified_in_mode(",
             "ensure_recursion_chain_binds_program(&output, &expected_digest)?;",
             "let (chain_state, components) = full_statement_verifier::native_count::Count::decode(chain_state); "
@@ -673,6 +711,11 @@ def check_search(source, ordered):
             "if memory.is_some() || !slots.is_empty() || expected.values().any(Option::is_some) "
             "{ return Err(InvalidChain); } total += proof.lookups.len(); cursor = *next; } "
             "if cursor != *end || total != *components { return Err(InvalidChain); } Ok(attempts)",
+            "pub fn checked_inventory(", "let attempts = self.checked_chain(quota)?;",
+            "self.markers.chunks_exact(3).enumerate()", "for start in &self.starts[stage[0].0..stage[2].0]",
+            "slot: start.job,", "prefixes: report.prefixes.clone(),",
+            "passed: report.passing_nonces.iter().map(Option::is_some).collect(),",
+            "winner: report.position(report.winner).0,", "counts: self.counts, searches,",
             "pub fn checked_attempts(",
             "for s in &self.starts", "s.report.ok_or(Incomplete)?", "s.verification.ok_or(Incomplete)?",
             "seed != &s.seed", "check >= end", "nonce == report.winner", "finalizers[check] = true;",

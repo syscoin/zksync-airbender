@@ -240,6 +240,49 @@ calls only and supplies no evidence about GPU execution.
 
 ### Checking the attempted inventory
 
+For a fresh Standard CPU proof the [CLI](../../tools/cli/src/work_audit.rs)
+can reserve one attempt before setting up the prover. Assign an existing
+private directory on durable storage to the entire statement before any
+work starts. For the 54-component, five-program example, run
+
+```sh
+cargo build --locked -p cli --features pow_audit
+target/debug/cli prove --backend cpu --bin app.bin --text app.text \
+    --input-file input.hex --ff09-audit-dir "$SCOPE"
+```
+
+The first caller creates `$SCOPE/ff09-attempt` atomically and syncs the
+parent directory before entering the prover. All callers must use the same
+directory across hosts, batch IDs, witness choices and restarts. Storage
+must support exclusive directory creation, directory sync and atomic
+rename. Prevent deletion, replacement, rollback and other proving paths.
+These are external requirements. Ordinary CLI runs, resumed proofs and
+GPU runs can bypass the reservation.
+
+Only use the pair `complete/proof.json` and `complete/work.json` under
+that marker after a successful exit. Once reserved, a failed or interrupted
+attempt spends the scope. A marker alone supplies no numerical inventory.
+Never publish from `pending` or retry in a fresh directory for the same
+scope. Truncation at the storage limit of 65,536 events blocks publication.
+The proof format and cryptographic parameters stay unchanged.
+
+The work report records each launch in start order with zero-based program,
+slot and winning worker indices. Worker prefixes include failed work and
+every passing worker has a flag. Keep this report private. It omits seeds
+and raw nonces, but a prefix can reveal a matching nonce position. At each
+of 33 widths, subtract one winner and one finalization per search from
+passing candidates and verifier calls respectively to recover discarded
+successes and rechecks. The verifier does not authenticate this local report.
+
+[`Reservation.no_other_entry`](proofs/NativeWorkReservation.lean) proves
+that every other contender was refused before CPU entry when a checked
+output exists in a complete history with a shared permanent marker.
+[`Counters.checked_counts`](proofs/NativeWorkCounters.lean) proves the
+counter identities for faithful linked reports and nonwrapping counters.
+Neither result reconstructs the archived GPU launch history.
+
+#### Library callers
+
 For one fresh Standard CPU chain, enable `prover_pipeline/pow_audit`
 and use [`ProgramProver::prove_words_checked`](../../prover_pipeline/src/lib.rs).
 It opens a process-wide capture before the application starts, runs
@@ -270,6 +313,21 @@ proof nonce. A WHIR search needs a previous lookup for the same slot.
 Workers may interleave. A second memory search, an abandoned job, a
 missing result or a repeated slot invalidates the chain. Each recursive
 guest's registers 26–29 must carry exactly the preceding totals.
+
+Use `prove_words_with_inventory` to keep the counters and worker reports.
+Both checked prover methods apply the [per-slot schedule](../../prover_pipeline/src/work_schedule.rs)
+after checking the chain. Each slot must start with the correct lookup
+width, followed by its own ordered WHIR widths. Different slots can
+interleave. The standalone lookup runs at width zero. Zero-width folding
+and out-of-domain checks are skipped. [`whir_terms.py`](whir_terms.py)
+checks the six Rust schedules and the [Lean schedules](proofs/NativeWorkWidths.lean)
+against all 16 generated verifier families. Under faithful capture,
+`Widths.program` proves the ordered per-slot correspondence. For a
+successful reserved run under the example quota, `Widths.ff09_scope`
+bounds the entire history by **1,890 WHIR searches** (54 slots at up
+to 35 searches each). This counts launches. Each search can test many
+candidate nonces. The schedule checks do not establish the probability
+of a GKR or WHIR error.
 
 The lower-level [`capture_checked`](../../transcript/src/pow.rs) checks
 aggregate quotas for a caller-supplied closure. Keep retries inside
@@ -309,9 +367,12 @@ winners. Verification alone fails the inventory check. The positive test
 uses a synthetic four-program prefix totaling 52 components, then pairs
 the archived terminal inputs with a second native verification. Only
 the terminal inputs and the inherited totals come from the archive.
+The terminal schedule passes with 33 Unified and 32 BLAKE2s WHIR checks.
+The synthetic prefix deliberately fails the stricter schedule check.
 
 ```sh
 RUST_MIN_STACK=268435456 cargo test --locked -p prover_pipeline --features pow_audit --test pow_chain
+cargo test --locked -p cli --features pow_audit --bin cli work_audit
 ```
 
 [`accepted_run`](proofs/NativeWorkSlots.lean) checks sequence keys across

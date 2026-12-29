@@ -2480,6 +2480,14 @@
     "fixture_room",
     "rounding_edges"
   ],
+  "NativeWorkCounters": [
+    "tally_append",
+    "reconcile_iff",
+    "selected",
+    "linked_counts",
+    "checked_counts",
+    "repeated"
+  ],
   "NativeWorkCoverage": [
     "request_count",
     "job_exact",
@@ -2613,6 +2621,19 @@
     "planned_140",
     "example_140"
   ],
+  "NativeWorkReservation": [
+    "replay_spec",
+    "refused",
+    "through_claims",
+    "exclusive",
+    "interrupted",
+    "sole_output",
+    "no_other_entry",
+    "chronological",
+    "quota",
+    "fixture",
+    "reservation_examples"
+  ],
   "NativeWorkRows": [
     "double_trace_rate",
     "trace_rate"
@@ -2665,6 +2686,22 @@
     "shared",
     "events",
     "blake"
+  ],
+  "NativeWorkWidths": [
+    "widths_spec",
+    "position",
+    "multiplicity",
+    "grouped",
+    "total",
+    "consumed_before",
+    "after_lookup",
+    "program",
+    "terminal",
+    "ff09_total",
+    "ff09_chain",
+    "ff09_scope",
+    "sha256_group4",
+    "interleaved"
   ],
   "OracleBudget": [
     "at_root",
