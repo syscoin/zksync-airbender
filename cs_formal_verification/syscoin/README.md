@@ -961,6 +961,49 @@ selection over all tables for a modeled CPU interpreter. Correspondence
 requires the same actual program, input, settlement context, scheduling,
 reservation and publication behavior on every relevant prefix.
 
+[VisibleRecording](proofs/NativeWorkVisibleRecording.lean) checks the
+first 24 GKR calls and first WHIR query window on this recording.
+[GkrVisible](proofs/NativeWorkGkrVisible.lean) selects the ports by
+chronology before reading their responses. [WhirVisible](proofs/NativeWorkWhirVisible.lean)
+identifies the work request at event offset four and derives the
+subsequent digest addresses. Linking both windows to a budget still
+requires a single caller journal with the actual request routing and
+observations. Passing this file check does not supply such a journal.
+
+#### Full worker records
+
+For a small public example of repeated launches and a rejected check,
+set `FF09_TEST_PACKET_EXPORT` to a fresh directory path and run
+`cargo test --locked -p transcript --features pow_audit --test pow_audit`.
+The larger public `pow_chain` test above also writes full records if
+`FF09_TEST_WORKER_EXPORT=1` is set in addition to both test variables.
+Allow more than 400 MiB for the worker files in that example.
+
+[ProbeCapture::write_records](../../transcript/src/pow/audit/packets.rs)
+writes the event and observation streams in order. Use separate fresh
+buffered writers and discard both outputs on any error. In the following
+table each field is a little-endian u32 unless indicated. Hashes and
+seeds are eight words. Counters marked u64 use low word first.
+
+| Stream | Tag | Fields |
+| --- | --- | --- |
+| Event | 0 | Seed, nonce (u64), width |
+| Event | 1 | Seed, width, winner (u64), worker count, worker rows |
+| Observation | 0 | Start ID |
+| Observation | 1 | Start ID, worker, base (u64), observed winner (u64) |
+| Observation | 2 | Start ID, worker, nonce (u64), previous winner (u64) |
+| Observation | 3 | Start ID, worker, nonce (u64), raw word, pass flag |
+| Observation | 4 | Absolute issue observation number (u64) |
+| Observation | 5 | Event ID |
+| Observation | 6 | Event ID, digest |
+
+A worker row contains the prefix length (u64), presence flag and
+passing nonce (u64, zero for absence). Flags are 0 or 1. Event and
+observation ordinals start at zero. A completion references an
+observation ordinal, including all intervening record kinds. Preserve
+the original start table and all record boundaries. These streams do
+not supply the missing source inputs, prover states or caller choices.
+
 #### Checking the statement of a one-block guest sample
 
 ```sh
@@ -979,6 +1022,20 @@ the guest metadata. It reduces the remaining execution obligation to
 the machine after 86,708 steps. Agreement at these boundaries alone
 does not establish the intervening execution or identify a deployed batch.
 
+For full executable replay, also pass `--guest-cycle-limit N` with
+a positive limit. [GuestRun](proofs/NativeWorkGuestRun.lean) refines
+cached instructions and indexed RAM to the RV model.
+[GuestCycles](proofs/NativeWorkGuestCycles.lean) stops at the first
+instruction that leaves the PC unchanged, requires the canonical halt
+and all 16 result words, and checks that the tape is exhausted. This
+counts the final instruction as the unprofiled Rust transpiler does.
+On the public single-block API test with no transfers the program
+reached the halt PC after 677,130 steps. The 677,131-cycle check passed
+and a limit of 677,130 failed. The general refinement proofs are checked
+by the kernel. The concrete run is an executable Lean evaluation.
+Application to a deployment requires the actual image, tape, batch
+and their authenticated relationship to the accepted proof.
+
 #### CPU memory columns
 
 For separate standard Unified and Blake2WithCompression commitments,
@@ -995,7 +1052,18 @@ words in LE32. The final slice of the physical trace includes any padding.
 [InvocationJoin](proofs/NativeWorkInvocationJoin.lean) reconstructs a
 catalog for one standard Unified job paired with a BLAKE2s delegation.
 Applying it requires the corresponding cell tapes, frames and launch.
-The callback stream still needs to be bound to the exact inputs.
+[ChunkEvidence](proofs/NativeWorkChunkEvidence.lean) accepts framed
+records from `Layout::write_record`. Preserve each callback as a
+separate frame. The ten LE32 header words encode batch (two words),
+sequence, family (128 or 1991), occurrence, active rows, rows, columns,
+part and start row. Part 0 carries one chunk. Part 1 carries 16 returned
+digests and has start zero. The decoder checks the order, extent and
+common metadata and retains the supplied cells and cap. This requires
+authenticated dispatch and callback records from a successful run.
+The test directory from `FF09_TEST_CELLS` contains two-chunk examples
+only. It must already exist and be empty before the memory recorder
+unit test. Replay those with `inspect_cells_test.lean DIRECTORY` in
+the Lean environment containing the checked modules.
 
 Keep these inputs private. No recorder writes them to disk automatically.
 Discard the entire record on any proving or capture failure. Compare

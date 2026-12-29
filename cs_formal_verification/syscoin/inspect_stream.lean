@@ -1,4 +1,4 @@
-import NativeWorkCursorEvidence
+import NativeWorkVisibleRecording
 
 /-! Compare an independent full return and the NC4 reader. Settlement
 provenance and the batch statement must be checked by the caller. -/
@@ -48,6 +48,9 @@ private def compareReturn (mode input wireFile regs meter typed : String) (reade
               let some x := Ledger.NativeAdaptiveOracle.Blocks.Concrete.CursorEvidence.validate
                   (mode == "release") wire f data ss starts suffix
                 | throw (IO.userError "CPU or verifier recording mismatch")
+              let some _ := Ledger.NativeAdaptiveOracle.Blocks.Concrete.VisibleRecording.check
+                  x data ss suffix | throw (IO.userError "GKR or WHIR request association mismatch")
+              IO.println "PASS first GKR and WHIR windows, including the CPU work event for the query seed"
               IO.println s!"PASS {x.starts.length} starts and 68 terminal checks cover {x.window.total} event positions"
               pure x.terminal
           let c := same.cert

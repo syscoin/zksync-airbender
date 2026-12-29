@@ -38,6 +38,65 @@ pub enum Part<'a> {
     Cap(&'a [[u32; 8]]),
 }
 
+impl Layout {
+    /// Serialize exactly one private memory callback. Keep record boundaries,
+    /// hold the writer throughout the call and return false to capture on any
+    /// error. Arrival order may interleave distinct occurrences.
+    pub fn write_record(
+        self,
+        part: &Part<'_>,
+        out: &mut impl std::io::Write,
+    ) -> std::io::Result<()> {
+        use std::io::ErrorKind::InvalidData;
+        let (family, width) = match self.job.family {
+            Family::Unified => (128, 38),
+            Family::Blake2WithCompression => (1991, 225),
+        };
+        if self.columns != width
+            || self.active_rows > self.rows
+            || self.rows == 0
+            || !self.rows.is_multiple_of(CHUNK_ROWS)
+        {
+            return Err(InvalidData.into());
+        }
+        let (tag, start) = match *part {
+            Part::Cells { start, data }
+                if start.is_multiple_of(CHUNK_ROWS)
+                    && start < self.rows
+                    && data.len() == 4 * CHUNK_ROWS * width =>
+            {
+                (0, start)
+            }
+            Part::Cap(cap) if cap.len() == 16 => (1, 0),
+            _ => return Err(InvalidData.into()),
+        };
+        let narrow = |n| u32::try_from(n).map_err(|_| InvalidData);
+        for word in [
+            self.job.batch as u32,
+            (self.job.batch >> 32) as u32,
+            narrow(self.job.sequence)?,
+            family,
+            narrow(self.occurrence)?,
+            narrow(self.active_rows)?,
+            narrow(self.rows)?,
+            narrow(width)?,
+            tag,
+            narrow(start)?,
+        ] {
+            out.write_all(&word.to_le_bytes())?;
+        }
+        match part {
+            Part::Cells { data, .. } => out.write_all(data),
+            Part::Cap(cap) => {
+                for word in cap.iter().flatten() {
+                    out.write_all(&word.to_le_bytes())?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Busy,
@@ -253,6 +312,59 @@ mod tests {
                 assert_eq!(l.active_rows + 1, l.rows);
                 let width = if l.job == UNIFIED { 38 } else { 225 };
                 assert_eq!(l.columns, width);
+                let mut record = Vec::new();
+                l.write_record(&p, &mut record).unwrap();
+                let header = record[..40].as_chunks::<4>().0;
+                let (tag, row) = match p {
+                    Part::Cells { start, data } => {
+                        assert_eq!(&record[40..], data);
+                        (0, start as u32)
+                    }
+                    Part::Cap(c) => {
+                        assert_eq!(record.len(), 552);
+                        assert!(record[40..]
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .all(|w| u32::from_le_bytes(*w) == c[0][0]));
+                        (1, 0)
+                    }
+                };
+                let family = if l.job == UNIFIED { 128 } else { 1991 };
+                let expected = [
+                    l.job.batch as u32,
+                    (l.job.batch >> 32) as u32,
+                    l.job.sequence as u32,
+                    family,
+                    l.occurrence as u32,
+                    8191,
+                    8192,
+                    width as u32,
+                    tag,
+                    row,
+                ];
+                assert!(header.iter().map(|w| u32::from_le_bytes(*w)).eq(expected));
+                if let Some(path) = std::env::var_os("FF09_TEST_CELLS") {
+                    use std::io::Write;
+                    let name = format!("{}-{tag}-{row}.bin", l.occurrence);
+                    std::fs::File::create_new(std::path::PathBuf::from(path).join(name))
+                        .unwrap()
+                        .write_all(&record)
+                        .unwrap();
+                }
+                assert!(l
+                    .write_record(&Part::Cap(&[[0; 8]; 15]), &mut Vec::new())
+                    .is_err());
+                assert!(l
+                    .write_record(
+                        &Part::Cells {
+                            start: 0,
+                            data: &[]
+                        },
+                        &mut Vec::new()
+                    )
+                    .is_err());
+                assert!(l.write_record(&p, &mut [0; 39].as_mut_slice()).is_err());
                 match p {
                     Part::Cells { start, data } => {
                         assert_eq!(data.len(), 4 * CHUNK_ROWS * width);

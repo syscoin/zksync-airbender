@@ -197,6 +197,8 @@ def main():
                        help=f"compare {profile} return files with the CPU and verifier cursors")
     p.add_argument("--guest-sample", type=Path, action="append", default=[],
                    help="one-block statement directory, requires --guest")
+    p.add_argument("--guest-cycle-limit", type=int,
+                   help="run each guest sample through the first stationary PC within this many cycles")
     p.add_argument("--archive-probes", action="append", nargs=3, default=[],
                    metavar=("ROLE", "PREFIXES", "PACKETS"),
                    help="check a fresh terminal search by role, comma-separated counts and raw file")
@@ -258,6 +260,11 @@ def main():
         p.error("--input requires --guest")
     if args.guest_sample and args.guest is None:
         p.error("--guest-sample requires --guest")
+    bounds = []
+    if args.guest_cycle_limit is not None:
+        if not args.guest_sample or args.guest_cycle_limit < 1:
+            p.error("--guest-cycle-limit requires --guest-sample and a positive cycle count")
+        bounds = [str(args.guest_cycle_limit)]
     samples = [d.resolve(strict=True) for d in args.guest_sample]
     tapes = [f.resolve(strict=True) for f in args.input]
     for d in samples:
@@ -367,7 +374,7 @@ def main():
             for d in samples:
                 print(run(["lean", "-j1", "-s524288", "-DwarningAsError=true", "--run",
                            ROOT / "inspect_sample.lean", Path(temp) / "app.bin",
-                           Path(temp) / "app.text", d], cwd=workspace, env=env), end="", flush=True)
+                           Path(temp) / "app.text", d, *bounds], cwd=workspace, env=env), end="", flush=True)
             check_programs(Path(temp), workspace, env)
         else:
             print("SKIP compiled guest inventory (supply --guest DIRECTORY)")

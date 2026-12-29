@@ -173,6 +173,17 @@ fn replay_every_terminal_work_check() {
             use std::io::Write;
             let path = std::path::PathBuf::from(path);
             std::fs::create_dir(&path).unwrap();
+            // The public fixture's two full worker streams use over 400 MiB.
+            if std::env::var_os("FF09_TEST_WORKER_EXPORT").is_some() {
+                let file = |name| {
+                    std::io::BufWriter::new(std::fs::File::create_new(path.join(name)).unwrap())
+                };
+                let mut events = file("events.bin");
+                let mut observations = file("observations.bin");
+                trace.write_records(&mut events, &mut observations).unwrap();
+                events.flush().unwrap();
+                observations.flush().unwrap();
+            }
             let wire = encode_reader(&reads).unwrap();
             let rows = trace.start_rows().unwrap();
             assert_eq!(rows.len(), 124);

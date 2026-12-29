@@ -226,6 +226,22 @@ def check_draws(pinned):
                 "memory_export::Family::" + family, "witness_chunk.len(), trace_len, &mem_inputs,",
                 "let mem = commit_trace_part_for_config", "backend, &mem_inputs,",
                 "let cap = mem.get_cap();", "log.finish(&cap.cap);")
+    ordered(source("circuit_defs/trace_and_split/src/memory_export.rs"), "memory frame",
+            "pub fn write_record(", "Family::Unified => (128, 38)",
+            "Family::Blake2WithCompression => (1991, 225)", "self.active_rows > self.rows",
+            "data.len() == 4 * CHUNK_ROWS * width", "cap.len() == 16",
+            "self.job.batch as u32", "narrow(self.job.sequence)?", "narrow(self.occurrence)?",
+            "narrow(self.active_rows)?", "narrow(self.rows)?", "narrow(width)?",
+            "narrow(start)?", "out.write_all(data)", "for word in cap.iter().flatten()")
+    ordered(source("transcript/src/pow/audit/packets.rs"), "CPU worker records",
+            "pub fn write_records(", "for event in &self.log.events",
+            "put(events, &[0])?", "put(events, &seed.0)?", "events.write_all(&nonce.to_le_bytes())?",
+            "put(events, &[*bits])?", "put(events, &[1])?", "report.winner.to_le_bytes()",
+            "report.prefixes.iter().zip(&report.passing_nonces)", "u32::from(pass.is_some())",
+            "for obs in &self.observations", "&[0, narrow(start)?]", "&[1, narrow(start)?, narrow(worker)?]",
+            "&[2, narrow(start)?, narrow(worker)?]", "&[3, narrow(start)?]", "put(observations, &packet)",
+            "Observation::Complete(ticket)", "u64::try_from(ticket)", "&[5, narrow(event)?]",
+            "&[6, narrow(event)?]", "put(observations, &words)")
     ordered(source("circuit_defs/trace_and_split/src/memory_export.rs"), "memory retention",
             "pub const CHUNK_ROWS: usize = 4096;", "let result = run();", "Arc::try_unwrap(log)",
             "state.completed.into_inner() != count", "if count == 0", "JOB.replace(self.previous.take())",

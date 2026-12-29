@@ -551,6 +551,112 @@ fn observe_packets(seed: Seed, worker: &Worker) {
         let event = i as u32 * (2 + u32::from(cfg!(panic = "unwind")));
         assert_eq!(row[9..], [9, worker.num_cores as u32, event, event + 1]);
     }
+    let mut events = Vec::new();
+    let mut observations = Vec::new();
+    trace.write_records(&mut events, &mut observations).unwrap();
+    let mut full = [0; 47];
+    assert_eq!(
+        trace
+            .write_records(&mut full.as_mut_slice(), &mut std::io::sink())
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::WriteZero
+    );
+    assert!(trace
+        .write_records(&mut std::io::sink(), &mut full.as_mut_slice())
+        .is_err());
+
+    let mut stream = observations
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|x| u32::from_le_bytes(*x));
+    let mut probes = Vec::new();
+    for (index, obs) in trace.observations().iter().enumerate() {
+        let mut take = || stream.next().unwrap();
+        match *obs {
+            Start(id) => assert_eq!([take(), take()], [0, id as u32]),
+            Poll {
+                start,
+                worker,
+                base,
+                observed,
+            }
+            | Publish {
+                start,
+                worker,
+                nonce: base,
+                previous: observed,
+            } => {
+                let tag = if matches!(obs, Poll { .. }) { 1 } else { 2 };
+                assert_eq!([take(), take(), take()], [tag, start as u32, worker as u32]);
+                assert_eq!((take() as u64) | ((take() as u64) << 32), base);
+                assert_eq!((take() as u64) | ((take() as u64) << 32), observed);
+            }
+            Probe { start, packet } => {
+                assert_eq!([take(), take()], [3, start as u32]);
+                assert_eq!(std::array::from_fn(|_| take()), packet);
+                probes.push(index);
+            }
+            Complete(ticket) => {
+                assert_eq!([take(), take(), take()], [4, ticket as u32, 0]);
+                let pos = probes.iter().position(|t| *t == ticket).unwrap();
+                probes.swap_remove(pos);
+            }
+            Event(id) => assert_eq!([take(), take()], [5, id as u32]),
+            Digest { event, words } => {
+                assert_eq!([take(), take()], [6, event as u32]);
+                assert_eq!(std::array::from_fn(|_| take()), words);
+            }
+        }
+    }
+    assert!(probes.is_empty() && stream.next().is_none());
+    assert_eq!(observations.len() % 4, 0);
+    let mut stream = events
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|x| u32::from_le_bytes(*x));
+    for event in &trace.log().events {
+        let mut take = || stream.next().unwrap();
+        let tag = take();
+        assert_eq!(std::array::from_fn(|_| take()), seed.0);
+        match event {
+            transcript::pow::audit::Event::Verification { nonce, bits, .. } => {
+                assert_eq!(tag, 0);
+                assert_eq!((take() as u64) | ((take() as u64) << 32), *nonce);
+                assert_eq!(take(), *bits);
+            }
+            transcript::pow::audit::Event::Search { report, .. } => {
+                assert_eq!([tag, take()], [1, report.bits]);
+                assert_eq!((take() as u64) | ((take() as u64) << 32), report.winner);
+                assert_eq!(take() as usize, report.prefixes.len());
+                for (i, &n) in report.prefixes.iter().enumerate() {
+                    assert_eq!((take() as u64) | ((take() as u64) << 32), n);
+                    let pass = report.passing_nonces[i];
+                    assert_eq!(take(), u32::from(pass.is_some()));
+                    assert_eq!(
+                        (take() as u64) | ((take() as u64) << 32),
+                        pass.unwrap_or_default()
+                    );
+                }
+            }
+        }
+    }
+    assert!(stream.next().is_none());
+    assert_eq!(events.len() % 4, 0);
+    if let Some(dir) = std::env::var_os("FF09_TEST_PACKET_EXPORT") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir(&dir).unwrap();
+        let ids: Vec<u8> = starts
+            .iter()
+            .flatten()
+            .flat_map(|w| w.to_le_bytes())
+            .collect();
+        std::fs::write(dir.join("starts.bin"), ids).unwrap();
+        std::fs::write(dir.join("events.bin"), events).unwrap();
+        std::fs::write(dir.join("observations.bin"), observations).unwrap();
+    }
     let mut seen = [0, 0];
     let mut checks = 0;
     for (index, obs) in trace.observations().iter().enumerate() {

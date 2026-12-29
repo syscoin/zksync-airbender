@@ -194,6 +194,96 @@ impl ProbeCapture {
             .collect()
     }
 
+    /// Stream the entire private capture to two fresh writers in LE32 order.
+    /// The observation offset is a record number, including non-probe records.
+    /// A completion refers to this offset in the unsplit log. Discard both
+    /// streams on any error, including a later flush or persistence failure.
+    pub fn write_records(
+        &self,
+        events: &mut impl std::io::Write,
+        observations: &mut impl std::io::Write,
+    ) -> std::io::Result<()> {
+        use std::io::{ErrorKind::InvalidData, Result, Write};
+
+        fn narrow(v: impl TryInto<u32>) -> Result<u32> {
+            v.try_into().map_err(|_| InvalidData.into())
+        }
+        fn put(out: &mut impl Write, words: &[u32]) -> Result<()> {
+            for &word in words {
+                out.write_all(&word.to_le_bytes())?;
+            }
+            Ok(())
+        }
+        for event in &self.log.events {
+            match event {
+                Event::Verification { seed, nonce, bits } => {
+                    put(events, &[0])?;
+                    put(events, &seed.0)?;
+                    events.write_all(&nonce.to_le_bytes())?;
+                    put(events, &[*bits])?;
+                }
+                Event::Search { seed, report } => {
+                    if report.prefixes.len() != report.passing_nonces.len() {
+                        return Err(InvalidData.into());
+                    }
+                    put(events, &[1])?;
+                    put(events, &seed.0)?;
+                    put(events, &[report.bits])?;
+                    events.write_all(&report.winner.to_le_bytes())?;
+                    put(events, &[narrow(report.prefixes.len())?])?;
+                    for (count, pass) in report.prefixes.iter().zip(&report.passing_nonces) {
+                        events.write_all(&count.to_le_bytes())?;
+                        put(events, &[u32::from(pass.is_some())])?;
+                        events.write_all(&pass.unwrap_or_default().to_le_bytes())?;
+                    }
+                }
+            }
+        }
+        for obs in &self.observations {
+            match *obs {
+                Observation::Start(start) => put(observations, &[0, narrow(start)?])?,
+                Observation::Poll {
+                    start,
+                    worker,
+                    base,
+                    observed,
+                } => {
+                    put(observations, &[1, narrow(start)?, narrow(worker)?])?;
+                    observations.write_all(&base.to_le_bytes())?;
+                    observations.write_all(&observed.to_le_bytes())?;
+                }
+                Observation::Publish {
+                    start,
+                    worker,
+                    nonce,
+                    previous,
+                } => {
+                    put(observations, &[2, narrow(start)?, narrow(worker)?])?;
+                    observations.write_all(&nonce.to_le_bytes())?;
+                    observations.write_all(&previous.to_le_bytes())?;
+                }
+                Observation::Probe { start, packet } => {
+                    put(observations, &[3, narrow(start)?])?;
+                    put(observations, &packet)?;
+                }
+                Observation::Complete(ticket) => {
+                    put(observations, &[4])?;
+                    observations.write_all(
+                        &u64::try_from(ticket)
+                            .map_err(|_| InvalidData)?
+                            .to_le_bytes(),
+                    )?;
+                }
+                Observation::Event(event) => put(observations, &[5, narrow(event)?])?,
+                Observation::Digest { event, words } => {
+                    put(observations, &[6, narrow(event)?])?;
+                    put(observations, &words)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn search(&self, start: usize) -> Option<(&Seed, &Search)> {
         match self.log.events.get(self.log.starts.get(start)?.report?)? {
             Event::Search { seed, report } => Some((seed, report)),
