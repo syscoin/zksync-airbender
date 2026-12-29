@@ -113,6 +113,17 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 {
             0
         } else {
+            ::prover::transcript::pow::chain::committed(|| {
+                use ::prover::transcript::pow::chain::Family;
+                let mut bins = vec![(Family::Standalone, inits_and_teardowns_memory_caps.len())];
+                for (&family, sequences) in circuit_families_memory_caps {
+                    bins.push((Family::Machine(u32::from(family)), sequences.len()));
+                }
+                for (&id, sequences) in delegation_circuits_memory_caps {
+                    bins.push((Family::Delegation(id), sequences.len()));
+                }
+                bins
+            });
             Blake2sTranscript::search_pow_for_memory(
                 &all_challenges_seed,
                 MEMORY_DELEGATION_POW_BITS as u32,
