@@ -1,0 +1,149 @@
+#![cfg(feature = "pow_audit")]
+
+use field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
+use field::{Field, FieldExtension, PrimeField};
+use transcript::pow::audit::{last_search, snapshot, Counts, Search};
+use transcript::{Blake2sTranscript, Seed, Transcript, TranscriptState};
+use worker::Worker;
+
+type Full = Blake2sTranscript<false, BabyBearExt6>;
+
+// Keep all observations in one test in its own integration-test process.
+#[test]
+fn counts_full_round_calls() {
+    let seed = Seed([0, 1, 2, 3, 4, 5, 6, 7]);
+    let worker = Worker::new_with_num_threads(1);
+    assert_eq!(last_search(), None);
+    for bits in 0..=32 {
+        assert_eq!(Full::pow_threshold(bits).leading_zeros(), bits);
+        assert_eq!(snapshot(bits), Counts::default());
+    }
+
+    // BLAKE2s-256 over the eight seed words and LE u64 nonce. One worker
+    // makes the 19-bit parallel search's issued sequence deterministic.
+    for (bits, expected) in [(0, 0), (5, 22), (9, 113), (19, 587_200)] {
+        let before = snapshot(bits);
+        let (advanced, nonce) = Full::search_pow(&seed, bits, &worker);
+        assert_eq!(nonce, expected);
+        let search = last_search().unwrap();
+        assert_eq!(search.bits, bits);
+        assert_eq!(search.winner, expected);
+        assert_eq!(search.prefixes, [expected + 1]);
+        assert_eq!(
+            snapshot(bits).candidates - before.candidates,
+            search.prefixes.iter().sum::<u64>()
+        );
+        assert_eq!(snapshot(bits).verifications, 1);
+
+        if bits == 19 {
+            // The CPU prover rechecks the winner when deriving the seven
+            // memory challenges. Exercise that path before verifier replay.
+            let mut host = seed;
+            let mut hasher = blake2s_u32::DelegatedBlake2sState::new();
+            Full::verify_pow_using_hasher(&mut hasher, &mut host, nonce, bits);
+            assert_eq!(host, advanced);
+            let mut state = TranscriptState::<false>::from_hasher_and_seed(hasher, host);
+            let raw: Vec<_> = state.iterator().skip(1).take(42).collect();
+            // Independent hashlib.blake2s chain, excluding the work word.
+            assert_eq!(raw, MEMORY_VECTOR);
+            assert_eq!(snapshot(bits).verifications, 2);
+        }
+        let mut replay = seed;
+        Full::verify_pow(&mut replay, nonce, bits);
+        assert_eq!(replay, advanced);
+        assert_eq!(snapshot(bits).candidates, expected + 1);
+        assert_eq!(snapshot(bits).verifications, if bits == 19 { 3 } else { 2 });
+        assert_eq!(last_search(), Some(search));
+    }
+
+    // Repeat the 5-bit key through the multi-chunk lookup draw itself.
+    // Physical visits accumulate even when the logical keys are identical.
+    let mut points = [BabyBearExt6::ZERO; 2];
+    let (_, nonce) = Full::draw_random_field_elements_with_pow(&seed, 5, &mut points, &worker);
+    assert_eq!(nonce, 22);
+    let coeffs = points
+        .into_iter()
+        .flat_map(<BabyBearExt6 as FieldExtension<BabyBearField>>::into_coeffs)
+        .map(|c| c.as_u32_raw_repr_reduced())
+        .collect::<Vec<_>>();
+    assert_eq!(coeffs, LOOKUP_VECTOR);
+    assert_eq!(snapshot(5).candidates, 46);
+    assert_eq!(snapshot(5).verifications, 3);
+
+    let prior = last_search();
+    let _ = Blake2sTranscript::<true>::search_pow(&seed, 3, &worker);
+    assert_eq!(snapshot(3), Counts::default());
+
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                assert_eq!(last_search(), None);
+                assert_eq!(Full::search_pow(&seed, 2, &worker).1, 12);
+                assert_eq!(
+                    last_search(),
+                    Some(Search {
+                        bits: 2,
+                        prefixes: vec![13],
+                        winner: 12,
+                    })
+                );
+            });
+        }
+    });
+    assert_eq!(last_search(), prior);
+    assert_eq!(snapshot(2).candidates, 4 * 13);
+    assert_eq!(snapshot(2).verifications, 4);
+
+    // At 17 bits each worker stops on its own first match or between
+    // 65,536-candidate chunks. The other worker can also finish a match.
+    let before = snapshot(17);
+    let (_, winner) = Full::search_pow(&seed, 17, &Worker::new_with_num_threads(2));
+    let search = last_search().unwrap();
+    assert_eq!(search.bits, 17);
+    assert_eq!(search.winner, winner);
+    assert_eq!(search.prefixes.len(), 2);
+    assert_eq!(
+        snapshot(17).candidates - before.candidates,
+        search.prefixes.iter().sum::<u64>()
+    );
+    let winning_worker = match winner {
+        587_200 => 0,
+        332_182 => 1,
+        _ => panic!("unexpected parallel winner"),
+    };
+    let limits = [325_057, 135_575];
+    assert_eq!(search.prefixes[winning_worker], limits[winning_worker]);
+    let other = search.prefixes[1 - winning_worker];
+    let limit = limits[1 - winning_worker];
+    assert!(other == limit || (other < limit && other.is_multiple_of(65_536)));
+    #[cfg(feature = "deterministic_pow")]
+    {
+        assert_eq!(winner, 332_182);
+        assert!(search.prefixes[0] >= 3 * 65_536);
+    }
+    assert_eq!(snapshot(17).verifications, 1);
+
+    #[cfg(panic = "unwind")]
+    {
+        let rejected = std::panic::catch_unwind(|| {
+            let mut replay = seed;
+            Full::verify_pow(&mut replay, 0, 32);
+        });
+        assert!(rejected.is_err());
+        assert_eq!(snapshot(32).verifications, 1);
+    }
+}
+
+const LOOKUP_VECTOR: [u32; 12] = [
+    0x0c9929a3, 0x3488fb09, 0x7198c87d, 0x61cf9942, 0x5a8ec7cf, 0x71328bf9, 0x17062008, 0x5aaff3b9,
+    0x66d5a295, 0x008119fc, 0x01646076, 0x033aee62,
+];
+
+const MEMORY_VECTOR: [u32; 42] = [
+    0xbc499412, 0xf22c5624, 0xad015499, 0xceaf9c60, 0x6f873779, 0x7c813d84, 0x5dac0b79, 0x86e0a065,
+    0x48ec7dc1, 0x05635f4b, 0x1739c412, 0x6eb6bf80, 0x2bd7d5f2, 0x8009c8c5, 0x824c3e90, 0x01664a3b,
+    0x7dc0aadc, 0x856ebc8e, 0xe9d28e68, 0x6894e209, 0xc09ed50a, 0x6cac6f01, 0x5c6e2934, 0x0b152780,
+    0x8d9fe2af, 0xee3d671c, 0x74e6e064, 0x3a5b798e, 0x852edd47, 0x5b09da4e, 0x2e564843, 0x73613254,
+    0xa0b939be, 0x00de8c2c, 0x3502ec56, 0x66352961, 0xe17d7545, 0x1828a187, 0xb180902c, 0xc54cc7aa,
+    0x10f24df4, 0xfeb9c948,
+];
