@@ -51,6 +51,7 @@ jobs:
           cargo test --locked -p transcript --features pow_audit --lib --test pow_audit
           cargo test --locked -p transcript --features pow_audit,deterministic_pow --test pow_audit
           cargo test --locked -p prover_pipeline --features pow_audit --test pow_chain
+          cargo test --locked -p cli --features pow_audit --bin cli work_audit
       - name: Check native proof counts and Merkle paths
         run: |
           cargo test --locked -p prover --features test --test leaf_inclusion
