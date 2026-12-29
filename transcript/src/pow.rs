@@ -419,7 +419,7 @@ pub mod audit {
             }
 
             let (mut cursor, mut total) = (0, 0);
-            for (i, stage) in stages.chunks_exact(3).enumerate() {
+            for (i, stage) in stages.as_chunks::<3>().0.iter().enumerate() {
                 let [(first, _, Begin(tag)), (caps, before, Committed(bins)), (next, after, Finish(proof))] =
                     stage
                 else {
