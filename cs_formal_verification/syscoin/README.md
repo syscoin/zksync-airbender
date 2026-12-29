@@ -123,7 +123,8 @@ worker timing.
 Use `audit::capture(max_events, || ...)` to retain the input seeds, work
 widths, worker prefixes, passing nonces and verification inputs in memory.
 Start with no work in flight and join every caller inside the closure.
-Each completed search and each verification takes one event. Verification
+Each completed search and each verification takes one event. The same
+limit separately bounds the number of search starts. Verification
 is logged before the seed advances or the check can reject. Search reports
 follow finalization, so event order can differ from candidate issue order.
 Capture rejects nesting, truncated logs and mismatches with the counters.
@@ -236,6 +237,73 @@ production execution still requires the launch and trace witnesses on
 all histories, including rejected ones, and proofs of the separate local,
 residual and correspondence estimates. The CPU capture covers full-round
 calls only and supplies no evidence about GPU execution.
+
+### Checking the attempted inventory
+
+With `transcript/pow_audit` enabled, wrap **one entire isolated CPU run**
+in [`capture_checked`](../../transcript/src/pow.rs). Keep retries inside
+the closure, join all callers and defer publishing any result until it
+returns `Ok`. For the example above, the three limits are
+`Quota { lookups: 54, components: 54, programs: 5 }`. The event capacity
+is a separate storage limit. Exhausting it invalidates the capture.
+
+The [execution prover](../../execution_prover/src/prover/baby_bear/proof_artifacts.rs)
+supplies the number of committed sequences when the memory search starts.
+Each machine or delegation sequence contributes once regardless of its
+cosets. Standalone initialization contributes its own sequences. The
+[multi-chunk prover](../../prover/src/gkr/prover/mod.rs) tags lookups
+and WHIR separately, even at equal work widths. WHIR starts appear in
+the returned inventory and still need their own local event estimate.
+
+The check pairs each start with its final verification and worker report.
+It rejects incomplete starts, untagged searches, incompatible uses of one
+seed and verifications without an issued candidate. For other rechecks
+it requires an earlier completed report at the same seed and width.
+[`issued_iff`](proofs/NativeWorkIndex.lean) proves the inverse worker and
+chunk calculation against the forward nonce enumeration.
+
+The [archive test](../../transcript/tests/pow_audit.rs) reconstructs the
+three terminal seeds from `erc20_320.le32`. A fresh single-worker replay
+has 327,955 memory candidates and 16 and 1 lookup candidates. The three
+finalizations and one memory recheck give **327,976 calls** in this
+projection. All 42 memory challenge words match. This replay measures
+only the selected terminal draws. It cannot recover the historical
+worker schedule or the earlier programs.
+
+[`fixture_exact`](proofs/NativeWorkDispatch.lean) links committed sequence
+indices, cached and replayed dispatches, uniquely completed jobs and the
+decoded receipt. If those occurrences match, the five-program example
+uses all 54 lookup places and all five memory places. Even one additional
+start exceeds that inventory. Equal seeds or repeated recursion program
+identities do not merge starts.
+
+[`output_spec`](proofs/NativeWorkAdmission.lean) proves that checking the
+grouped totals agrees with reserving each launch in order. The
+[comparison caller](proofs/NativeWorkGate.lean) checks new reservations
+before each oracle reply. Its inventory fits on every ideal table.
+For a complete and correctly projected run that passes the output check,
+`checked_replay` proves this caller produces the same visible history.
+The Rust check runs on return. It neither interrupts the original search
+nor accounts for work outside that capture. Ordinary builds do not
+enforce these limits.
+
+### Concrete hash and receipt decision
+
+[`recorded_blake`](proofs/NativeWorkConcrete.lean) reconstructs the
+visible fixed-BLAKE2s play from the ordered native lookup and memory
+reads, including probes. [`gated_140`](proofs/NativeWorkGate.lean) bounds
+wrong returned outcomes over a finite ensemble of external inputs and
+schedules. Rejected runs stay in the denominator. The comparison needs
+a bound on the excess probability of this decision with fixed BLAKE2s
+over the shared uniform oracle. That Fiat–Shamir assumption remains
+unquantified. It is separate from deterministic replay.
+
+For the 192-worker example, the residual, adapter error, rounded hash
+advantage and implementation mismatch must **together** fit the remaining
+30,084,127,145,704,030,207 units. Applying the theorem still requires
+faithful seed and trace projection, local job coverage on every stopped
+history, a GKR and WHIR estimate, and verifier and execution correspondence.
+Source checks and a successful capture alone do not prove those premises.
 
 ## Shared hash queries and the FF09 budget
 

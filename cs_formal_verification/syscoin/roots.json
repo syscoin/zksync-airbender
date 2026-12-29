@@ -2430,6 +2430,14 @@
     "roots",
     "count"
   ],
+  "NativeWorkAdmission": [
+    "check_spec",
+    "check_perm",
+    "subtract_spec",
+    "output_spec",
+    "projected",
+    "checked_history"
+  ],
   "NativeWorkAverage": [
     "supported_keys",
     "units_by",
@@ -2444,6 +2452,7 @@
   ],
   "NativeWorkBound": [
     "cpu_rounded",
+    "cpu_units",
     "cpu_140",
     "cpu_example"
   ],
@@ -2457,6 +2466,20 @@
     "unchecked",
     "fixture_budget"
   ],
+  "NativeWorkConcrete": [
+    "native_read",
+    "prefix_play",
+    "full_play",
+    "recorded_blake",
+    "ideal_units",
+    "transfer",
+    "round_up",
+    "blake_units",
+    "split_loss",
+    "concrete_140",
+    "fixture_room",
+    "rounding_edges"
+  ],
   "NativeWorkCoverage": [
     "request_count",
     "job_exact",
@@ -2466,17 +2489,38 @@
     "finished",
     "complete",
     "coverage",
+    "from_charges_units",
     "from_charges_140",
     "from_unchecked_140",
     "average_140",
     "accounted_140",
     "fixture_units"
   ],
+  "NativeWorkDispatch": [
+    "index_count",
+    "cap_count",
+    "dispatch_count",
+    "pipeline_count",
+    "stages",
+    "full_inventory",
+    "fixture_exact"
+  ],
   "NativeWorkFixed": [
     "fixed_budget",
     "untilPass_stop",
     "single_memory",
     "single_room"
+  ],
+  "NativeWorkGate": [
+    "issued_tail",
+    "every_table",
+    "gated_histories",
+    "gated_authentic",
+    "gated_complete",
+    "gated_replay",
+    "gated_transfer",
+    "checked_replay",
+    "gated_140"
   ],
   "NativeWorkGeometry": [
     "Positions.component_limit",
@@ -2486,6 +2530,13 @@
     "Positions.recursive_limit",
     "geometry_limit",
     "recursive_geometry_limit"
+  ],
+  "NativeWorkIndex": [
+    "reconstruct",
+    "position_bound",
+    "issued_iff",
+    "rechecks_iff",
+    "sample_positions"
   ],
   "NativeWorkLayers": [
     "Positions.in_recursion",

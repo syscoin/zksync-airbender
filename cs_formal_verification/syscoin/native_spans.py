@@ -197,6 +197,7 @@ def check_draws(pinned):
             _, found, text = text.partition(site)
             require(found, f"{label} missing or reordered {site}")
 
+    check_cpu_pipeline(source, ordered)
     check_search(source, ordered)
 
     # The lookup path also consumes the nonce and skips word zero for zero work bits.
@@ -398,6 +399,84 @@ def check_geometry(pinned, source, ordered, shapes):
     print("PASS 16 family widths and position counts, register and PC boundaries, standard CPU worker limits")
 
 
+def check_cpu_pipeline(source, ordered):
+    """Check the standard program loop and the two paths into the CPU proof queue."""
+    pipeline = source("prover_pipeline/src/lib.rs")
+    standard = pipeline.partition("fn advance_standard_stages(")[2].partition("fn unified_recursion_has_converged(")[0]
+    require(standard.count("backend.prove(ProveRequest {") == 3, "standard recursion proof sites")
+    ordered(pipeline, "standard program inventory",
+            "self.prover.commit_memory_and_prove(", "program_prover::assemble_program_proof(&artifacts, result);",
+            "state = advance_standard_stages(backend, fsv, state, target, batch_id);",
+            "fn advance_standard_stages(", "if state.input_is_base {", "backend.prove(ProveRequest {",
+            "kind: ExecutionKind::Unrolled, machine: MachineType::Reduced,", "state.input_is_base = false;",
+            "let bridge =", "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "let mut rounds = 0usize;", "loop { let nd_words = fsv_input(final_guest, &setups, &proof);",
+            "backend.prove(ProveRequest {", "kind: ExecutionKind::Unified,",
+            "record_chain_layer(&mut state.chain, SetupMachine::Unified, &end_params)",
+            "rounds += 1; proof = new_proof; setups = new_setups;",
+            "if unified_recursion_has_converged(&proof) { break; }", "shape < before,",
+            "fn unified_recursion_has_converged(", "riscv == 1 && delegation == 1",
+            "pub fn prove_words(", "self.backend.as_dyn().prove(ProveRequest {",
+            "kind: ExecutionKind::Unrolled, machine: MachineType::FullUnsigned,",
+            "input_is_base: true,", "let state = advance_to_target(")
+
+    # The outer vector counts sequences. The inner vector holds each sequence's coset caps.
+    base = "execution_prover/src/prover/baby_bear/"
+    ordered(source(base + "result.rs"), "sequence dimensions",
+            "pub struct CommitMemoryResult {",
+            "pub circuit_families_memory_caps: BTreeMap<u8, Vec<Vec<MerkleTreeCapVarLength>>>,",
+            "pub inits_and_teardowns_memory_caps: Vec<Vec<MerkleTreeCapVarLength>>,",
+            "pub delegation_circuits_memory_caps: BTreeMap<u32, Vec<Vec<MerkleTreeCapVarLength>>>,",
+            "pub struct ProveResult {",
+            "pub circuit_families_proofs: BTreeMap<u8, Vec<GKRProof<BF, EF, DefaultTreeConstructor>>>,",
+            "pub inits_and_teardowns_proofs: Vec<GKRProof<BF, EF, DefaultTreeConstructor>>,",
+            "pub delegation_proofs: BTreeMap<u32, Vec<GKRProof<BF, EF, DefaultTreeConstructor>>>,")
+    path = base + "pipeline"
+    ordered(source(path + "/cache_seed.rs"), "cached proof dispatch",
+            "for entry in cache.entries.drain(..)", ".get(&(circuit_type, sequence_id))",
+            "let request = WorkRequest::Proof(request);", ".send(request)",
+            "pending_requests_count += 1; sent_requests_count += 1;",
+            "requests_served_from_cache.insert((circuit_type, sequence_id));")
+    insert = ".insert(sequence_id, proof) .is_none()"
+    ordered(source(path + "/results.rs"), "replay dispatch and unique completions",
+            "if self.proving {", ".get(&(circuit_type, sequence_id))", "WorkRequest::Proof(request)",
+            "WorkRequest::MemoryCommitment(request)", "fn enqueue_unified_work_request",
+            "Some(inits_and_teardowns), Some(tracing_data), allocator, ); work_requests.push_back(request);",
+            "WorkerResult::BackendWorkResult(result)", "self.pending_requests_count -= 1;",
+            "assert!(caps.insert(sequence_id, merkle_tree_caps).is_none());",
+            "WorkResult::Proof(proof) => { assert!(proving);",
+            ".delegation_circuits_proofs", insert, ".inits_and_teardowns_proofs", insert,
+            ".circuit_families_proofs", insert, "fn dispatch_backend_requests",
+            "let key = (request.circuit_type(), request.sequence_id()); if requests_served_from_cache.contains(&key)",
+            "prover.free_traces(inits_and_teardowns, tracing_data);", "continue;", ".send(request)",
+            "*pending_requests_count += 1; *sent_requests_count += 1;",
+            "cache.total_requests_count == sent_requests_count", "abort.store(true,")
+    collect = " .into_iter() .map(|(i, v)| (i, v.into_values().collect_vec())) .collect();"
+    ordered(source(path + ".rs"), "proof and commitment inventory",
+            "self.backend.submit(work_batch);", "seed_from_cache(", "for work_result in work_results_receiver",
+            "acc.handle_work_result(", "dispatch_backend_requests(", "assert_eq!(acc.pending_requests_count, 0);",
+            "cache.total_requests_count = sent_requests_count;", "self.get_result( false,", "self.get_result( true,",
+            *(site for item in ("proofs", "memory_caps") for site in
+              ("circuit_families_" + item + collect, "inits_and_teardowns_" + item + ".into_values().collect_vec();",
+               "delegation_circuits_" + item + collect)))
+    ordered(source("cpu_execution_prover/src/manager.rs"), "CPU completion",
+            "match op.recv(&active[&batch_id].0)", "worker.pool.install(|| jobs.execute(request, &worker));",
+            ".send(WorkerResult::BackendWorkResult(result))")
+    ordered(source("cpu_execution_prover/src/jobs/mod.rs"), "CPU request type",
+            "WorkRequest::MemoryCommitment(request)", "baby_bear::memory::run(",
+            "WorkRequest::Proof(request)", "WorkResult::Proof(baby_bear::proof::run(")
+    proof = source("cpu_execution_prover/src/jobs/baby_bear/proof.rs")
+    require(proof.count("prove_configured_with_gkr_with_storage_and_backend::<") == 1, "CPU proof call count")
+    ordered(proof, "CPU proof mode",
+            "let proof = prove_configured_with_gkr_with_storage_and_backend::<",
+            "Blake2sTranscript,", "OperationMode::MultipleChunks,", "ProofResult { batch_id, circuit_type, sequence_id,")
+    ordered(source("program_prover/src/proof_assembly.rs"), "program proof assembly",
+            "result .circuit_families_proofs .into_iter() .map(|(family_idx, proofs)| (family_idx as u32, proofs))",
+            "let proof = ProgramProof { riscv_proofs,", "inits_and_teardown_proofs: result.inits_and_teardowns_proofs,",
+            "delegation_proofs: result.delegation_proofs,", "pow_challenge: result.pow_challenge,")
+    print("PASS standard recursion loop, CPU cache and replay dispatch, sequence counts and proof assembly")
+
+
 def check_search(source, ordered):
     """Pin prover search sites. Source order does not establish a runtime attempt count."""
     for kind in ("unified", "unrolled"):
@@ -415,22 +494,41 @@ def check_search(source, ordered):
     ordered(source("execution_prover/src/prover/baby_bear/mod.rs"), "host memory mode",
             "mod proof_artifacts;", "use crate::upstream::{ Blake2sTranscript,",
             "use verifier_common::MEMORY_DELEGATION_POW_BITS;")
-    ordered(source("execution_prover/src/prover/baby_bear/proof_artifacts.rs"), "execution memory work",
+    artifacts = source("execution_prover/src/prover/baby_bear/proof_artifacts.rs")
+    require(artifacts.count("Blake2sTranscript::search_pow_for_memory(") == 1, "memory search site count")
+    ordered(artifacts, "execution memory work",
             "fn derive_proof_artifacts(", "let all_challenges_seed = match execution_kind {",
-            "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(", "fs_transform_unified(",
-            "let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else { Blake2sTranscript::search_pow(",
-            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, ) .1 };",
+            "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(",
+            "inits_and_teardowns_memory_caps.is_empty()", "fs_transform_unified(",
+            "let pow_challenge = if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else {",
+            "Blake2sTranscript::search_pow_for_memory(",
+            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, || {",
+            "circuit_families_memory_caps .values() .chain(delegation_circuits_memory_caps.values()) "
+            ".try_fold(inits_and_teardowns_memory_caps.len(), |total, sequences| { "
+            "total.checked_add(sequences.len()) }) }, ) .1 };",
             "GKRExternalChallenges::<BF, EF>::"
             "draw_from_blake_transcript_seed( all_challenges_seed, MEMORY_DELEGATION_POW_BITS, pow_challenge, );",
+            "for (family_idx, per_seq) in circuit_families_memory_caps.iter()",
+            "for (sequence_id, caps) in per_seq.iter().enumerate()", "(CircuitType::Unrolled(circuit_type), sequence_id)",
+            "for (sequence_id, caps) in inits_and_teardowns_memory_caps.iter().enumerate()",
+            "CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns), sequence_id,",
+            "for (delegation_type, per_seq) in delegation_circuits_memory_caps.iter()",
+            "for (sequence_id, caps) in per_seq.iter().enumerate()", "(CircuitType::Delegation(delegation_type), sequence_id)",
             "fn prove(", "self.derive_proof_artifacts(binary_key, &commit_ticket);", "self.prove_inner(",
-            "fn commit_memory_and_prove(", "self.derive_proof_artifacts(binary_key, &memory_commitment);",
+            "fn commit_memory_and_prove(", "self.commit_memory_inner(", "nd_wrapper.into_replay_source();",
+            "self.derive_proof_artifacts(binary_key, &memory_commitment);",
             "self.prove_inner(")
-    ordered(source("prover/src/gkr/prover/mod.rs"), "multi-chunk lookup work",
+    gkr = source("prover/src/gkr/prover/mod.rs")
+    require(gkr.count("::transcript::pow::lookup_scope()") == gkr.count("::transcript::pow::whir_scope()") == 1,
+            "CPU lookup and WHIR scope sites")
+    ordered(gkr, "multi-chunk lookup work",
             "<TR as ::transcript::Transcript<F, E>>::commit_initial_u32(&transcript_input);",
             "prover_config.lookup_challenges_pow_bits::<_, _, TR>(compiled_circuit);",
-            "OperationMode::MultipleChunks =>",
+            "OperationMode::MultipleChunks => { let _work = ::transcript::pow::lookup_scope();",
             "draw_random_field_els_with_pow::<F, E, TR>( &mut seed, 2, lookup_challenges_pow_bits, worker, );",
-            "OperationMode::SingleChunk")
+            "(lookup_challenges_pow_nonce, challenges.try_into().unwrap()) } OperationMode::SingleChunk",
+            "let whir_work = ::transcript::pow::whir_scope(); let whir_proof = whir_fold::<",
+            "pool, worker, ); drop(whir_work);")
     ordered(source("prover/src/gkr/prover/transcript_utils.rs"), "lookup seed", "fn draw_random_field_els_with_pow<",
             "TR::draw_random_field_elements_with_pow(&*seed, pow_bits, &mut all_challenges, worker); *seed = new_seed;",
             "(pow_challenge, all_challenges)")
@@ -445,8 +543,16 @@ def check_search(source, ordered):
     require(search.count("audit::passing_candidate(") == 1, "CPU passing candidate count site")
     ordered(search, "CPU serial and worker search",
             "BLAKE2S_NO_RESULT: u64 = u64::MAX;", "BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;",
+            "impl Drop for WorkScope", "ROLE.set(self.previous);",
+            "pub fn lookup_scope()", "ROLE.replace(Role::Lookup)",
+            "pub fn whir_scope()", "ROLE.replace(Role::Whir)",
+            "fn start(", "if index == log.limit { log.truncated = true; return; }",
+            "log.starts.push(Start {", "caller: std::thread::current().id(),", "workers: worker.num_cores,",
+            "let role = role();", "starts[index].role = role;",
             "if let Some(log) = ACTIVE.lock().unwrap().as_mut() { "
-            "if log.events.len() == log.limit { log.truncated = true; } else { log.events.push(event()); }",
+            "if log.events.len() == log.limit { log.truncated = true; } else {",
+            ".find(|s| s.caller == caller && s.report.is_none())",
+            "s.verification = Some(log.events.len())", "s.report = Some(log.events.len())", "log.events.push(event);",
             "impl Drop for Reset", "ACTIVE.lock().unwrap().take();", "pub fn capture<T>(",
             "if slot.is_some() { return Err(CaptureError::Busy); } let before = snapshots();",
             "limit: max_events,", "let _reset = Reset; let value = run();",
@@ -458,7 +564,27 @@ def check_search(source, ordered):
             "counts[*bits as usize].verifications += 1,", "before.iter().zip(after).zip(counts)",
             *(f"end.{k}.checked_sub(start.{k}) != Some(c.{k})" for k in
               ("candidates", "passing_candidates", "verifications")),
-            "return Err(CountMismatch);", "let report = Search { bits, prefixes, passing_nonces, winner, }; "
+            "return Err(CountMismatch);",
+            "attempts.lookups > self.lookups || attempts.memory.len() > self.programs",
+            ".try_fold(self.components, |left, m| left.checked_sub(m.components)) .is_some()",
+            "pub fn capture_checked<T>(", "let attempts = log.checked_attempts()?;",
+            "if !quota.fits(&attempts) { return Err(AttemptError::OverBudget); } Ok((value, attempts))",
+            "fn position(", "let chunk = nonce / size;",
+            "(chunk % workers) as usize, (chunk / workers) * size + nonce % size,",
+            "fn issued(", "index < self.prefixes[worker]", "pub fn checked_attempts(",
+            "for s in &self.starts", "s.report.ok_or(Incomplete)?", "s.verification.ok_or(Incomplete)?",
+            "seed != &s.seed", "check >= end", "nonce == report.winner", "finalizers[check] = true;",
+            "1..=Worker::MAX_WORKER_SIZE", "report.prefixes.len() != workers",
+            "report.passing_nonces.len() != workers", "report.passing_nonces.contains(&Some(report.winner))",
+            "worker != i || k.checked_add(1) != Some(report.prefixes[i])",
+            "Role::Lookup if serial => attempts.lookups += 1,", "Role::Whir => attempts.whir += 1,",
+            "Role::Memory(Some(components)) if s.bits == 19 && components > 0",
+            "attempts.memory.push(MemoryAttempt", "_ => return Err(InvalidRole),",
+            "roles.insert(s.seed.0, tag).is_some_and(|old| old != tag)",
+            "for (i, event) in self.events.iter().enumerate()", "if !finalizers[i]",
+            ".get(&(seed.0, *bits))", "logs.iter().any(|r| r.issued(*nonce))",
+            "return Err(UnmatchedVerification);", "if reports != self.starts.len()",
+            "let report = Search { bits, prefixes, passing_nonces, winner, }; "
             "push(|| Event::Search { seed: *seed, report: report.clone(), }); LAST_SEARCH.set(Some(report));",
             "passing_candidates: PASSING_CANDIDATES[pow_bits as usize].load(Relaxed),",
             "fn candidate(", "increment(&CANDIDATES[pow_bits as usize]);",
@@ -466,7 +592,11 @@ def check_search(source, ordered):
             "fn verification<const REDUCED_ROUNDS: bool>", "if !REDUCED_ROUNDS",
             "increment(&VERIFICATIONS[pow_bits as usize]); "
             "push(|| Event::Verification { seed: *seed, nonce, bits: pow_bits, });",
-            "fn search_pow(", "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
+            "fn search_pow(", "audit::start(seed, pow_bits, worker, || ROLE.get());",
+            "Self::run_pow(seed, pow_bits, worker)", "fn search_pow_for_memory(",
+            "audit::start(seed, pow_bits, worker, || Role::Memory(_components()));",
+            "Self::run_pow(seed, pow_bits, worker)", "fn run_pow(",
+            "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
             "if pow_bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros() { "
             "return Self::search_pow_serial_from_prepared(", "Self::search_pow_parallel_from_prepared(",
             "base_input[..BLAKE2S_DIGEST_SIZE_U32_WORDS].copy_from_slice(&seed.0);",
