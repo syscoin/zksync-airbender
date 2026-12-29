@@ -507,7 +507,7 @@ pub mod audit {
             let mut searches = Vec::with_capacity(self.starts.len());
             // checked_chain validated each Begin/Committed/Finish triple
             // and the single trailing Verified marker.
-            for (program, stage) in self.markers.chunks_exact(3).enumerate() {
+            for (program, stage) in self.markers.as_chunks::<3>().0.iter().enumerate() {
                 for start in &self.starts[stage[0].0..stage[2].0] {
                     let index = start.report.ok_or(AttemptError::Incomplete)?;
                     let Event::Search { report, .. } = &self.events[index] else {
