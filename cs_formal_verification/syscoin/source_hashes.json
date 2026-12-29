@@ -103,7 +103,7 @@
   "tools/gkr_verifier/full_statement_verifiers/ethproofs_soundcalc/fsv_unrolled_recursion_layer_sec_152_blake2_with_compression.elf": "ab6df03ab163c8fa979690bd5572bea80552f052b3ce1905abdf171ef10c9aac",
   "transcript/Cargo.toml": "b15887555ca880f43259d23de84fe8ffeacce9469bec8ff21a79af7b1f9002d7",
   "transcript/src/blake2s.rs": "1ec16cc5e16c532a1ef0a87bb4775c983d7aeaa120dea6307166e396d5c8d323",
-  "transcript/src/pow.rs": "367c03af792b169e6ff7c9e763e33dec001095b271b9b6a387456cd8ba5a5743",
+  "transcript/src/pow.rs": "952b290e1f9224c9ac1160e6ae9ce3dff37977b311a0569ffc104fbf0ebd56e6",
   "transcript/src/pow_chain.rs": "e22585dc2ae727fe70dcf264b3e12650b1bab694bf36025d4905e3c21c154c31",
   "verifier/src/generated/add_sub_lui_auipc_mop/native140/constants.rs": "89d6e9f11e92e9977a921837736855f517f79bc2b8cfda3149930e9415bdcaf2",
   "verifier/src/generated/add_sub_lui_auipc_mop/native140/gkr.rs": "991f0a35c89954d669c7ed7523ad3d8764b65773df49fe78385187f950b3258d",

@@ -712,7 +712,7 @@ def check_search(source, ordered):
             "{ return Err(InvalidChain); } total += proof.lookups.len(); cursor = *next; } "
             "if cursor != *end || total != *components { return Err(InvalidChain); } Ok(attempts)",
             "pub fn checked_inventory(", "let attempts = self.checked_chain(quota)?;",
-            "self.markers.chunks_exact(3).enumerate()", "for start in &self.starts[stage[0].0..stage[2].0]",
+            "self.markers.as_chunks::<3>().0.iter().enumerate()", "for start in &self.starts[stage[0].0..stage[2].0]",
             "slot: start.job,", "prefixes: report.prefixes.clone(),",
             "passed: report.passing_nonces.iter().map(Option::is_some).collect(),",
             "winner: report.position(report.winner).0,", "counts: self.counts, searches,",
