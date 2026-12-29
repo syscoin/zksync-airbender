@@ -1057,6 +1057,7 @@ fn prove_configured_with_gkr_impl<
         let (lookup_challenges_pow_nonce, [lookup_alpha, lookup_additive_part]) =
             match operation_mode {
                 OperationMode::MultipleChunks => {
+                    let _work = ::transcript::pow::lookup_scope();
                     let (lookup_challenges_pow_nonce, challenges): (u64, Vec<E>) =
                         draw_random_field_els_with_pow::<F, E, TR>(
                             &mut seed,
@@ -1696,6 +1697,7 @@ fn prove_configured_with_gkr_from_forward_eval<
     // proximity polynomial is accumulated from the base-layer columns inside
     // `whir_fold`, which consumes the GKR storage
     let t_whir = std::time::Instant::now();
+    let whir_work = ::transcript::pow::whir_scope();
     let whir_proof = whir_fold::<F, E, T, TR, B, GB>(
         mem_oracle,
         mem_polys_claims,
@@ -1714,6 +1716,7 @@ fn prove_configured_with_gkr_from_forward_eval<
         pool,
         worker,
     );
+    drop(whir_work);
     println!("[timing] whir_fold total: {:.3?}", t_whir.elapsed());
 
     let [read_set_computed, write_set_computed] = final_explicit_evaluations
