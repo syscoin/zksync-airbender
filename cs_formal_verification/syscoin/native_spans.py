@@ -656,7 +656,7 @@ def check_search(source, ordered):
             "if *end != self.starts.len() || *events != self.events.len() || self.jobs != attempts.lookups "
             "|| *programs < 4 || *programs != attempts.memory.len() || *components != attempts.lookups "
             "|| stages.len() != programs.checked_mul(3).ok_or(InvalidChain)? { return Err(InvalidChain); }",
-            "for (i, stage) in stages.chunks_exact(3).enumerate()",
+            "for (i, stage) in stages.as_chunks::<3>().0.iter().enumerate()",
             "[(first, _, Begin(tag)), (caps, before, Committed(bins)), (next, after, Finish(proof))]",
             "if *tag != chain::Stage::at(i) || *first != cursor || first != caps "
             "|| proof.inherited != (i != 0).then_some((i, total)) { return Err(InvalidChain); }",
