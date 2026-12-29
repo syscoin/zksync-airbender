@@ -1790,6 +1790,31 @@
     "Ports.valid",
     "clean_coverage"
   ],
+  "NativeNonceRequests": [
+    "requests_length",
+    "requests_le",
+    "requests_values",
+    "mem_requests",
+    "requests_prefix",
+    "requests_reordered"
+  ],
+  "NativeNonceSchedule": [
+    "cpu_capacity",
+    "cpu_chunk",
+    "serial_iff",
+    "parallel_iff",
+    "cpu_coordinate",
+    "parallel_bound",
+    "chunkSteps_range",
+    "lane_offset",
+    "counter_prefix",
+    "chunk_iff",
+    "grid_iff",
+    "grid_coordinate",
+    "candidate_lt",
+    "length_candidates",
+    "length_le"
+  ],
   "NativePacing": [
     "Limit.thenBind",
     "Limit.read",
@@ -1970,6 +1995,47 @@
   "NativeSameTrace": [
     "Partition.identical"
   ],
+  "NativeSearchAudit": [
+    "split_runs",
+    "metered_140",
+    "retry_limits"
+  ],
+  "NativeSearchMeter": [
+    "debit",
+    "reread",
+    "funded",
+    "coverage",
+    "prefix_paid",
+    "same"
+  ],
+  "NativeSearchProjection": [
+    "probe_work",
+    "reveal_eq",
+    "projected",
+    "projected_run",
+    "fixed_hash",
+    "selected_memory",
+    "logged"
+  ],
+  "NativeSearchSelection": [
+    "selected",
+    "per_request",
+    "selected_bound",
+    "step",
+    "fits",
+    "first_hit",
+    "tape",
+    "table_bound",
+    "shared",
+    "example_cost",
+    "example_bound"
+  ],
+  "NativeSearchWork": [
+    "residual_value",
+    "linear_budget",
+    "scaled",
+    "work_140"
+  ],
   "NativeSettlement": [
     "deriveRoot",
     "fromHistory",
@@ -2059,6 +2125,8 @@
     "rounding",
     "examples",
     "rounded",
+    "shared_cost",
+    "shared_units",
     "shared_140"
   ],
   "NativeStreamBlake": [

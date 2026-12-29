@@ -11,6 +11,93 @@ The [upstream scope](../docs/VERIFICATION_STATUS.md) still applies. No result
 here derives a full execution or security guarantee from acceptance of a
 production proof.
 
+## What a prover can choose by searching nonces
+
+The prover can inspect multiple passing candidates and choose which one to
+submit. The memory work word and field challenges come from the same hash
+stream. The verifier checks the submitted result. It cannot infer discarded
+attempts from that nonce. Three counts have different roles.
+
+| Count | Meaning |
+| --- | --- |
+| [19 work bits](../../verifier_common/src/lib.rs#L109-L128) | The shared memory and delegation check accepts a fraction 2⁻¹⁹ of uniform work words. |
+| [201 initial WHIR queries](../../verifier/src/generated/unified_reduced_machine/native140/whir.rs#L165-L171) | The unified verifier draws this set of opening indices after its own initial work check. These indices do not repeat the memory test. |
+| [4,095 components](proofs/Budget.lean) | The receipt limits the scheduled component count. A prover can try many candidates for one component. |
+
+### Selecting any memory candidate
+
+[`Selection.shared`](proofs/NativeSearchSelection.lean) counts **any**
+passing memory trial where different read and write multisets yield equal
+products. The strategy can use all earlier replies to choose the next key
+and the trace to test at its first visit. It can continue after passing
+work, revisit keys and choose a result after seeing the entire log.
+For `q` total modeled requests the bound is
+
+`Pr[any such match] ≤ (q × 802326734462457 + overlapUnits(q)) / 2^209`.
+
+The [per-trial term](proofs/SharedCharge.lean) includes both work and a
+false product match. With a fixed budget of 524,288 requests the product
+of the trial count and that term exactly equals the conservative memory
+charge without work credit. The overlap charge rounds up to one additional
+unit. [`example_bound`](proofs/NativeSearchSelection.lean) proves the sum
+is at most 2⁻¹⁴⁰ **for this event alone**. A search averaging that many
+trials has no such deterministic limit. Charging one trial for the eventual
+winner would omit the rest of the search.
+
+[`selected_bound`](proofs/NativeSearchSelection.lean) gives the selection
+function the entire history. It can pick a reread or any earlier candidate.
+For up to 2⁶⁴ total modeled requests the probability of selecting a false
+memory match is at most `q / 2^159`, including overlap. At 2¹⁹ requests
+this gives 2⁻¹⁴⁰. At 2⁶⁴ requests it gives 2⁻⁹⁵. These are upper bounds.
+The 64-bit nonce space does not impose a global budget across different
+seeds. The preceding trial formula applies to larger budgets too.
+
+The theorem uses a uniform word-list table with an injective seed and nonce
+mapping and a fixed lookup or memory role for each key. It requires that
+the trace being tested is fixed before its first answer. If a later step
+can attach a different trace to the same key, a binding argument or a
+bound on [all selectable alternatives](#success-versus-queries) is required.
+
+### From the search to a receipt
+
+* [`Blocks.work_140`](proofs/NativeSearchWork.lean) gives a conditional
+  bound of `q / 2^140` on the wrong receipt event for the original adaptive
+  strategy. It charges every request at the largest lookup or memory rate.
+  The local event bound explicitly scales with `q`. Residual and transfer
+  costs plus overlap must fit the same scaled allowance. No assumption
+  about the prover stopping at the first success enters this theorem.
+* [`Blocks.metered_140`](proofs/NativeSearchAudit.lean) instead targets a
+  fixed 2⁻¹⁴⁰ for the whole experiment. A [proof-only meter](proofs/NativeSearchMeter.lean)
+  spends one matching scheduled slot or one retry before disclosing a fresh
+  answer. Exact repeats reuse the answer. On funded runs it reproduces the
+  original log. Any wrong acceptance on an unfunded run needs its own bound.
+  Even with only one unit of overlap and zero other residual costs, the
+  maximum scheduled allowance leaves room for 179,497 extra memory trials
+  **or** 5,662 extra worst-case lookup trials. These limits describe the
+  accounting. They predict neither a forgery nor an actual launch size.
+
+[CPU and CUDA schedules](proofs/NativeNonceSchedule.lean) enumerate logged
+predicate evaluations. The CPU model covers serial and parallel chunked
+search. The GPU model includes in-flight counter chunks and grid-stride
+prefixes. [Request encoding](proofs/NativeNonceRequests.lean) preserves
+every occurrence. [Projecting the log](proofs/NativeSearchProjection.lean)
+can hide challenges on work failure while retaining every attempted key.
+The pinned [execution prover](../../execution_prover/src/prover/baby_bear/proof_artifacts.rs#L113-L128)
+derives the memory challenge on the host. The GPU search checks here cover
+lookup work. Source checks establish the selected code sites and constants.
+A complete runtime log, the compiled feature selection, concurrency semantics,
+unrestricted hash access and the release-level reduction are still external.
+
+Run this optional archive check from the repository root.
+
+```sh
+python3 -IB cs_formal_verification/syscoin/archive_work.py fixtures/native/erc20_320.le32
+```
+
+It checks the two terminal lookup nonces (15 and 0), the memory nonce
+(327954) and all 42 external challenge words. This historical fixture
+cannot establish earlier recursive search histories or qualify a release.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
@@ -48,9 +135,9 @@ tag, every recorded visit recovers the same active reply, including rereads.
 [`native_spans.py`](native_spans.py) checks source ordering and parameters
 across 16 lookup families and two statement readers. These are syntax checks.
 
-The theorem restricts oracle access to these request streams. Applying it
-to a prover requires accounting for other hash calls, partially evaluated
-chains, test selection, seed derivation and the actual request budget.
+The shared-table theorem restricts oracle access to these request streams. Applying it
+to a prover requires accounting for other hash calls, any observations beyond
+the modeled projection, test selection, seed derivation and the actual request budget.
 The three event bounds below remain inputs. Fixed ten-round BLAKE2s has
 no proved reduction here to the uniform table. The result is classical.
 

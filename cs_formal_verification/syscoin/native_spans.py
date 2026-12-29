@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SYSCOIN. Extract exact native140 Rust spans for Lean without a second source copy."""
+"""SYSCOIN. Extract native140 Rust spans for Lean and check pinned Rust and CUDA sites."""
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -163,7 +163,7 @@ def extract(dest):
 
     def pinned(name):
         raw = (TREE / name).read_bytes()
-        require(sha256(raw).hexdigest() == pins[name], "Rust source drift in " + name)
+        require(sha256(raw).hexdigest() == pins[name], "Source drift in " + name)
         return raw
 
     check_draws(pinned)
@@ -196,6 +196,8 @@ def check_draws(pinned):
         for site in sites:
             _, found, text = text.partition(site)
             require(found, f"{label} missing or reordered {site}")
+
+    check_search(source, ordered)
 
     # The lookup path also consumes the nonce and skips word zero for zero work bits.
     shapes = json.loads((ROOT / "inputs.json").read_text())["component_shapes"]
@@ -301,6 +303,117 @@ def check_draws(pinned):
             "fn from_coeffs(", ", ".join(pairs), "fn from_coeffs_ref(",
             "<Self as FieldExtension<BabyBearField>>::from_coeffs(*coeffs)")
     print("PASS 16 lookup draws, both memory readers, nonce and work checks, digest chain and Ext6 lane order")
+
+
+def check_search(source, ordered):
+    """Pin prover search sites. Source order does not establish a runtime attempt count."""
+    for kind in ("unified", "unrolled"):
+        ordered(source(f"program_prover/src/{kind}.rs"), kind + " memory work",
+                "let pow_challenge = if permutation_argument_pow_bits > 0 {",
+                "Blake2sTranscript::<USE_REDUCED_BLAKE2_ROUNDS, BabyBearExt6>::search_pow(",
+                "&all_challenges_seed, permutation_argument_pow_bits, worker, ) .1",
+                "} else { 0 }; program_proof.pow_challenge = pow_challenge;",
+                "draw_from_blake_transcript_seed( all_challenges_seed, "
+                "permutation_argument_pow_bits as usize, pow_challenge, )")
+    ordered(source("execution_prover/src/upstream.rs"), "execution transcript", "BabyBearExt6 as EF;",
+            "type Blake2sTranscript = prover::transcript::Blake2sTranscript<USE_REDUCED_BLAKE2_ROUNDS, EF>;")
+    ordered(source("execution_prover/src/prover/baby_bear/proof_artifacts.rs"), "execution memory work",
+            "fn derive_proof_artifacts(", "let all_challenges_seed = match execution_kind {",
+            "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(", "fs_transform_unified(",
+            "if MEMORY_DELEGATION_POW_BITS == 0 { 0 } else { Blake2sTranscript::search_pow(",
+            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, ) .1 };",
+            "draw_from_blake_transcript_seed( all_challenges_seed, MEMORY_DELEGATION_POW_BITS, pow_challenge, );",
+            "fn prove(", "self.derive_proof_artifacts(binary_key, &commit_ticket);", "self.prove_inner(",
+            "fn commit_memory_and_prove(", "self.derive_proof_artifacts(binary_key, &memory_commitment);",
+            "self.prove_inner(")
+    ordered(source("prover/src/gkr/prover/mod.rs"), "multi-chunk lookup work",
+            "prover_config.lookup_challenges_pow_bits::<_, _, TR>(compiled_circuit);",
+            "OperationMode::MultipleChunks =>",
+            "draw_random_field_els_with_pow::<F, E, TR>( &mut seed, 2, lookup_challenges_pow_bits, worker, );")
+    ordered(source("prover/src/gkr/prover/transcript_utils.rs"), "lookup seed", "fn draw_random_field_els_with_pow",
+            "TR::draw_random_field_elements_with_pow(&*seed, pow_bits, &mut all_challenges, worker); *seed = new_seed;")
+    ordered(source("transcript/src/blake2s.rs"), "lookup winner", "fn draw_random_field_elements_with_pow",
+            "Self::search_pow(seed, pow_bits, worker);", "TranscriptState::<REDUCED_ROUNDS>::new(new_seed);",
+            'let _ = it.next().expect("transcript word"); for slot in buffer.iter_mut()')
+    ordered(source("transcript/src/pow.rs"), "CPU serial and worker search",
+            "BLAKE2S_NO_RESULT: u64 = u64::MAX;", "BLAKE2S_ROUNDS_PER_INVOCAITON: usize = 1 << 16u32;",
+            "fn search_pow(", "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
+            "if pow_bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros() { "
+            "return Self::search_pow_serial_from_prepared(", "Self::search_pow_parallel_from_prepared(",
+            "base_input[..BLAKE2S_DIGEST_SIZE_U32_WORDS].copy_from_slice(&seed.0);",
+            "let threshold = Self::pow_threshold(pow_bits);",
+            "for challenge in 0u64..(BLAKE2S_NO_RESULT - 1) { if Self::pow_challenge_matches(",
+            "return Self::finalize_pow_result(seed, challenge, pow_bits);", "AtomicU64::new(BLAKE2S_NO_RESULT)",
+            "let threshold = Self::pow_threshold(pow_bits);",
+            "pow_rounds_per_invocation = BLAKE2S_ROUNDS_PER_INVOCAITON as u64;",
+            "num_workers = worker.num_cores as u64;", "for worker_idx in 0..num_workers",
+            "for round_idx in 0..((BLAKE2S_NO_RESULT - 1) / num_workers / pow_rounds_per_invocation)",
+            "let base = (worker_idx + round_idx * num_workers) * pow_rounds_per_invocation;",
+            'cfg(feature = "deterministic_pow")] if result.load(Ordering::Relaxed) <= base { break; }',
+            'cfg(not(feature = "deterministic_pow"))] '
+            'if result.load(Ordering::Relaxed) != BLAKE2S_NO_RESULT { break; }',
+            "pow_rounds_per_invocation.min((BLAKE2S_NO_RESULT - 1) - base);",
+            "for j in 0..rounds_this_invocation { let challenge_u64 = base + j; if Self::pow_challenge_matches(",
+            'cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
+            'cfg(not(feature = "deterministic_pow"))] let _ = result.compare_exchange( '
+            'BLAKE2S_NO_RESULT, challenge_u64, Ordering::Relaxed, Ordering::Relaxed, ); return;',
+            "Self::finalize_pow_result(seed, challenge_u64, pow_bits)", "fn pow_challenge_matches(",
+            "input[BLAKE2S_DIGEST_SIZE_U32_WORDS] = challenge_u64 as u32;",
+            "input[BLAKE2S_DIGEST_SIZE_U32_WORDS + 1] = (challenge_u64 >> 32) as u32;",
+            "round_function_full_rounds(&mut state, input);",
+            "CONFIGURED_IV[0] ^ state[0] ^ state[8]; word_to_test <= threshold",
+            "fn finalize_pow_result(", "Self::verify_pow(&mut new_seed, challenge_u64, pow_bits);")
+
+    # GPU lookup only. The execution prover still derives the memory challenge on the host.
+    ordered(source("gpu/core/src/primitives/field/baby_bear.rs"), "GPU lookup lanes",
+            "type Ext6Field = BabyBearExt6;", "type E4 = Ext6Field;", "assert!(EXT_WORDS == 6")
+    ordered(source("gpu/circuit_prover/src/baby_bear/orchestration/stage1_forward.rs"), "GPU lookup work",
+            "transcript_commit_initial_chunked(&mut d_seed, chunks, stream)?;", "context.alloc(2,",
+            "prover_config.lookup_challenges_pow_bits::<BF, E4, Blake2sTranscript>(compiled_circuit);",
+            "schedule_draw_e4_challenges_with_pow( &mut d_seed, &mut d_lookup_challenges, "
+            "lookup_pow_bits, lookup_nonce_dst, context, )?;")
+    ordered(source("gpu/whir/src/baby_bear/pow.rs"), "GPU lookup winner",
+            "fn schedule_draw_e4_challenges_with_pow(", "if pow_bits > 0 {",
+            "blake2s_pow( device_seed, pow_bits, nonce_slab_dst, &mut counter[0], stream, )?; } else {",
+            "memory_set_async(nonce_slab_dst.transmute_mut::<u8>(), 0, stream)?; } }",
+            "transcript_pow_update(device_seed, &nonce_as_u32[..2], stream)?;", "let e4_words = count * EXT_WORDS;",
+            "transcript_squeeze(device_seed, &mut d_raw, stream)?;", "reduce_raw_words_to_e4(&d_raw[1..1 + e4_words],")
+    ordered(source("gpu/core/src/primitives/utils.rs"), "warp width",
+            "LOG_WARP_SIZE: u32 = 5;", "WARP_SIZE: u32 = 1 << LOG_WARP_SIZE;")
+    ordered(source("gpu/hash/src/pow.rs"), "warp steps", "fn pow_chunk_steps(", "threads = blocks as u64 * 128;",
+            "expected_per_thread = (1u64 << bits.min(63)) / threads;", "(expected_per_thread / 32).clamp(1, 32) as u32")
+    ordered(source("gpu/hash/src/blake2s/transcript.rs"), "GPU launch", "Blake2sPow, ab_blake2s_pow_kernel(",
+            "fn blake2s_pow(", "assert!((1..=32).contains(&bits_count));",
+            "memory_set_async(result.transmute_mut(), 0xff, stream)?;",
+            'if cfg!(feature = "deterministic_pow") { memory_set_async(counter.transmute_mut(), 0, stream)?;',
+            "BLOCK_SIZE: u32 = WARP_SIZE * 4;", "MultiProcessorCount", "Blake2sPowFunction::default();",
+            "max_active_blocks_per_multiprocessor(", "let num_blocks = (mpc * max_blocks) as u32;",
+            "CudaLaunchConfig::basic(num_blocks, BLOCK_SIZE, stream);", "max_nonce: u64::MAX,",
+            "chunk_steps: pow_chunk_steps(bits_count, num_blocks),", "kernel_function.launch(&config, &args)")
+    ordered(source("gpu/hash/native/hash.cu"), "GPU entry", "void ab_blake2s_pow_kernel(",
+            "pow_search(seed, bits_count, max_nonce, chunk_steps, counter, result);")
+    ordered(source("gpu/hash/native/hash.cuh"), "GPU work predicate", "ROUNDS = 10;", "STATE_SIZE = 8;",
+            "void pow_search(", "digest_mask = 0xffffffff << 32 - bits_count;", "m_u64[i] = seed[i];",
+            "m_u64[STATE_SIZE / 2] = nonce;", "compress<true>(state, t, m_u32, STATE_SIZE + 2);",
+            "return !(state[0] & digest_mask);",
+            "pow_search_detail::search<pow_search_detail::COUNTER_SEARCH, true, false>")
+    ordered(source("gpu/hash/native/pow_search.cuh"), "GPU counter and grid search",
+            "#ifdef AB_DETERMINISTIC_POW constexpr bool COUNTER_SEARCH = true; "
+            "#else constexpr bool COUNTER_SEARCH = false;",
+            "STOP = u64{1} << 63;", "if constexpr (COUNTER)", "lane = threadIdx.x & 31;",
+            "if (predicate(nonce)) { atomicMin(result_ptr,", "hit = true;",
+            "chunk = static_cast<u64>(chunk_steps) * 32;",
+            "if (lane == 0) index = atomicAdd(counter_ptr, 1ull);", "index = __shfl_sync(0xffffffffu, index, 0);",
+            "start = index * chunk; if (index >= STOP || __umul64hi(index, chunk) != 0 || start >= max_nonce) return;",
+            "limit = max_nonce - start;", "if (FULL_CHUNK && limit >= chunk)",
+            "step < chunk_steps; step++) try_nonce(start + step * 32 + lane);",
+            "offset = step * 32 + lane; if (offset < limit) try_nonce(start + offset);",
+            "if (__any_sync(0xffffffffu, hit)) { if (lane == 0) "
+            "atomicMax(counter_ptr, static_cast<unsigned long long>(STOP)); return;",
+            "nonce = threadIdx.x + blockIdx.x * blockDim.x; stride = blockDim.x * gridDim.x;",
+            "while (nonce < max_nonce) { if (predicate(nonce)) { atomicCAS(result_ptr, UINT64_MAX,",
+            "if (published() != UINT64_MAX) return;", "nonce += stride;")
+    print("PASS CPU memory and lookup search sites, GPU lookup launch and both CUDA search branches")
 
 
 def check_layout(data):
