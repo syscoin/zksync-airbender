@@ -179,7 +179,33 @@ def main():
         p.add_argument(option, dest=profile, type=Path, action="append", nargs=3,
                        metavar=("NC4", "REGISTERS", "CARRIER"), default=[],
                        help=f"compare {profile} NC4 bytes with 16 return words and the typed carrier")
+        p.add_argument(option + "-stream", dest=profile + "_stream", type=Path, action="append",
+                       nargs=5, metavar=("LE32", "NC4", "REGISTERS", "COUNTS", "CARRIER"), default=[],
+                       help=f"compare the full {profile} LE32 and NC4 returns including tagged counts")
+    p.add_argument("--archive-probes", action="append", nargs=3, default=[],
+                   metavar=("ROLE", "PREFIXES", "PACKETS"),
+                   help="check a fresh terminal search by role, comma-separated counts and raw file")
     args = p.parse_args()
+    packets = []
+    for role, counts, path in args.archive_probes:
+        items = counts.split(",")
+        if (role not in ("memory", "unified", "blake") or len(items) > 192 or
+                (role != "memory" and len(items) != 1) or
+                any(not re.fullmatch("[0-9]{1,20}", item) for item in items)):
+            p.error("Expected a terminal role and one prefix length per active worker")
+        total = sum(map(int, items))
+        raw = Path(path).resolve(strict=True)
+        if total == 0 or raw.stat().st_size != 20 * total:
+            p.error("Expected one 20-byte packet per candidate")
+        packets.append((role, counts, raw, len(items)))
+    streams = []
+    for mode in ("release", "archive"):
+        for files in getattr(args, mode + "_stream"):
+            full, wire, registers, counts, carrier = (f.stat().st_size for f in files)
+            if not (4 <= full <= 2**21 and full % 4 == 0 and 9 <= wire <= 2**21 and
+                    (registers, counts, carrier) == (64, 16, 33)):
+                p.error("Expected full LE32, NC4 and 64, 16 and 33 bytes of return data")
+            streams.extend([mode, *(f.resolve() for f in files)])
     replays = []
     for mode in ("release", "archive"):
         for wire, registers, carrier in getattr(args, mode):
@@ -254,6 +280,16 @@ def main():
         print(run(["lean", "-j1", "-DwarningAsError=true", "--run", ROOT / "inspect_anchors.lean",
                    ROOT.parent.parent / "full_statement_verifier/src/native_sidecar"],
                   cwd=workspace, env=env), end="", flush=True)
+        for role, counts, path, workers in packets:
+            print(run([sys.executable, "-IB", ROOT / "check_probes.py", role, str(workers), path]),
+                  end="", flush=True)
+            print(run(["lean", "-j1", "-s65536", "-DwarningAsError=true", "--run",
+                       ROOT / "inspect_probes.lean", ROOT.parent.parent / "fixtures/native/erc20_320.le32",
+                       path, role, counts], cwd=workspace, env=env), end="", flush=True)
+        if streams:
+            print(run(["lean", "-j1", "-s1048576", "-DwarningAsError=true", "--run",
+                       ROOT / "inspect_stream.lean", *streams], cwd=workspace, env=env),
+                  end="", flush=True)
         if replays:
             print(run(["lean", "-j1", "-s524288", "-DwarningAsError=true", "--run",
                        ROOT / "inspect_nc4.lean", *replays], cwd=workspace, env=env),

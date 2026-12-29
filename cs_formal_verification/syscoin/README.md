@@ -618,6 +618,74 @@ total mass alone matches. The local tree and independent enumeration give
 identical counts for every transcript event in this example. Its adapter
 is inactive, so this test makes no claim about successful production runs.
 
+### What the execution checks establish
+
+* [LayoutRead](proofs/NativeWorkLayoutRead.lean) checks a flat stream
+  against a separate traversal of the memory columns. The production
+  extractor must still supply authentic layouts, columns and attachment
+  to each tested request.
+* [ProbePacket](proofs/NativeWorkProbePacket.lean) checks little-endian
+  packets, per-worker order, BLAKE2s results, stopping at the first
+  local success and the supplied prefix lengths. The packet projection
+  omits the winner selection and subsequent reads.
+* [WorkerProgress](proofs/NativeWorkWorkerProgress.lean) proves the
+  adaptive invariant for a single search with serialized block polling
+  and immediate publication. A delayed concurrent run needs its own
+  correspondence argument.
+* [StageBinding](proofs/NativeWorkStageBinding.lean) checks GKR words
+  and their chaining digests at indexed positions. The placement,
+  original claim and reference evaluations must come from the computation.
+* [WhirLists](proofs/NativeWorkWhirLists.lean) relates a consistent
+  member of a pre-query list to the first shift discrepancy. Opening
+  authentication, proximity and uncovered cases still require evidence.
+* [ResidualBudget](proofs/NativeWorkResidualBudget.lean) derives a bound
+  on the union of residual events from local prices for fresh answers,
+  cached answers and stops. No numerical release prices follow without
+  the local inequalities.
+* [OptimalSwitch](proofs/NativeWorkOptimalSwitch.lean) computes the
+  least directed excess from fixed and ideal ticket histograms, retaining
+  rejections in both populations. Production distributions and a successful
+  check with the actual exception count remain necessary.
+* [ReleaseStream](proofs/NativeWorkReleaseStream.lean) checks full LE32
+  expansion, output words, tagged counts and typed carrier. Registered
+  identity and batch comparison are separate from common replay.
+* [ReleaseChecks](proofs/NativeWorkReleaseChecks.lean) exercises the
+  joint bound with two synthetic external rows, a discarded probe and
+  rejection. Neither caller can publish.
+
+#### Comparing native returns
+
+From the repository root, the [exporter](../../prover_pipeline/examples/ff09_readback.rs)
+runs direct unified and NC4 verification and requires equality of all
+16 output and four counter words. Use a new directory for each run.
+
+```sh
+cargo run --locked -p prover_pipeline --example ff09_readback -- fixtures/native/erc20_320.le32 /tmp/ff09-readback
+```
+
+For the archive, append these optional arguments to the supplemental
+checker from the Lean workspace. The packet example above produces the
+single-worker memory input. The LE32 fixture and packet checker bind the
+same public archive. Supply the ordered per-worker counts as a comma-separated
+argument for a parallel search.
+
+```sh
+python3 -IB ../syscoin/check.py . --kernel \
+  --archive-probes memory 327955 /tmp/ff09-probes.bin \
+  --archive-sidecar-stream ../../fixtures/native/erc20_320.le32 \
+  /tmp/ff09-readback/wire.nc4 /tmp/ff09-readback/registers.bin \
+  /tmp/ff09-readback/counts.bin /tmp/ff09-readback/computed-carrier.bin
+```
+
+[The full comparison](inspect_stream.lean) checks 351,541 archive words
+and 1,272,278 NC4 bytes. The historical identity differs from the registered
+identity. For a release use `--sidecar-stream` with the actual full input,
+deployed NC4 bytes, output, counts and independently obtained typed carrier.
+It requires the registered identity. A locally computed carrier cannot
+establish settlement provenance. The comparison alone cannot establish
+the target batch, active parent state, earlier execution history or
+correspondence of a deployed executable to the model.
+
 ## Shared hash queries and the FF09 budget
 
 [`Blocks.shared_140`](proofs/NativeStreamAudit.lean) bounds the fraction
