@@ -584,6 +584,31 @@ def check_chain(source, ordered, pipeline):
 def check_cpu_pipeline(source, ordered):
     """Check the standard program loop and the two paths into the CPU proof queue."""
     pipeline = source("prover_pipeline/src/lib.rs")
+    ordered(pipeline, "CPU dispatch inputs and assembled counts",
+            "work_dispatch::begin(&request);", "let ProveRequest {", "} = request;",
+            "self.handles[&handle_key(kind, machine, bin, text)]",
+            "self.prover.commit_memory_and_prove(", "FlatResponsesSource::new_with_reads(nd_words),",
+            "program_prover::assemble_program_proof(&artifacts, result);",
+            "work_dispatch::finish(|| {", "proof.riscv_proofs.values().map(Vec::len).sum(),",
+            "proof.delegation_proofs.values().map(Vec::len).sum(),",
+            "pub fn prove_words_with_dispatches(",
+            "work_dispatch::capture(batch_id, quota.programs, max_words, || {",
+            "self.prove_words_with_transcript(batch_id, input_words, limits, quota)?;",
+            "let frames = result.1.history.frames.len();", "Ok((result, frames))",
+            "Ok(work_dispatch::Evidence {", "config: self.config.clone(),", "artifact,", "trace,", "steps,", "calls,")
+    ordered(source("prover_pipeline/src/work_dispatch.rs"), "private CPU dispatch bounds",
+            "pub fn header(", "i.batch as u32,", "(i.batch >> 32) as u32,", "tag,",
+            "self.machines.try_into().ok()?,", "self.delegations.try_into().ok()?,",
+            "i.bin.len().try_into().ok()?,", "i.text.len().try_into().ok()?,", "i.nd.len().try_into().ok()?,",
+            "fn begin(", "self.pending.is_some()", "self.calls.len() >= self.max_calls",
+            "req.batch_id != self.batch", "req.profile != ProofProfile::Standard",
+            "(req.kind, req.machine) != allowed", "self.remaining.checked_sub(len)?;",
+            "bin: req.bin.to_vec(),", "text: req.text.to_vec(),", "nd: req.nd_words.clone(),",
+            "let input = self.pending.take()?;", "self.calls.push(Call {",
+            "self.failed || self.pending.is_some() || frames < 4 || frames != self.calls.len()",
+            ".enumerate().skip(3)", "(call.machines == 1 && call.delegations == 1) != (i + 1 == frames)",
+            "s.failed = true", "pub(super) fn capture", "CURRENT.with_borrow(Option::is_some)",
+            "let _reset = Reset;", "let (value, frames) = f()?;", ".checked(frames)?;")
     require(pipeline.count("work_history::finish(") == 4, "one history frame per stage")
     ordered(pipeline, "FF09 launch observations",
             "record_work(&new_proof, true);", "new_proof.set_recursion_chain(&state.chain);",

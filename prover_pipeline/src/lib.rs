@@ -27,6 +27,8 @@
 mod artifact;
 mod guests;
 #[cfg(feature = "pow_audit")]
+pub mod work_dispatch;
+#[cfg(feature = "pow_audit")]
 pub mod work_history;
 #[cfg(feature = "pow_audit")]
 pub mod work_schedule;
@@ -438,6 +440,8 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
     }
 
     fn prove(&mut self, request: ProveRequest<'_>) -> (ProgramProof, Setups) {
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::begin(&request);
         let ProveRequest {
             batch_id,
             bin,
@@ -466,6 +470,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
         );
         let artifacts = self.prover.program_artifacts(&handle, profile);
         let (proof, setups) = program_prover::assemble_program_proof(&artifacts, result);
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::finish(|| {
+            (
+                proof.riscv_proofs.values().map(Vec::len).sum(),
+                proof.delegation_proofs.values().map(Vec::len).sum(),
+            )
+        });
         (proof, setups)
     }
 
@@ -1346,6 +1357,35 @@ impl ProgramProver {
             .filter(|s| !s.words().is_empty())
             .ok_or("missing CPU transcript")?;
         Ok((artifact, trace, log))
+    }
+
+    /// Keep private program images and tapes as submitted to the CPU, in
+    /// addition to the complete transcript capture. The storage limit counts
+    /// u32 words across all three vectors of every request, including repeats.
+    /// Use a fresh reservation, just as for the other in-memory audit methods.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_dispatches(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+    ) -> Result<work_dispatch::Evidence, String> {
+        let ((artifact, trace, steps), calls) =
+            work_dispatch::capture(batch_id, quota.programs, max_words, || {
+                let result =
+                    self.prove_words_with_transcript(batch_id, input_words, limits, quota)?;
+                let frames = result.1.history.frames.len();
+                Ok((result, frames))
+            })?;
+        Ok(work_dispatch::Evidence {
+            config: self.config.clone(),
+            artifact,
+            trace,
+            steps,
+            calls,
+        })
     }
 
     #[cfg(feature = "pow_audit")]

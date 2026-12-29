@@ -536,6 +536,15 @@ This proves a conditional implication. It supplies neither the numerical
 hash comparison nor a production witness for the simulation, event laws,
 residual coverage, deployment and return evidence.
 
+[LocalPrices](proofs/NativeWorkLocalPrices.lean) charges polynomial
+conditions fixed before the first read of a cell. A GKR coordinate
+reset can use the same charge when that read belongs to its marked
+stage. The WHIR calculation retains repeated query positions and
+requires nonzero correction polynomials. Late terms, changes across
+stages and uncovered events still need separate bounds. The finite
+population estimates and the guest execution implication remain
+obligations for a production application.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
@@ -1004,6 +1013,41 @@ observation ordinal, including all intervening record kinds. Preserve
 the original start table and all record boundaries. These streams do
 not supply the missing source inputs, prover states or caller choices.
 
+[WorkerRecords](proofs/NativeWorkWorkerRecords.lean) connects the
+[events](proofs/NativeWorkEventWire.lean) and
+[observations](proofs/NativeWorkObservationWire.lean) to a single
+capture. For a full worker recording, the terminal profile checks the
+start and event positions against [the suffix](proofs/NativeWorkSuffixProjection.lean).
+It additionally requires validation of the earlier worker operations
+against caller hints. A successful comparison of the last 68 calls
+alone does not check those operations. Run `inspect_workers.lean SMALL LARGE`
+in the checked Lean environment to compare the two public exports.
+The large observation stream is read in bounded chunks. This regression
+counts one outstanding issue at a time, as in the single-worker test.
+It checks record formats and ticket order. It does not recompute every
+probe or validate an execution against a deployed caller.
+
+#### Private CPU requests
+
+With `pow_audit`, callers of
+[`prove_words_with_dispatches`](../../prover_pipeline/src/lib.rs)
+can retain the complete input at each CPU dispatch alongside the
+history, transcript steps, configuration and assembled proof.
+Set a cumulative word limit for the copies of binary, text and input
+words across all calls. Treat these records as private witness material.
+They are returned in memory and are never written by the CLI.
+
+[DispatchRecord](proofs/NativeWorkDispatchRecord.lean) checks the
+[dispatch header](../../prover_pipeline/src/work_dispatch.rs) and
+payloads in order against the modeled interpreter. The eight words
+are batch ID low and high, machine tag, machine count, delegation count
+and the three lengths in words. Tags 0, 1 and 2 identify the initial
+program, reduced recursion and unified recursion. Keep each payload
+in LE32 order. Only a successful capture can supply the snapshots.
+The proof of the first request uses the interpreter's initial state
+and entire history. It assumes faithful execution, including the
+actual child encoder, source observations and settlement selection.
+
 #### Checking the statement of a one-block guest sample
 
 ```sh
@@ -1035,6 +1079,11 @@ and a limit of 677,130 failed. The general refinement proofs are checked
 by the kernel. The concrete run is an executable Lean evaluation.
 Application to a deployment requires the actual image, tape, batch
 and their authenticated relationship to the accepted proof.
+
+[SampleCrosscheck](proofs/NativeWorkSampleCrosscheck.lean) compares
+the serialized fields, CLI log and registered image independently.
+The timestamped register trace and its correspondence with the guest
+execution still require evidence.
 
 #### CPU memory columns
 
