@@ -300,6 +300,20 @@ projection. All 42 memory challenge words match. This replay measures
 only the selected terminal draws. It cannot recover the historical
 worker schedule or the earlier programs.
 
+The [full terminal replay](../../prover_pipeline/tests/pow_chain.rs)
+runs the native verifier on the same archive. It records 68 verification
+calls, including 65 WHIR checks, and reconstructs the memory and two
+lookup seeds independently. A new single-worker search for each of the
+68 inputs takes **8,389,037 candidates** in total and reproduces all
+winners. Verification alone fails the inventory check. The positive test
+uses a synthetic four-program prefix totaling 52 components, then pairs
+the archived terminal inputs with a second native verification. Only
+the terminal inputs and the inherited totals come from the archive.
+
+```sh
+RUST_MIN_STACK=268435456 cargo test --locked -p prover_pipeline --features pow_audit --test pow_chain
+```
+
 [`accepted_run`](proofs/NativeWorkSlots.lean) checks sequence keys across
 the committed caps, cached and replayed jobs, completed slots and
 decoded layer bins. It proves each prefix total and the final count,
