@@ -45,6 +45,16 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
         memory_partial_trees,
         profile,
     } = request;
+    let _job = ::prover::transcript::pow::chain::job_scope(|| {
+        use ::prover::transcript::pow::chain::Family;
+        let family = match circuit_type {
+            CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns) => Family::Standalone,
+            CircuitType::Unrolled(kind) => Family::Machine(u32::from(kind.get_family_idx())),
+            CircuitType::Delegation(kind) => Family::Delegation(kind as u32),
+            CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => unreachable!(),
+        };
+        (family, sequence_id)
+    });
     let config = precomputations.config(profile);
     let storage = whir_storage(profile, config);
     let twiddles = jobs.twiddles(1usize << config.whir_message_size_log2(), worker);
