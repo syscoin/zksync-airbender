@@ -182,6 +182,25 @@
     "storeAfter",
     "storeReadback"
   ],
+  "DelegationCoverage": [
+    "native_profiles",
+    "worker_profile",
+    "matching_iff",
+    "exactly_once",
+    "total_active",
+    "caller_clock",
+    "lookup_equation",
+    "active_nonzero",
+    "coverage",
+    "multiplicities",
+    "all_callers_fulfilled",
+    "all_workers_issued",
+    "unique_slots",
+    "no_workers_without_calls",
+    "padding_traffic",
+    "example_valid",
+    "example_coverage"
+  ],
   "DigestTable": [
     "recover",
     "link_injective",
@@ -951,6 +970,12 @@
     "checked_eval",
     "boundary_cases"
   ],
+  "NC4Init": [
+    "serial_ready",
+    "Ready.caps",
+    "Ready.same_sibling",
+    "Ready.same_walk"
+  ],
   "NC4Many": [
     "slot",
     "indexed",
@@ -1205,6 +1230,18 @@
     "arrayTable_eq",
     "arrayCache_eq"
   ],
+  "NativeAttempts": [
+    "Ledger.NativeAttempts.Action.fee_eq",
+    "Ledger.NativeAttempts.exact_split",
+    "Ledger.NativeAttempts.debit_le",
+    "Ledger.NativeAttempts.covered_fits",
+    "Ledger.NativeAttempts.schedule_price",
+    "Ledger.NativeAttempts.native_140",
+    "Ledger.NativeAttempts.residual_examples",
+    "Ledger.NativeAttempts.count_le",
+    "Ledger.NativeAttempts.partition",
+    "Ledger.NativeAttempts.classified_140"
+  ],
   "NativeBlakeAccepted": [
     "inspect",
     "inspect_all",
@@ -1352,6 +1389,14 @@
     "backed",
     "restored",
     "machine_counts"
+  ],
+  "NativeCoupling": [
+    "ff09_140",
+    "loss_example",
+    "transfer_one",
+    "split_pair",
+    "coupled_140",
+    "fund"
   ],
   "NativeEntry": [
     "carrier_count",
@@ -1729,6 +1774,12 @@
     "payload_eq",
     "match_or_collision",
     "indexed"
+  ],
+  "NativeReceiptBudget": [
+    "recover",
+    "false_acceptance",
+    "classify",
+    "receipt_140"
   ],
   "NativeRegistered": [
     "registered"

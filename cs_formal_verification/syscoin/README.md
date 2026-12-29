@@ -11,6 +11,74 @@ The [upstream scope](../docs/VERIFICATION_STATUS.md) still applies. No result
 here derives a full execution or security guarantee from acceptance of a
 production proof.
 
+## Conditional bound for a modeled NC4 receipt
+
+[`NativeReceiptBudget.receipt_140`](proofs/NativeReceiptBudget.lean) connects
+the typed index and NC4 byte model to a finite, classical fresh-trial experiment.
+The release and application predicate are fixed before the experiment. A tape
+can choose its own claim and wire. Each clean false acceptance must involve a
+boundary fault, a missing local opening, or an invalid checked application.
+The proof uses the existing counted recursion unwind. It does not assume an
+already sound chain of child proofs.
+
+Read the following obligations together before interpreting the bound.
+
+* Establish fidelity of the Rust reader, the actual cached setup, the index
+  value and carrier provenance, the pinned keys, projected invocations,
+  executable application semantics and public inputs. The theorem starts at
+  `accepted` in the model. The production binary and consensus are outside it.
+* Justify the uniform fresh-tape reduction for the concrete transcript,
+  hash domains, nonce search, sampling and adaptive choices. Repeated queries
+  need consistent responses. The [trial ledger](proofs/NativeAttempts.lean)
+  charges discarded fresh trials, including failed work candidates. It needs
+  one covered allowance on every clean branch. Final counts alone cannot
+  bound external attempts or fund a different allowance for each branch.
+* Establish the lookup layout, pole and shared memory hypotheses on each
+  attempted draw. Bound all remaining local faults, including recursive
+  openings and execution failures, within `localBound`. The theorem does
+  not derive GKR or WHIR soundness for the implementation.
+* Bound all residual errors, including the particular carrier and identity
+  binding events, projection errors and other uncovered reductions, in
+  `outside`. Charge extra trials and this residual against the same
+  `room`. A real-to-ideal distance outside this experiment must be added
+  separately or covered by an explicit coupling. There is no post-quantum
+  or unconditional end-to-end bit claim.
+
+[`NativeReceiptBudget.ff09_140`](proofs/NativeCoupling.lean) takes that
+last step conditionally. Its real experiment concerns the final selected
+receipt under the expected release. A raw FFI call alone does not implement
+that selection. A successful implementation outcome contains the identity
+and public statement and has an independent execution predicate. A successful
+result with the wrong identity or without the required execution counts as
+a failure. Rejections stay in the denominator and require no matching
+acceptance in the model. A supplied finite pairing
+must realize the real and ideal distributions for every predicate. Every
+failure of acceptance correspondence, identity, public words or semantic
+implication is charged to `couplingLoss`. The theorem proves that the
+failure fraction is at most 2⁻¹⁴⁰ if all its premises hold.
+
+The FF09 cap spends 446280248749810232250 out of 590295810358705651712
+units of 2⁻²⁰⁹. Extra trials, residual errors and the cost of moving from
+the model to the implementation share the remaining 144015561608895419462
+units. `loss_example` checks that a single further term of 2⁻¹⁴² would
+exceed that allowance. This is a budget test, not a measured error.
+Neither the required pairing nor those application-specific bounds are
+constructed here. The real release must also justify the choice of finite
+population, resource limit, transcript and any repeated submissions.
+
+[`DelegationCoverage`](proofs/DelegationCoverage.lean) is a separate
+logical ledger. Under exact memory matching and the modeled timestamp
+range query it proves positive active clocks and caller-to-worker matching
+with multiplicities. Distinct caller cycles give uniqueness. The example
+uses two active families and disabled padding. The memory reduction,
+port projection and worker computation remain premises.
+
+[`NC4Init`](proofs/NC4Init.lean) shows that fully built setup tables in
+the fixed order yield the same adaptive reads, including misses. Rust
+scheduling, publication and the node equations are separate obligations.
+The source hashes detect changes to inputs. They cannot establish semantic
+equivalence by themselves.
+
 ## Two entry points for review
 
 * [`Submission.decoded`](proofs/NativeSubmissionCheck.lean) starts with
