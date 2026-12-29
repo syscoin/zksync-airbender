@@ -199,7 +199,7 @@ open scoped Classical
 attribute [local irreducible] draws hits space Fintype.card NativeSampler.limit
 
 /-- Separate the receipt reduction from the price assigned to unchecked rows. -/
-theorem from_charges_140 {J K : Type} [Fintype J]
+theorem from_charges_units {J K : Type} [Fintype J]
     (req : J → Request) (ask : Strategy J (Reply Draw)) (q : Nat)
     (test : J → Action space)
     (finish : Log J → Input K) (executes : Log J → Digest → Prop)
@@ -216,12 +216,11 @@ theorem from_charges_140 {J K : Type} [Fintype J]
       discrepancy v key bits fallback (actual ask q finish f) (executes (calls ask q f))).card *
         2^209 ≤ d * (tables J space).card)
     (e : Nat) {o : Nat}
-    (aliases : (overlap req (modeOf ∘ test) ask q e).card * 2^209 ≤ o * Fintype.card (J → Raw))
-    (room : b + a + r + d + o ≤ target) :
+    (aliases : (overlap req (modeOf ∘ test) ask q e).card * 2^209 ≤ o * Fintype.card (J → Raw)) :
     0 < Fintype.card (Joint J e) ∧
     (sharedBad req (modeOf ∘ test) ask q e fun h =>
-      hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^140 ≤
-        Fintype.card (Joint J e) := by
+      hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^209 ≤
+        (b + a + r + d + o) * Fintype.card (Joint J e) := by
   let T := tables J space
   let U := T.filter fun f => ¬ checkedRows test (calls ask q f)
   let A := T.filter (pending ask q test finish v extra)
@@ -265,7 +264,34 @@ theorem from_charges_140 {J K : Type} [Fintype J]
       unchecked localBound) outside) transport
   have priced := switch_units req (modeOf ∘ test) ask q e bad paid aliases
   have : Nonempty NativeSampler.DrawLayout.Word := ⟨⟨0,by unfold NativeSampler.limit; decide⟩⟩
-  exact ⟨Fintype.card_pos,to_140 priced room⟩
+  exact ⟨Fintype.card_pos,priced⟩
+
+theorem from_charges_140 {J K : Type} [Fintype J]
+    (req : J → Request) (ask : Strategy J (Reply Draw)) (q : Nat)
+    (test : J → Action space)
+    (finish : Log J → Input K) (executes : Log J → Digest → Prop)
+    (v : Release) (extra : Log J → Bool)
+    {bits : Nat} {key : Boundary.Hash} (fallback : Adapter.Reader)
+    (p : Profile v key bits) {b a r d : Nat}
+    (unchecked : ((tables J space).filter fun f => ¬ checkedRows test (calls ask q f)).card *
+      2^209 ≤ b * (tables J space).card)
+    (localBound : ((tables J space).filter (pending ask q test finish v extra)).card * 2^209 ≤
+      a * (tables J space).card)
+    (outside : ((tables J space).filter (rest ask q finish v extra)).card * 2^209 ≤
+      r * (tables J space).card)
+    (transport : ((tables J space).filter fun f =>
+      discrepancy v key bits fallback (actual ask q finish f) (executes (calls ask q f))).card *
+        2^209 ≤ d * (tables J space).card)
+    (e : Nat) {o : Nat}
+    (aliases : (overlap req (modeOf ∘ test) ask q e).card * 2^209 ≤ o * Fintype.card (J → Raw))
+    (room : b + a + r + d + o ≤ target) :
+    0 < Fintype.card (Joint J e) ∧
+    (sharedBad req (modeOf ∘ test) ask q e fun h =>
+      hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^140 ≤
+        Fintype.card (Joint J e) := by
+  obtain ⟨pos,priced⟩ := from_charges_units req ask q test finish executes v extra fallback p
+    unchecked localBound outside transport e aliases
+  exact ⟨pos,to_140 priced room⟩
 
 /-- Charge overlap using the common request limit. -/
 theorem from_unchecked_140 {J K : Type} [Fintype J]
@@ -360,6 +386,7 @@ theorem fixture_units :
     extraCost 0 587200 = 471126258476354750400 ∧
     remaining < extraCost 0 587200 := by decide +kernel
 
+#print axioms from_charges_units
 #print axioms from_charges_140
 #print axioms from_unchecked_140
 #print axioms average_140

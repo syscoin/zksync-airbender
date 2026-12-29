@@ -45,6 +45,29 @@ theorem cpu_rounded (hist : Histories test trace req ask q width lookups compone
 /-- All tables, including rejected histories, use the same limits on
 the launches, the total component inventory and the worker width. The
 local fault, residual and implementation bounds remain separate inputs. -/
+theorem cpu_units
+    (hist : Histories test trace req ask q width lookups components programs)
+    (finish : Log J → Input K) (executes : Log J → Digest → Prop)
+    (v : Release) (extra : Log J → Bool)
+    {bits : Nat} {key : Boundary.Hash} (fallback : Adapter.Reader)
+    (p : Profile v key bits) {a r d : Nat}
+    (localBound : ((tables J space).filter (pending ask q test finish v extra)).card * 2^209 ≤
+      a * (tables J space).card)
+    (outside : ((tables J space).filter (rest ask q finish v extra)).card * 2^209 ≤
+      r * (tables J space).card)
+    (transport : ((tables J space).filter fun f =>
+      discrepancy v key bits fallback (actual ask q finish f) (executes (calls ask q f))).card *
+        2^209 ≤ d * (tables J space).card)
+    (e : Nat) (unique : Function.Injective req) :
+    0 < Fintype.card (Joint J e) ∧
+    (sharedBad req (modeOf ∘ test) ask q e fun h =>
+      hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^209 ≤
+        (WorkStops.CPU.allowance width lookups components programs + a + r + d +
+        cpuOverlap width lookups programs) * Fintype.card (Joint J e) :=
+  from_charges_units req ask q test finish executes v extra fallback p
+    (WorkStops.CPU.unchecked test trace req ask q hist) localBound outside transport e
+    (cpu_rounded req ask q test trace hist e unique)
+
 theorem cpu_140
     (hist : Histories test trace req ask q width lookups components programs)
     (finish : Log J → Input K) (executes : Log J → Digest → Prop)
@@ -64,10 +87,10 @@ theorem cpu_140
     0 < Fintype.card (Joint J e) ∧
     (sharedBad req (modeOf ∘ test) ask q e fun h =>
       hit v key (finish h) ∧ ¬ executes h (trial v (finish h)).claim).card * 2^140 ≤
-        Fintype.card (Joint J e) :=
-  from_charges_140 req ask q test finish executes v extra fallback p
-    (WorkStops.CPU.unchecked test trace req ask q hist) localBound outside transport e
-    (cpu_rounded req ask q test trace hist e unique) room
+        Fintype.card (Joint J e) := by
+  obtain ⟨pos,priced⟩ := cpu_units req ask q test trace hist finish executes v extra fallback p
+    localBound outside transport e unique
+  exact ⟨pos,to_140 priced room⟩
 
 /-- The example reserves a place for every worker in every memory
 launch. The final addend is available for residual and transport costs. -/
@@ -81,6 +104,7 @@ theorem cpu_example :
       559276911973744771071 = target := by decide +kernel
 
 #print axioms cpu_rounded
+#print axioms cpu_units
 #print axioms cpu_140
 #print axioms cpu_example
 end Ledger.NativeAdaptiveOracle.Blocks
