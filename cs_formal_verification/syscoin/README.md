@@ -11,6 +11,46 @@ The [upstream scope](../docs/VERIFICATION_STATUS.md) still applies. No result
 here derives a full execution or security guarantee from acceptance of a
 production proof.
 
+## Finite oracle bound for the direct adapter
+
+Start with [`Ledger.NativeAdaptiveOracle.Audit.audit_140`](proofs/NativeTableAudit.lean).
+Fix a release, a bounded adaptive strategy and a test for each key. Pick a
+uniform table of vector replies. Under the premises below, at most a 2⁻¹⁴⁰
+fraction of **all tables** give a modeled single-batch `0x67` hit without
+the required execution. Rejections stay in the denominator.
+
+* [`NativeAdaptiveOracle`](proofs/NativeAdaptiveOracle.lean) constructs the
+  pairing between tables and fresh draws. A permutation with independent
+  padding preserves both distributions, even for early stops. A first
+  query pays for its test before seeing the reply, including failed work.
+  Rereads use the original answer. The same guarantee covers the same
+  test on a reread. A test chosen after seeing the reply needs its own
+  justification.
+* [`NativeLookupTrials`](proofs/NativeLookupTrials.lean) charges denominator
+  poles and incorrect grouped weights within the lookup allowance. On a
+  clean passing call, `remaining_counts` recovers integer counts given
+  the component layout and a total below the modulus per padded tuple.
+* [`NativeMemoryTrials`](proofs/NativeMemoryTrials.lean) derives the memory
+  exception from the bounded row multisets. Outside it, passing the 19-bit
+  work check and product equality gives multiset equality. With a common
+  port projection and the trace invariants, `remaining_delegation` gives
+  caller and worker matching. Distinct caller cycles give uniqueness.
+* [`NativeReceiptMachine`](proofs/NativeReceiptMachine.lean) separates the
+  parent index hit from the bounded NC4 check on the supplied bytes.
+  [`Adapter.exact_loss`](proofs/NativeAdapterBound.lean) counts
+  the correspondence gap on the same tables. It covers hits lacking a
+  checked carrier and hits with a model-valid claim lacking execution.
+
+The audit requires one covered allowance on every clean prefix, including
+discarded fresh work. It takes three event bounds on tables. `localBound`
+covers remaining opening and application faults after the recorded checks.
+`outside` covers boundary faults and other residual events. `transport`
+covers the correspondence gap. Extra work and the latter two bounds share
+the remaining budget below. Applying this result to FF09 still requires
+the concrete hash and sampling reduction, coverage of the actual calls and
+tests, release and reader fidelity, carrier provenance, execution semantics
+and numerical proofs of the event bounds. The table construction is classical.
+
 ## Conditional bound for a modeled NC4 receipt
 
 [`NativeReceiptBudget.receipt_140`](proofs/NativeReceiptBudget.lean) connects
@@ -62,16 +102,17 @@ units of 2⁻²⁰⁹. Extra trials, residual errors and the cost of moving from
 the model to the implementation share the remaining 144015561608895419462
 units. `loss_example` checks that a single further term of 2⁻¹⁴² would
 exceed that allowance. This is a budget test, not a measured error.
-Neither the required pairing nor those application-specific bounds are
-constructed here. The real release must also justify the choice of finite
+The production pairing and application-specific bounds remain open.
+The real release must also justify the choice of finite
 population, resource limit, transcript and any repeated submissions.
 
 [`DelegationCoverage`](proofs/DelegationCoverage.lean) is a separate
 logical ledger. Under exact memory matching and the modeled timestamp
 range query it proves positive active clocks and caller-to-worker matching
 with multiplicities. Distinct caller cycles give uniqueness. The example
-uses two active families and disabled padding. The memory reduction,
-port projection and worker computation remain premises.
+uses two active families and disabled padding. `NativeMemoryTrials` supplies
+the modeled matching step above. The port projection and worker computation
+remain premises.
 
 [`NC4Init`](proofs/NC4Init.lean) shows that fully built setup tables in
 the fixed order yield the same adaptive reads, including misses. Rust

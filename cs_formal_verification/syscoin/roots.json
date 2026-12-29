@@ -1177,6 +1177,21 @@
   "NativeAcceptedTerminal": [
     "accepted_terminal_price"
   ],
+  "NativeAdapterBound": [
+    "diagonal",
+    "exact_loss",
+    "wrong_iff",
+    "table_140"
+  ],
+  "NativeAdaptiveOracle": [
+    "size",
+    "exact_count",
+    "pairing",
+    "one",
+    "exact_run",
+    "from_table",
+    "all_visits"
+  ],
   "NativeAnchorArray": [
     "fast_eq",
     "read_eq"
@@ -1711,6 +1726,28 @@
     "advanced_rounds",
     "closing"
   ],
+  "NativeLookupTrials": [
+    "hit_iff",
+    "paid_regular",
+    "paid_clean",
+    "supported",
+    "residues",
+    "exact_counts",
+    "unique_counts",
+    "fault_hit",
+    "fault_bound",
+    "from_history",
+    "no_fault"
+  ],
+  "NativeMemoryTrials": [
+    "size",
+    "charge",
+    "hit_iff",
+    "clean_rows",
+    "projected_hit",
+    "Ports.valid",
+    "clean_coverage"
+  ],
   "NativePacing": [
     "Limit.thenBind",
     "Limit.read",
@@ -1780,6 +1817,17 @@
     "false_acceptance",
     "classify",
     "receipt_140"
+  ],
+  "NativeReceiptMachine": [
+    "query",
+    "hit_iff",
+    "bounded_accept",
+    "selected",
+    "journal",
+    "returned",
+    "agrees_iff",
+    "batch_or_clash",
+    "gaps_eq"
   ],
   "NativeRegistered": [
     "registered"
@@ -1984,6 +2032,15 @@
     "Replay.pair_count",
     "Replay.completed_price",
     "Replay.measured_steps"
+  ],
+  "NativeTableAudit": [
+    "pullback",
+    "checked",
+    "remaining_counts",
+    "remaining_delegation",
+    "remaining_iff",
+    "pending_of_algebra",
+    "audit_140"
   ],
   "NativeTowerAccumulator": [
     "running",
