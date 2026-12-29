@@ -2,7 +2,11 @@
 
 use field::baby_bear::{base::BabyBearField, ext6::BabyBearExt6};
 use field::{Field, FieldExtension, PrimeField};
-use transcript::pow::audit::{capture, last_search, snapshot, CaptureError, Counts, Event, Search};
+use transcript::pow::audit::{
+    capture, capture_checked, last_search, snapshot, AttemptError, Attempts, CaptureError, Counts,
+    Event, MemoryAttempt, Quota, Search,
+};
+use transcript::pow::{lookup_scope, whir_scope};
 use transcript::{Blake2sTranscript, Seed, Transcript, TranscriptState};
 use worker::Worker;
 
@@ -70,6 +74,262 @@ fn counts_full_round_calls() {
         Event::Verification { seed: a, nonce: 0, bits: 0 },
         Event::Search { seed: b, .. },
     ] if *a == other && *b == other));
+    assert_eq!(next.checked_attempts(), Err(AttemptError::InvalidRole));
+    checked_inventory(seed, &worker);
+    check_output_gate(seed, &worker);
+    terminal_archive(&worker);
+}
+
+// Replay only the final program's lookup and memory draws. The archive
+// offsets are shared with cs_formal_verification/syscoin/archive_work.py.
+fn terminal_archive(worker: &Worker) {
+    let w: Vec<_> = include_bytes!("../../fixtures/native/erc20_320.le32")
+        .chunks_exact(4)
+        .map(|x| u32::from_le_bytes(x.try_into().unwrap()))
+        .collect();
+    assert_eq!(w.len(), 351_541);
+    assert_eq!((&w[269..271], w[186145]), (&[1, 1][..], 1));
+    let (header, tops) = (&w[227..269], &w[271..273]);
+    let unified = Full::commit_initial(&[tops, header, &w[273..657]].concat());
+    let blake = Full::commit_initial(&[header, &w[186146..186530]].concat());
+    let memory = Full::commit_initial(
+        &[
+            &w[128..227],
+            &[0; 13],
+            &[128],
+            tops,
+            &[0; 13],
+            &w[401..529],
+            &[0x7c7],
+            &[0; 15],
+            &w[186274..186402],
+        ]
+        .concat(),
+    );
+    let quota = Quota {
+        lookups: 2,
+        components: 2,
+        programs: 1,
+    };
+    let before = [19, 5, 3].map(snapshot);
+    let (nonces, attempts) = capture_checked(7, quota, || {
+        let (advanced, nonce) = Full::search_pow_for_memory(&memory, 19, worker, || Some(2));
+        let mut host = memory;
+        let mut hasher = blake2s_u32::DelegatedBlake2sState::new();
+        Full::verify_pow_using_hasher(&mut hasher, &mut host, nonce, 19);
+        assert_eq!(host, advanced);
+        let mut state = TranscriptState::<false>::from_hasher_and_seed(hasher, host);
+        let words = state.iterator().skip(1).take(42).map(|x| x % 2_013_265_921);
+        assert!(words.eq(header.iter().copied()));
+        let _scope = lookup_scope();
+        let draw = |seed, bits| {
+            Full::draw_random_field_elements_with_pow(
+                seed,
+                bits,
+                &mut [BabyBearExt6::ZERO; 2],
+                worker,
+            )
+            .1
+        };
+        (nonce, draw(&unified, 5), draw(&blake, 3))
+    })
+    .unwrap();
+    assert_eq!(nonces, (327_954, 15, 0));
+    let recorded = |i: usize| u64::from(w[i]) | (u64::from(w[i + 1]) << 32);
+    assert_eq!(
+        nonces,
+        (recorded(w.len() - 66), recorded(657), recorded(186530))
+    );
+    assert_eq!((attempts.lookups, attempts.whir), (2, 0));
+    assert_eq!(
+        attempts.memory,
+        [MemoryAttempt {
+            components: 2,
+            workers: 1
+        }]
+    );
+    for (prior, (bits, probes, checks)) in
+        before
+            .into_iter()
+            .zip([(19, 327955, 2), (5, 16, 1), (3, 1, 1)])
+    {
+        let after = snapshot(bits);
+        assert_eq!(after.candidates - prior.candidates, probes);
+        assert_eq!(after.passing_candidates - prior.passing_candidates, 1);
+        assert_eq!(after.verifications - prior.verifications, checks);
+    }
+}
+
+fn check_output_gate(seed: Seed, worker: &Worker) {
+    let quota = Quota {
+        lookups: 54,
+        components: 54,
+        programs: 5,
+    };
+    let repeat = |n| {
+        capture_checked(112, quota, || {
+            let _scope = lookup_scope();
+            for _ in 0..n {
+                Full::search_pow(&seed, 0, worker);
+            }
+            n
+        })
+    };
+    let (value, mut attempts) = repeat(54).unwrap();
+    assert_eq!((value, attempts.lookups), (54, 54));
+    assert_eq!(repeat(55), Err(AttemptError::OverBudget));
+    assert_eq!(
+        capture_checked(0, quota, || Full::search_pow(&seed, 0, worker).1),
+        Err(AttemptError::Capture(CaptureError::Truncated))
+    );
+
+    // Synthetic boundary data. Repeated launches consume separate places.
+    let memory = |components| MemoryAttempt {
+        components,
+        workers: Worker::MAX_WORKER_SIZE,
+    };
+    attempts.memory = [48, 1, 1, 2, 2].map(memory).into();
+    assert!(quota.fits(&attempts));
+    attempts.memory[0] = memory(49);
+    assert!(!quota.fits(&attempts));
+    attempts.memory[0] = memory(47);
+    attempts.memory.push(memory(1));
+    assert!(!quota.fits(&attempts));
+    assert!(!quota.fits(&Attempts {
+        memory: vec![memory(1), memory(usize::MAX)],
+        ..Attempts::default()
+    }));
+}
+
+fn checked_inventory(seed: Seed, worker: &Worker) {
+    use AttemptError::*;
+
+    // The component count is lazy, including when the audit feature is built.
+    Full::search_pow_for_memory(&seed, 0, worker, || unreachable!());
+    let other = Seed([42; 8]);
+    let (_, log) = capture(40, || {
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let _lookup = lookup_scope();
+                    for _ in 0..2 {
+                        let (_, nonce) = Full::search_pow(&seed, 5, worker);
+                        let mut replay = seed;
+                        Full::verify_pow(&mut replay, nonce, 5);
+                    }
+                });
+            }
+        });
+        let _lookup = lookup_scope();
+        {
+            let _whir = whir_scope();
+            Full::search_pow(&other, 0, worker);
+        }
+        Full::search_pow(&seed, 5, worker);
+        #[cfg(panic = "unwind")]
+        assert!(std::panic::catch_unwind(|| {
+            // Rejected but issued: the first candidate failed.
+            let mut replay = seed;
+            Full::verify_pow(&mut replay, 0, 5);
+        })
+        .is_err());
+    })
+    .unwrap();
+    let attempts = log.checked_attempts().unwrap();
+    assert_eq!((attempts.lookups, attempts.whir), (9, 1));
+    assert!(attempts.memory.is_empty());
+
+    let parallel = Worker::new_with_num_threads(2);
+    let memory = |count| {
+        capture(2, || {
+            Full::search_pow_for_memory(&seed, 19, &parallel, || count)
+        })
+        .unwrap()
+        .1
+        .checked_attempts()
+    };
+    assert_eq!(
+        memory(Some(7)).unwrap().memory,
+        [MemoryAttempt {
+            components: 7,
+            workers: 2
+        }]
+    );
+    assert_eq!(memory(None), Err(InvalidRole));
+    assert_eq!(memory(Some(usize::MAX)), Err(Overflow));
+    let (_, log) = capture(2, || {
+        Full::search_pow_for_memory(&seed, 5, worker, || Some(1))
+    })
+    .unwrap();
+    assert_eq!(log.checked_attempts(), Err(InvalidRole));
+
+    // A successful verification at another width is a separate check.
+    let (_, log) = capture(3, || {
+        let _lookup = lookup_scope();
+        let (_, nonce) = Full::search_pow(&seed, 5, worker);
+        let mut replay = seed;
+        Full::verify_pow(&mut replay, nonce, 0);
+    })
+    .unwrap();
+    assert_eq!(log.checked_attempts(), Err(UnmatchedVerification));
+
+    let lookup = || {
+        let _guard = lookup_scope();
+        Full::search_pow(&seed, 0, worker);
+    };
+    for (input, nonce, before) in [(seed, 1, false), (other, 0, false), (seed, 0, true)] {
+        let (_, log) = capture(3, || {
+            if !before {
+                lookup();
+            }
+            let mut replay = input;
+            Full::verify_pow(&mut replay, nonce, 0);
+            if before {
+                lookup();
+            }
+        })
+        .unwrap();
+        assert_eq!(log.checked_attempts(), Err(UnmatchedVerification));
+    }
+    for whir in [true, false] {
+        let (_, log) = capture(4, || {
+            lookup();
+            let _work = if whir { whir_scope() } else { lookup_scope() };
+            Full::search_pow(&seed, if whir { 0 } else { 5 }, worker);
+        })
+        .unwrap();
+        assert_eq!(log.checked_attempts(), Err(ConflictingKey));
+    }
+    let mut oversized = Worker::new_with_num_threads(1);
+    oversized.num_cores = Worker::MAX_WORKER_SIZE + 1;
+    let (_, log) = capture(2, || {
+        let _guard = lookup_scope();
+        Full::search_pow(&seed, 0, &oversized)
+    })
+    .unwrap();
+    assert_eq!(log.checked_attempts(), Err(InvalidWorkers));
+    #[cfg(panic = "unwind")]
+    {
+        let (_, log) = capture(2, || {
+            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Full::search_pow_for_memory(&seed, 19, worker, || panic!("aborted before search"))
+            }))
+            .is_err());
+            lookup();
+        })
+        .unwrap();
+        assert_eq!(log.checked_attempts(), Err(Incomplete));
+        let (_, log) = capture(3, || {
+            lookup();
+            assert!(std::panic::catch_unwind(|| {
+                let mut replay = seed;
+                Full::verify_pow(&mut replay, 0, 32);
+            })
+            .is_err());
+        })
+        .unwrap();
+        assert_eq!(log.checked_attempts(), Err(UnmatchedVerification));
+    }
 }
 
 fn exercise_calls(seed: Seed) {
