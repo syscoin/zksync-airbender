@@ -26,6 +26,8 @@
 
 mod artifact;
 mod guests;
+#[cfg(feature = "pow_audit")]
+pub mod work_schedule;
 pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
 use guests::{fsv_input, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
@@ -1241,6 +1243,20 @@ impl ProgramProver {
         max_events: usize,
         quota: audit::Quota,
     ) -> Result<(ProofArtifact, audit::Attempts), String> {
+        self.prove_words_with_inventory(batch_id, input_words, max_events, quota)
+            .map(|(artifact, inventory)| (artifact, inventory.attempts))
+    }
+
+    /// Like [Self::prove_words_checked], preserving the reconciled counters
+    /// and launch order from that exact capture. Keep worker data private.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_inventory(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Inventory), String> {
         if !matches!(self.backend, BackendImpl::Cpu(_)) {
             return Err("the work audit requires the CPU backend".into());
         }
@@ -1252,10 +1268,11 @@ impl ProgramProver {
         })
         .map_err(|e| format!("CPU work capture failed: {e:?}"))?;
         let artifact = result?;
-        let attempts = log
-            .checked_chain(quota)
+        let inventory = log
+            .checked_inventory(quota)
             .map_err(|e| format!("CPU work inventory failed: {e:?}"))?;
-        Ok((artifact, attempts))
+        work_schedule::check_widths(&inventory.searches)?;
+        Ok((artifact, inventory))
     }
 
     /// Prove `input_words` from the base layer to the configured target.
