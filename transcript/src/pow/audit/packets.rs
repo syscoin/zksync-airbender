@@ -7,6 +7,18 @@ use super::{AttemptError, Capture, Event, Search, Seed, ACTIVE};
 /// Each packet is five little-endian u32s in the Lean probe decoder's order.
 pub enum Observation {
     Start(usize),
+    Poll {
+        start: usize,
+        worker: u64,
+        base: u64,
+        observed: u64,
+    },
+    Publish {
+        start: usize,
+        worker: u64,
+        nonce: u64,
+        previous: u64,
+    },
     Probe {
         start: usize,
         packet: [u32; 5],
@@ -37,6 +49,25 @@ impl ProbeCapture {
         &self.observations
     }
 
+    /// A 19-word verification record includes the full digest before
+    /// assertion, even when the caller caught a verification failure.
+    /// Use the observation index to preserve repeated calls.
+    pub fn verification(&self, observation: usize) -> Option<[u32; 19]> {
+        let Observation::Digest { event, words } = self.observations.get(observation)? else {
+            return None;
+        };
+        let Event::Verification { seed, nonce, bits } = self.log.events.get(*event)? else {
+            return None;
+        };
+        let mut out = [0; 19];
+        out[..8].copy_from_slice(&seed.0);
+        out[8] = *nonce as u32;
+        out[9] = (*nonce >> 32) as u32;
+        out[10] = *bits;
+        out[11..].copy_from_slice(words);
+        Some(out)
+    }
+
     pub fn search(&self, start: usize) -> Option<(&Seed, &Search)> {
         match self.log.events.get(self.log.starts.get(start)?.report?)? {
             Event::Search { seed, report } => Some((seed, report)),
@@ -58,6 +89,42 @@ pub(in crate::pow) fn current() -> Option<usize> {
     log.starts
         .iter()
         .rposition(|s| s.caller == caller && s.report.is_none())
+}
+
+// Order only the observed atomics, not the intervening hashing. Logging
+// after an unlocked update could reverse two workers' publications.
+pub(in crate::pow) fn atomic(
+    launch: Option<usize>,
+    worker: u64,
+    nonce: u64,
+    publish: bool,
+    op: impl FnOnce() -> u64,
+) -> u64 {
+    let Some(start) = launch else { return op() };
+    let mut slot = ACTIVE.lock().unwrap();
+    let old = op();
+    if let Some(rec) = slot
+        .as_mut()
+        .filter(|l| !l.truncated)
+        .and_then(|l| l.recorder.as_mut())
+    {
+        rec.observations.push(if publish {
+            Observation::Publish {
+                start,
+                worker,
+                nonce,
+                previous: old,
+            }
+        } else {
+            Observation::Poll {
+                start,
+                worker,
+                base: nonce,
+                observed: old,
+            }
+        });
+    }
+    old
 }
 
 pub(in crate::pow) fn issue(index: Option<usize>, worker: u64, input: &[u32; 16]) -> Option<usize> {
@@ -125,12 +192,92 @@ pub fn capture_probes<T>(
     Ok((value, capture))
 }
 
+const BLOCK: u64 = 1 << 16;
+
+// A worker can have a live block, an unpublished success or a terminal
+// observation. The launch's shared value changes only at publication.
+#[derive(Default)]
+struct Lane {
+    until: u64,
+    success: Option<u64>,
+    done: bool,
+}
+
+struct Controls {
+    lanes: Vec<Lane>,
+    result: u64,
+    cap: u64,
+}
+
+impl Controls {
+    fn new(report: &Search) -> Self {
+        let n = report.prefixes.len();
+        let parallel = report.bits > BLOCK.trailing_zeros();
+        let cap = (u64::MAX - 1) / n as u64 / BLOCK * BLOCK;
+        Self {
+            lanes: if parallel {
+                (0..n).map(|_| Lane::default()).collect()
+            } else {
+                vec![]
+            },
+            result: u64::MAX,
+            cap,
+        }
+    }
+
+    fn poll(&mut self, worker: u64, count: u64, base: u64, observed: u64) -> Option<()> {
+        let n = self.lanes.len() as u64;
+        let l = self.lanes.get_mut(usize::try_from(worker).ok()?)?;
+        if observed != self.result
+            || l.done
+            || l.success.is_some()
+            || count != l.until
+            || count >= self.cap
+            || (count / BLOCK * n + worker) * BLOCK != base
+        {
+            return None;
+        }
+        l.done = if cfg!(feature = "deterministic_pow") {
+            observed <= base
+        } else {
+            observed != u64::MAX
+        };
+        if !l.done {
+            l.until += BLOCK;
+        }
+        Some(())
+    }
+
+    fn publish(&mut self, worker: u64, nonce: u64, previous: u64) -> Option<()> {
+        let l = self.lanes.get_mut(usize::try_from(worker).ok()?)?;
+        if l.done || l.success.take() != Some(nonce) || previous != self.result {
+            return None;
+        }
+        if cfg!(feature = "deterministic_pow") || previous == u64::MAX {
+            self.result = previous.min(nonce);
+        }
+        l.done = true;
+        Some(())
+    }
+
+    fn finished(&self, report: &Search) -> bool {
+        self.lanes.is_empty()
+            || (self.result == report.winner
+                && self
+                    .lanes
+                    .iter()
+                    .zip(&report.prefixes)
+                    .all(|(l, n)| l.success.is_none() && (l.done || *n == self.cap)))
+    }
+}
+
 impl ProbeCapture {
     // In addition to aggregate counts, require exactly the worker-local
     // schedule of the corresponding launch, up to its own first success.
     fn check(&self) -> Result<(), AttemptError> {
         use AttemptError::Incomplete;
         let mut probes: Vec<Vec<u64>> = Vec::new();
+        let mut controls = Vec::new();
         let mut digests = vec![None; self.log.events.len()];
         let mut reports = vec![None; self.log.events.len()];
         let mut winners = vec![None; self.log.starts.len()];
@@ -152,6 +299,39 @@ impl ProbeCapture {
                     }
                     let (_, report) = self.search(index).ok_or(Incomplete)?;
                     probes.push(vec![0; report.prefixes.len()]);
+                    controls.push(Controls::new(report));
+                }
+                Observation::Poll {
+                    start,
+                    worker,
+                    base,
+                    observed,
+                } => {
+                    let lane = usize::try_from(worker).map_err(|_| Incomplete)?;
+                    let count = *probes
+                        .get(start)
+                        .and_then(|ls| ls.get(lane))
+                        .ok_or(Incomplete)?;
+                    if events > self.log.starts[start].verification.ok_or(Incomplete)?
+                        || pending.contains_key(&(start, worker as u32))
+                    {
+                        return Err(Incomplete);
+                    }
+                    controls[start]
+                        .poll(worker, count, base, observed)
+                        .ok_or(Incomplete)?;
+                }
+                Observation::Publish {
+                    start,
+                    worker,
+                    nonce,
+                    previous,
+                } => {
+                    let gate = controls.get_mut(start).ok_or(Incomplete)?;
+                    if events > self.log.starts[start].verification.ok_or(Incomplete)? {
+                        return Err(Incomplete);
+                    }
+                    gate.publish(worker, nonce, previous).ok_or(Incomplete)?;
                 }
                 Observation::Probe {
                     start,
@@ -162,6 +342,11 @@ impl ProbeCapture {
                     let nonce = u64::from(lo) | (u64::from(hi) << 32);
                     let lane = worker as usize;
                     let local = lanes.get_mut(lane).ok_or(Incomplete)?;
+                    if let Some(l) = controls[start].lanes.get(lane) {
+                        if l.done || l.success.is_some() || *local >= l.until {
+                            return Err(Incomplete);
+                        }
+                    }
                     let threshold = u32::MAX.checked_shr(report.bits).unwrap_or(0);
                     if pending.insert((start, worker), pos).is_some()
                         || events > self.log.starts[start].verification.ok_or(Incomplete)?
@@ -185,6 +370,11 @@ impl ProbeCapture {
                         || events > self.log.starts[*start].verification.ok_or(Incomplete)?
                     {
                         return Err(Incomplete);
+                    }
+                    if packet[4] == 1 {
+                        if let Some(l) = controls[*start].lanes.get_mut(packet[0] as usize) {
+                            l.success = Some(u64::from(packet[1]) | (u64::from(packet[2]) << 32));
+                        }
                     }
                 }
                 Observation::Event(index) => {
@@ -226,7 +416,7 @@ impl ProbeCapture {
         }
         for (i, lanes) in probes.iter().enumerate() {
             let (_, report) = self.search(i).ok_or(Incomplete)?;
-            if lanes != &report.prefixes {
+            if lanes != &report.prefixes || !controls[i].finished(report) {
                 return Err(Incomplete);
             }
         }
@@ -283,6 +473,18 @@ mod tests {
             // Synthetic scheduling control. Digest values are test inputs.
             observations: vec![
                 Start(0),
+                Poll {
+                    start: 0,
+                    worker: 0,
+                    base: 0,
+                    observed: u64::MAX,
+                },
+                Poll {
+                    start: 0,
+                    worker: 1,
+                    base: BLOCK,
+                    observed: u64::MAX,
+                },
                 Probe {
                     start: 0,
                     packet: [0, 0, 0, 123, 1],
@@ -291,8 +493,20 @@ mod tests {
                     start: 0,
                     packet: [1, 65536, 0, 456, 1],
                 },
-                Complete(1),
-                Complete(2),
+                Complete(3),
+                Complete(4),
+                Publish {
+                    start: 0,
+                    worker: 0,
+                    nonce: 0,
+                    previous: u64::MAX,
+                },
+                Publish {
+                    start: 0,
+                    worker: 1,
+                    nonce: BLOCK,
+                    previous: 0,
+                },
                 Event(0),
                 Digest {
                     event: 0,
@@ -303,25 +517,24 @@ mod tests {
         };
         trace.log.checked_attempts().unwrap();
         trace.check().unwrap();
-        trace.observations.swap(6, 7);
-        assert_eq!(trace.check(), Err(AttemptError::Incomplete));
-        trace.observations.swap(6, 7);
-        trace.observations[6] = Digest {
+        for (i, j) in [(1, 3), (5, 7), (6, 9), (7, 8), (10, 11)] {
+            trace.observations.swap(i, j);
+            assert_eq!(trace.check(), Err(AttemptError::Incomplete));
+            trace.observations.swap(i, j);
+        }
+        trace.observations[10] = Digest {
             event: 0,
             words: [122; 8],
         };
         assert_eq!(trace.check(), Err(AttemptError::Incomplete));
-        trace.observations[6] = Digest {
+        trace.observations[10] = Digest {
             event: 0,
             words: [123; 8],
         };
-        trace.observations.swap(4, 5);
+        trace.observations[6] = Complete(3);
         assert_eq!(trace.check(), Err(AttemptError::Incomplete));
-        trace.observations.swap(4, 5);
-        trace.observations[4] = Complete(1);
-        assert_eq!(trace.check(), Err(AttemptError::Incomplete));
-        trace.observations[4] = Complete(2);
-        trace.observations[2] = Probe {
+        trace.observations[6] = Complete(4);
+        trace.observations[4] = Probe {
             start: 0,
             packet: [1, 65536, 0, 456, 0],
         };

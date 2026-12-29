@@ -185,7 +185,15 @@ def main():
     p.add_argument("--archive-probes", action="append", nargs=3, default=[],
                    metavar=("ROLE", "PREFIXES", "PACKETS"),
                    help="check a fresh terminal search by role, comma-separated counts and raw file")
+    p.add_argument("--archive-events", action="append", nargs=3, default=[],
+                   metavar=("ROLE", "PACKETS", "DIRECTORY"),
+                   help="check worker interleaving, verification record and host draw")
     args = p.parse_args()
+    traces = []
+    for role, packets_file, directory in args.archive_events:
+        if role not in ("memory", "unified", "blake"):
+            p.error("Expected memory, unified or blake")
+        traces.append((role, Path(packets_file).resolve(strict=True), Path(directory).resolve(strict=True)))
     packets = []
     for role, counts, path in args.archive_probes:
         items = counts.split(",")
@@ -286,6 +294,12 @@ def main():
             print(run(["lean", "-j1", "-s65536", "-DwarningAsError=true", "--run",
                        ROOT / "inspect_probes.lean", ROOT.parent.parent / "fixtures/native/erc20_320.le32",
                        path, role, counts], cwd=workspace, env=env), end="", flush=True)
+        for role, path, directory in traces:
+            print(run([sys.executable, "-IB", ROOT / "check_events.py", role, path, directory]),
+                  end="", flush=True)
+            print(run(["lean", "-j1", "-s1048576", "-DwarningAsError=true", "--run",
+                       ROOT / "inspect_events.lean", ROOT.parent.parent / "fixtures/native/erc20_320.le32",
+                       role, path, directory], cwd=workspace, env=env), end="", flush=True)
         if streams:
             print(run(["lean", "-j1", "-s1048576", "-DwarningAsError=true", "--run",
                        ROOT / "inspect_stream.lean", *streams], cwd=workspace, env=env),

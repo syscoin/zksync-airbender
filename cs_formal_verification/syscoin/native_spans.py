@@ -766,9 +766,12 @@ def check_search(source, ordered):
             "let (issued, passing_nonce) = records.next()", "Worker::smart_spawn(",
             "for round_idx in 0..((BLAKE2S_NO_RESULT - 1) / num_workers / pow_rounds_per_invocation)",
             "let base = (worker_idx + round_idx * num_workers) * pow_rounds_per_invocation;",
-            'cfg(feature = "deterministic_pow")] if result.load(Ordering::Relaxed) <= base { break; }',
+            "let poll = || result.load(Ordering::Relaxed);",
+            "let observed = audit::packets::atomic(launch, worker_idx, base, false, poll);",
+            "let observed = poll();",
+            'cfg(feature = "deterministic_pow")] if observed <= base { break; }',
             'cfg(not(feature = "deterministic_pow"))] '
-            'if result.load(Ordering::Relaxed) != BLAKE2S_NO_RESULT { break; }',
+            'if observed != BLAKE2S_NO_RESULT { break; }',
             "pow_rounds_per_invocation.min((BLAKE2S_NO_RESULT - 1) - base);",
             "for j in 0..rounds_this_invocation { let challenge_u64 = base + j; "
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
@@ -777,9 +780,12 @@ def check_search(source, ordered):
             "if Self::pow_challenge_matches( &mut input, &initial_state, challenge_u64, threshold, "
             '#[cfg(feature = "pow_audit")] (launch, worker_idx), ) { '
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { *passing_nonce = Some(challenge_u64); } '
-            '#[cfg(feature = "deterministic_pow")] result.fetch_min(challenge_u64, Ordering::Relaxed);',
-            'cfg(not(feature = "deterministic_pow"))] let _ = result.compare_exchange( '
-            'BLAKE2S_NO_RESULT, challenge_u64, Ordering::Relaxed, Ordering::Relaxed, ); return;',
+            '#[cfg(feature = "deterministic_pow")] let publish = || result.fetch_min(challenge_u64, Ordering::Relaxed);',
+            'cfg(not(feature = "deterministic_pow"))] let publish = || match result.compare_exchange( '
+            'BLAKE2S_NO_RESULT, challenge_u64, Ordering::Relaxed, Ordering::Relaxed, ) { '
+            'Ok(old) | Err(old) => old, };',
+            'audit::packets::atomic( launch, worker_idx, challenge_u64, true, publish, );',
+            'publish(); return;',
             "let challenge_u64 = result.load(Ordering::Relaxed);",
             "let answer = Self::finalize_pow_result(seed, challenge_u64, pow_bits);",
             '#[cfg(feature = "pow_audit")] if !REDUCED_ROUNDS { '
@@ -798,12 +804,17 @@ def check_search(source, ordered):
             "fn finalize_pow_result(", "Self::verify_pow(&mut new_seed, challenge_u64, pow_bits);")
 
     ordered(source("transcript/src/pow/audit/packets.rs"), "CPU probe observation",
+            "fn atomic(", "let mut slot = ACTIVE.lock().unwrap();", "let old = op();",
+            "Observation::Publish {", "previous: old,", "Observation::Poll {", "observed: old,",
             "fn issue(", "rec.left == 0", "s.seed.0 != input[..8]", "rec.left -= 1;",
             "packet: [worker, input[8], input[9], 0, u32::MAX]",
             "fn complete(", "packet[3] = word;", "packet[4] = u32::from(passed);",
             "rec.observations.push(Observation::Complete(id));",
             "fn digest(", "rec.observations.push(Observation::Digest { event, words });",
             "fn capture_probes", "log.checked_attempts()?;", "capture.check()?;",
+            "fn poll(", "observed != self.result", "count != l.until", "observed <= base",
+            "fn publish(", "l.success.take() != Some(nonce)", "previous != self.result",
+            "self.result = previous.min(nonce);", "fn finished(", "self.result == report.winner",
             "pending.insert((start, worker), pos).is_some()", "report.position(nonce) != (lane, *local)",
             "pass != u32::from(word <= threshold)",
             "pass != u32::from(report.passing_nonces[lane] == Some(nonce))",
@@ -811,10 +822,26 @@ def check_search(source, ordered):
             "pending.remove(&(*start, packet[0])) != Some(id)",
             "let first = winners[start].ok_or(Incomplete)?;",
             "digests.get(v) != Some(&Some(first))", "digests[event] = Some(words[0]);",
-            "!pending.is_empty()", "lanes != &report.prefixes")
+            "!pending.is_empty()", "lanes != &report.prefixes || !controls[i].finished(report)")
     ordered(source("transcript/examples/ff09_probes.rs"), "public FF09 probe export",
             "Full::commit_initial(&message)", "capture_probes(2, 1 << 22, ||",
-            "for entry in trace.observations()", "for word in packet", "out.write_all(&word.to_le_bytes())?;")
+            "transcript::TranscriptState::<false>::new(advanced);",
+            "let used = if bits == 19 { 42 } else { 12 };",
+            "state .iterator() .take(if bits == 19 { 48 } else { 16 }) .enumerate()",
+            "draw.write_all(&word.to_le_bytes())?;",
+            "if (1..=used).contains(&i)",
+            "BabyBearField::from_raw_repr_with_reduction(word).as_u32_raw_repr_reduced()",
+            "reduced.write_all(&raw.to_le_bytes())?;", "state.into_seed().0",
+            "last.write_all(&word.to_le_bytes())?;",
+            "for (index, entry) in trace.observations().iter().enumerate()",
+            "trace.verification(index).unwrap()", "reads.write_all(&word.to_le_bytes())?;",
+            "events.write_all(&word.to_le_bytes())?;",
+            "for word in packet", "out.write_all(&word.to_le_bytes())?;")
+    ordered(source("transcript/src/pow/audit/packets.rs"), "FF09 verification packet",
+            "pub fn verification(", "Observation::Digest { event, words }",
+            "Event::Verification { seed, nonce, bits }", "out[..8].copy_from_slice(&seed.0);",
+            "out[8] = *nonce as u32;", "out[9] = (*nonce >> 32) as u32;", "out[10] = *bits;",
+            "out[11..].copy_from_slice(words);")
 
     # GPU lookup only. The execution prover still derives the memory challenge on the host.
     ordered(source("gpu/core/src/primitives/field/baby_bear.rs"), "GPU lookup lanes",

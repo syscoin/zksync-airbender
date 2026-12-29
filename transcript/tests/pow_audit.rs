@@ -542,7 +542,11 @@ fn observe_packets(seed: Seed, worker: &Worker) {
     assert_eq!(nonce, 113);
     let mut seen = [0, 0];
     let mut checks = 0;
-    for obs in trace.observations() {
+    for (index, obs) in trace.observations().iter().enumerate() {
+        assert_eq!(
+            trace.verification(index).is_some(),
+            matches!(obs, Digest { .. })
+        );
         match *obs {
             Probe {
                 start,
@@ -564,6 +568,10 @@ fn observe_packets(seed: Seed, worker: &Worker) {
                 else {
                     panic!("Digest must refer to a verification");
                 };
+                let data = trace.verification(index).unwrap();
+                assert_eq!(data[..8], seed.0);
+                assert_eq!(data[8..11], [nonce as u32, (nonce >> 32) as u32, 9]);
+                assert_eq!(data[11..], words);
                 if nonce == 0 {
                     assert!(words[0] > u32::MAX >> 9);
                 } else {

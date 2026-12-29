@@ -1059,12 +1059,18 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
                         let base =
                             (worker_idx + round_idx * num_workers) * pow_rounds_per_invocation;
 
+                        let poll = || result.load(Ordering::Relaxed);
+                        #[cfg(feature = "pow_audit")]
+                        let observed =
+                            audit::packets::atomic(launch, worker_idx, base, false, poll);
+                        #[cfg(not(feature = "pow_audit"))]
+                        let observed = poll();
                         #[cfg(feature = "deterministic_pow")]
-                        if result.load(Ordering::Relaxed) <= base {
+                        if observed <= base {
                             break;
                         }
                         #[cfg(not(feature = "deterministic_pow"))]
-                        if result.load(Ordering::Relaxed) != BLAKE2S_NO_RESULT {
+                        if observed != BLAKE2S_NO_RESULT {
                             break;
                         }
 
@@ -1089,14 +1095,26 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
                                     *passing_nonce = Some(challenge_u64);
                                 }
                                 #[cfg(feature = "deterministic_pow")]
-                                result.fetch_min(challenge_u64, Ordering::Relaxed);
+                                let publish = || result.fetch_min(challenge_u64, Ordering::Relaxed);
                                 #[cfg(not(feature = "deterministic_pow"))]
-                                let _ = result.compare_exchange(
+                                let publish = || match result.compare_exchange(
                                     BLAKE2S_NO_RESULT,
                                     challenge_u64,
                                     Ordering::Relaxed,
                                     Ordering::Relaxed,
+                                ) {
+                                    Ok(old) | Err(old) => old,
+                                };
+                                #[cfg(feature = "pow_audit")]
+                                audit::packets::atomic(
+                                    launch,
+                                    worker_idx,
+                                    challenge_u64,
+                                    true,
+                                    publish,
                                 );
+                                #[cfg(not(feature = "pow_audit"))]
+                                publish();
                                 return;
                             }
                         }

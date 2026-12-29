@@ -653,6 +653,77 @@ is inactive, so this test makes no claim about successful production runs.
   joint bound with two synthetic external rows, a discarded probe and
   rejection. Neither caller can publish.
 
+#### Replaying one CPU launch
+
+Pass a new output directory as the third argument to the public fixture
+example. Standard mode accepts the first successful publication. Add
+`deterministic_pow` to check the minimum policy. The audit mutex orders
+each individual poll and publication with its observation. It is released
+during hashing. This instrumentation changes timing and cannot establish
+the order of a different execution.
+
+```sh
+cargo run --locked -p transcript --features pow_audit --example ff09_probes -- memory 16 /tmp/ff09-log > /tmp/ff09-packets.bin
+python3 -IB cs_formal_verification/syscoin/check_events.py memory /tmp/ff09-packets.bin /tmp/ff09-log
+cd cs_formal_verification/lean
+python3 -IB ../syscoin/check.py . --kernel --archive-events memory /tmp/ff09-packets.bin /tmp/ff09-log
+```
+
+The [event reader](inspect_events.lean) takes the launch preimage from
+the public terminal fixture. Use `unified` or `blake` for the other two
+draws. The event directory contains these observations.
+
+| File | Little-endian contents |
+| --- | --- |
+| `events.bin` | Four u64 words per observation, one launch, in recorder order |
+| `verification.bin` | Eight seed words, low and high nonce, work width and eight output words, all u32 |
+| `draw.bin` | All 16 lookup or 48 memory u32 words starting at the finalizer digest |
+| `reduced.bin` | The 12 lookup or 42 memory reduced field words, excluding work and padding |
+| `last.bin` | The eight u32 words of the state after the draw |
+
+The first event word is a tag. The three following words are listed in
+order. The driver checks the reserved zero words. Packet and observation
+indices start at zero.
+
+| Tag | Observation | Remaining words |
+| --- | --- | --- |
+| 0 | Start | Width, configured cores, minimum-policy flag |
+| 1 | Poll | Worker, block base, observed value |
+| 2 | Issue | Worker, nonce, packet index |
+| 3 | Completion | Issue observation index, zero, zero |
+| 4 | Publication | Worker, nonce, previous value |
+| 5 | Verification | Winner, zero, zero |
+| 6 | Digest | Zero, zero, zero |
+| 7 | Report | Winner, zero, zero |
+
+[WorkerEvents](proofs/NativeWorkWorkerEvents.lean) models delays after a
+poll, between issue and completion, and before publication. It hides a
+pending word from the scheduler. The general invariant covers all ideal
+tables for a caller with a history-dependent scheduling rule.
+[RecordedRun](proofs/NativeWorkRecordedRun.lean) projects a recorded
+sequence to worker turns and checks it against that state machine.
+[RecordedPackets](proofs/NativeWorkRecordedPackets.lean) attaches every
+issued word to its checked native read, including losing work, and proves
+the prefix fits the caller fuel. [FinalizeRead](proofs/NativeWorkFinalizeRead.lean)
+matches the finalizer to the reported winning probe. It reconstructs each
+block of the subsequent stream. [FinalExecution](proofs/NativeWorkFinalExecution.lean)
+attaches the check and advancing read to the same key.
+
+[CompleteLaunch.recorded](proofs/NativeWorkCompleteLaunch.lean) gives the
+complete fixed caller history for one successful recorded launch under
+the launch binding, including its key, seed, slot, geometry and configured
+worker count. This requires authentic input data. A successful replay
+does not prove that the real scheduler on every possible table follows
+the recorded turns. The origin of the observations, independence of
+unread replies, production columns, individual launch boundaries and the
+complete sequence of launches still require production evidence.
+
+[TableMass](proofs/NativeWorkTableMass.lean) bounds ideal output counts
+from partial tables. It counts distinct observed graphs once and preserves
+rejection in the denominator. A production comparison still needs the
+actual fixed population, enough observed ideal mass and the residual
+budget for that same experiment.
+
 #### Comparing native returns
 
 From the repository root, the [exporter](../../prover_pipeline/examples/ff09_readback.rs)

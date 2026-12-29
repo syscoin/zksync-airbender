@@ -227,7 +227,11 @@ fn terminal_packets(worker: &Worker, calls: &[(Seed, u64, u32)]) {
                     checked += 1;
                 }
                 Observation::Digest { event: 0, words } => assert_eq!(*words, advanced.0),
-                Observation::Start(0) | Observation::Complete(_) | Observation::Event(0 | 1) => {}
+                Observation::Start(0)
+                | Observation::Poll { start: 0, .. }
+                | Observation::Publish { start: 0, .. }
+                | Observation::Complete(_)
+                | Observation::Event(0 | 1) => {}
                 _ => panic!("Unexpected packet in single-worker replay"),
             }
         }
