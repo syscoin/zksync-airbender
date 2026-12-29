@@ -18,6 +18,7 @@ sha3 = { workspace = true }
 
 [features]
 pow = ["worker"]
+pow_audit = ["pow"]
 deterministic_pow = []
 blake2_with_compression = ["blake2s_u32/blake2_with_compression"]
 mop_extension = ["blake2s_u32/mop_extension"]
