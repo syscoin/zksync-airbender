@@ -4054,6 +4054,96 @@ and rounds only after combining them. The resulting bound assumes
 `StepBounds` for each transition and a bound on the sum of the charges.
 It gives no concrete rate for BLAKE2s by itself.
 
+#### What the one-block quantum comparison proves
+
+The nonce input has ten 32-bit words and the digest link has eight.
+With the configured initial state both are single final blocks, at byte
+counts 40 and 32. Equal zero-padded message words do not identify the
+two compression addresses. Repetition of the same address reuses its
+answer across roles. These statements use the [executable Lean
+hash](proofs/NativeUnifiedHash.lean), including its counter convention.
+
+**Uniform compression function, two coherent interfaces.**
+[WorkQuantum](proofs/NativeWorkQuantum.lean) proves that the map from
+the entire zero-through-ten-word table to compression addresses is
+injective. It checks the single compression against `Statement.hash`
+and gives an inverse on the image. A random primitive table splits
+bijectively into an independent work table and the remaining addresses.
+The simulator answers a direct compression query on the image using
+the work table and all other addresses using the remainder. The two
+ports share a reversible XOR query, with a port selector and arbitrary
+reference registers. `equal_means` gives equality of the average of
+every statistic of this operator. `receipt` also recovers the original
+classical work count up to the unused coordinates.
+
+[Bounded](proofs/NativeWorkQuantumBounded.lean) tracks matrix entries
+through each query and an arbitrary table-independent linear map.
+The row and column together use at most two outside addresses per call.
+An entry after q calls is a sum of terms, each depending on at most 2q
+outside coordinates. Matching those marginals suffices without observing
+a query. [Poly.simulation](proofs/NativeWorkQuantumPoly.lean) constructs
+such a family by interpolation over the field of size 2⁸⁰¹. It proves
+equality of all averaged final entries over any characteristic-zero
+field, including complex amplitudes. The independent outside seed has
+1602q bits. This is an existence and randomness result. The address
+labelling and output projection use finite equivalences. No gate cost
+or efficient implementation of those equivalences is certified.
+
+**Restricted two-counter law, work interface only.**
+[ReceiptPort](proofs/NativeWorkReceiptPort.lean) explicitly defines
+a second distribution on digest and auxiliary tables. For the two
+work input lengths it excludes equal full cipher outputs at paired
+addresses under the same message key and the inadmissible row outputs
+at the all-zero key. It bounds the excluded fraction by 2 / 2²⁵⁶.
+[Restricted.experiment](proofs/NativeWorkQuantumRestricted.lean)
+therefore bounds the change in any [0,1]-valued statistic of the
+coherent work query by 2⁻²⁵⁵. The auxiliary table stays hidden.
+The experiment gives no direct cipher or inverse access. The
+identification of this restricted sampling law with a full primitive
+experiment, and any comparison to deployed code, remain external.
+The conditional receipt theorem retains `FixedInput`, semantic,
+coverage, correspondence and budget premises.
+
+**The general hashing mode has a different price.**
+[ModePrice](proofs/NativeWorkModePrice.lean) checks the arithmetic of
+[Luykx, Mennink and Neves](https://doi.org/10.13154/tosc.v2016.i1.158-176),
+pp. 167–168. Lemma 2 assumes ideal compression. Corollary 1 assumes a
+weakly ideal cipher. For BLAKE2s the latter has a q / 2¹²⁸ term, already
+larger than the entire absolute 2⁻¹⁴⁰ target at one evaluation. With
+Remark 1's optional flag estimate q / 2¹⁵⁸ and both quadratic terms,
+the remaining allowance in the 192-worker example fits at most 13,360
+induced primitive evaluations if nothing else uses that room. These
+are limits on sufficient classical estimates. The paper is an external
+result, and no estimate is charged to the production ledger here.
+
+**Scope of the quantum result.** The ideal primitive assumption is
+explicit. This proof does not transfer the classical worker transcript
+to a quantum prover. Seeded and multi-block transcript calls, arbitrary
+internal cipher access, binding, the full Fiat–Shamir reduction, recursive
+execution and fixed BLAKE2s remain separate obligations. The generic
+[multi-round quantum Fiat–Shamir theorem](https://arxiv.org/abs/2003.05207)
+uses a specific public-coin transform with distinct inputs (Definition 11,
+Remark 12 and Corollary 13). Its hypotheses and numerical loss have not
+been established for this verifier. No post-quantum rating follows.
+
+#### Opening and challenge accounting
+
+[OpeningMass](proofs/NativeWorkOpeningMass.lean) counts the first failed
+opening on the actual path with a separate slot for each occurrence.
+A faithful read gives exactly the missing-opening event. A conditional
+rate is weighted by its reached population before aggregating.
+[ReceiptOpeningMass](proofs/NativeReceiptOpeningMass.lean) independently
+partitions the ten opening checks and the final application decision.
+It retains the original tape distribution, including unsuccessful
+certificate attempts. Both reductions require evidence and rates.
+
+[QChallenge](proofs/NativeWorkAppDenseQChallenge.lean) assigns unique
+labels to the modeled false returns under its projection premises. It
+also counts the full digest replies for a fixed first WHIR correction
+catalogue and identifies the omitted event. This statement about
+classical outputs needs no intermediate quantum measurement. Catalogue
+coverage and the probability of selecting a listed event remain open.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
