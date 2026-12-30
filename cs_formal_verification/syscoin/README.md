@@ -1579,6 +1579,67 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### First intermediate commitment and outside evaluation
+
+[Mobius](proofs/NativeWorkAppDenseMobius.lean) relates the two fold
+formulas. The coefficient at index `i` combines coefficients `2i`
+and `2i+1`. Evaluations use the same two indices, interpolating
+between the two values. The transform commutes with the fold for
+every challenge. Evaluating the resulting coefficients by Horner's
+rule agrees with interpolation at successive squares of the point.
+
+[Stripes](proofs/NativeWorkAppDenseStripes.lean) defines the 32
+coefficient slots in a reference leaf. The low five bits select the
+slot, and the other 18 bits select powers of the query point. The
+20-bit query index and Merkle leaf position are related by inverse
+permutations, including reversal of the two coset bits.
+[Canopy](proofs/NativeWorkAppDenseCanopy.lean) flattens 16 digests
+and proves the resulting 128 words satisfy the opening reader's
+`Bound` predicate for those reference leaves.
+
+[Branches](proofs/NativeWorkAppDenseBranches.lean) uses the same
+ordinary table for the leaves and parents. This adds 1,048,576 leaf
+and 1,048,560 parent observations in a logical traversal. It counts
+visits, including repeated keys. [Outside](proofs/NativeWorkAppDenseOutside.lean)
+composes the tree with the prefix caller and 11-bit outside work search.
+The 192-word leaf input must fit the common domain. A search that
+exhausts the range keeps the cap. [Boundary](proofs/NativeWorkAppDenseBoundary.lean)
+factors the actual update reader at the next query draw.
+[Handoff](proofs/NativeWorkAppDenseHandoff.lean) connects the concrete
+successful branch to the generated words, reference tree, outside
+evaluation and journal size, under the preceding GKR and worker premises.
+
+With the same registered inputs and a fresh absolute `FF09_CAUSAL_DIR`,
+run from the repository root on the CPU host.
+
+```sh
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::causal::through_first_outside -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 37808 "$FF09_CAUSAL_DIR/outside.le32" "$FF09_STANDALONE/proof.le32"
+cd cs_formal_verification/lean
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean --first-outside \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+The Rust test checked all 8,388,608 folded evaluations using the
+inverse transform. It built the first intermediate commitment with the
+test entry point to the CPU kernel, full-round tree, expansion factor
+four, 32 values per leaf and 16 digests. The outside value agreed
+between coefficient evaluation and interpolation of the original rows.
+On the registered input the nonce was 736. All three recordings of
+that input matched through word 9,452. The Lean inspector checked the
+generated cap, nonce and value against the original records, read the
+worker answer, rejected eight word changes and three truncations and
+preserved the three appended suffixes.
+
+The executable check reads the Rust cap. It does not evaluate the
+full Lean reference tree. Equivalence of the optimized transforms,
+leaf conversion and commitment to that tree remains open, as does
+correspondence with the executed hash observations. The count of
+tree visits is separate from transcript replay. Neither is a
+numerical security credit. The 21-bit query search, openings and
+subsequent messages remain beyond this producer.
+
 #### Generating and reading the first WHIR fold
 
 [Mixing](proofs/NativeWorkAppDenseMixing.lean) distributes the weighted

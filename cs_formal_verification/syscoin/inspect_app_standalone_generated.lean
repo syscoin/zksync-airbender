@@ -1,4 +1,4 @@
-import NativeWorkAppDenseParabola
+import NativeWorkAppDenseBoundary
 
 /-! Check the generated standalone GKR body against the verifier and the
 recorded requests. Rebuild the first WHIR message from the exported
@@ -30,7 +30,8 @@ private def winner (r : Result) : IO (Nat × Words) := do
   return (n,ds)
 
 def main (args : List String) : IO Unit := do
-  let checkFold := args.head? == some "--first-fold"
+  let checkOutside := args.head? == some "--first-outside"
+  let checkFold := checkOutside || args.head? == some "--first-fold"
   let [a,b,t,g] := (if checkFold then args.drop 1 else args) | throw (IO.userError "expected application, reduced products, component and generated prefix")
   let app : System.FilePath := a
   let generated : System.FilePath := g
@@ -136,3 +137,42 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "truncated fold stream")
   IO.println "PASS six fold word changes and four truncated streams rejected under fixed records"
   unless saved.take 9316 == full do throw (IO.userError "captured fold differs")
+  unless checkOutside do return
+  let sentMore ← readWords (generated/"outside.le32") 9452
+  unless sentMore.take 9316 == full do throw (IO.userError "outside prefix")
+  let tail := sentMore.drop 9316
+  let rs := (reads.drop (entry.length+579)).take 31
+  let acts := (actions.drop 16973).take 156
+  let inspect := fun tape rs acts => App.DenseBoundary.read
+    {next.s with c := {cp with tape,reads := rs,actions := acts}}
+  let some (cap,outside,values,u) := inspect tail rs acts | throw (IO.userError "outside reader")
+  let nonceSeed ← readWords (generated/"cap-seed.le32") 8
+  let winnerDigest ← readWords (generated/"outside-digest.le32") 8
+  let sample ← readWords (generated/"outside-point.le32") 6
+  let finalSeed ← readWords (generated/"outside-seed.le32") 8
+  let spec := App.DenseOutside.work next.s.seed cap
+  let r3 := App.DenseJournal.search spec concrete
+  let (i3,d3) ← winner r3.value
+  let some (i4,d4) := App.DenseHarvest.answer r3.value | throw (IO.userError "no worker return")
+  unless i4 == i3 && List.ofFn d4 == d3 && spec.bits == 11 &&
+      cap.length == 128 && List.ofFn spec.seed == nonceSeed &&
+      d3 == winnerDigest && outside == winnerDigest &&
+      Ext.toList (App.DenseWhir.field outside) == sample &&
+      values.length == 6 && List.ofFn u.seed == finalSeed &&
+      tail == cap ++ [App.DenseDispatch.low i3, App.DenseDispatch.high i3] ++ values &&
+      u.c.pos == 9452 && u.c.prior == 56 && u.c.tape.isEmpty && u.c.reads.isEmpty &&
+      u.c.actions.isEmpty && u.c.calls.isEmpty && r3.log.length == i3+2 do
+    throw (IO.userError "outside output or record mismatch")
+  unless sentMore == saved.take 9452 do throw (IO.userError "captured outside differs")
+  IO.println s!"PASS 9452 words, 16 digests and {i3+1} outside probes, read cursor 56"
+  for i in [0,7,8,127,128,129,130,135] do
+    if (inspect (tail.set i ((tail[i]?.getD 0) ^^^ 1)) rs acts).isSome then
+      throw (IO.userError s!"altered cap, nonce or evaluation at {i}")
+  if (inspect (tail.take 135) rs acts).isSome || (inspect tail (rs.take 30) acts).isSome ||
+      (inspect tail rs (acts.take 155)).isSome then throw (IO.userError "short outside record")
+  let sentinel : Words := [123,456]
+  let some (_,_,_,last) := inspect (tail ++ sentinel) (rs ++ sentinel) (acts ++ sentinel)
+    | throw (IO.userError "suffix")
+  unless last.c.tape == sentinel && last.c.reads == sentinel && last.c.actions == sentinel do
+    throw (IO.userError "changed suffix")
+  IO.println "PASS eight outside mutations, three short streams and three preserved suffixes"

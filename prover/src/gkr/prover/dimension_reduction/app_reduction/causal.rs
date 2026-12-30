@@ -203,10 +203,17 @@ fn through_first_fold() {
     rebuild(Through::Fold)
 }
 
+#[test]
+#[ignore = "requires registered columns and a dedicated CPU host"]
+fn through_first_outside() {
+    rebuild(Through::Outside)
+}
+
 enum Through {
     Products,
     Batch,
     Fold,
+    Outside,
 }
 
 fn rebuild(end: Through) {
@@ -303,15 +310,7 @@ fn rebuild(end: Through) {
     save("seed.le32", &a.seed.0);
     if !matches!(end, Through::Products) {
         drop(storage);
-        standard::extend(
-            a,
-            &mut proof,
-            &cols,
-            top,
-            &e,
-            &worker,
-            matches!(end, Through::Fold),
-        );
+        standard::extend(a, &mut proof, &cols, top, &e, &worker, end);
     }
     save("complete", &[]);
 }

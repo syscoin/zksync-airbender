@@ -154,7 +154,7 @@ pub(super) fn extend(
     tops: &[u32],
     e: &[E; 7],
     worker: &Worker,
-    fold: bool,
+    end: Through,
 ) {
     assert_eq!(a.point.len(), 24);
     let bottom = windows(cols, tops, e);
@@ -191,8 +191,16 @@ pub(super) fn extend(
     flatten_field_els_into::<F, E>(&draw, &mut words);
     save("gamma.le32", &words);
     println!("PASS standard 8 to 34 at word 9294, batch nonce {nonce}");
-    if fold {
-        first_fold::extend(a, proof, cols, &packet, draw[0], worker);
+    if matches!(end, Through::Fold | Through::Outside) {
+        first_fold::extend(
+            a,
+            proof,
+            cols,
+            &packet,
+            draw[0],
+            worker,
+            matches!(end, Through::Outside),
+        );
     }
 }
 

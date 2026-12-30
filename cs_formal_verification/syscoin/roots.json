@@ -2588,6 +2588,29 @@
     "exact_count",
     "measured"
   ],
+  "NativeWorkAppDenseBoundary": [
+    "commit",
+    "generated",
+    "winner",
+    "valid",
+    "complete",
+    "head",
+    "factor",
+    "query_boundary"
+  ],
+  "NativeWorkAppDenseBranches": [
+    "checked_hash",
+    "checked_node",
+    "checked_forest",
+    "checked",
+    "visits",
+    "count",
+    "total",
+    "digest",
+    "concrete_node",
+    "concrete_list",
+    "commitment"
+  ],
   "NativeWorkAppDenseCaller": [
     "chooses",
     "decision",
@@ -2595,6 +2618,13 @@
     "close",
     "terminate",
     "all_tables"
+  ],
+  "NativeWorkAppDenseCanopy": [
+    "size",
+    "length",
+    "chunk",
+    "bound",
+    "committed"
   ],
   "NativeWorkAppDenseCascade": [
     "lanes",
@@ -2809,6 +2839,14 @@
     "draws",
     "stream"
   ],
+  "NativeWorkAppDenseHandoff": [
+    "size",
+    "linked",
+    "query",
+    "observations",
+    "continuing",
+    "complete"
+  ],
   "NativeWorkAppDenseHarvest": [
     "prior",
     "seed",
@@ -2963,6 +3001,20 @@
     "truth",
     "issued"
   ],
+  "NativeWorkAppDenseMobius": [
+    "paired",
+    "size",
+    "width",
+    "numbers",
+    "positions",
+    "linear",
+    "commute",
+    "interleave",
+    "eval",
+    "agrees",
+    "eq_horner",
+    "outside"
+  ],
   "NativeWorkAppDenseMoments": [
     "mixed",
     "endpoints",
@@ -3010,6 +3062,16 @@
     "initial_raw",
     "component",
     "initial"
+  ],
+  "NativeWorkAppDenseOutside": [
+    "checked",
+    "all_tables",
+    "retained",
+    "issued",
+    "stopped",
+    "width",
+    "attempts",
+    "correct"
   ],
   "NativeWorkAppDensePackets": [
     "length",
@@ -3247,6 +3309,17 @@
     "terminal",
     "generated",
     "split"
+  ],
+  "NativeWorkAppDenseStripes": [
+    "scheduled",
+    "physical",
+    "logical",
+    "arity",
+    "block",
+    "index",
+    "width",
+    "words",
+    "canonical_leaf"
   ],
   "NativeWorkAppDenseTerminal": [
     "affine",

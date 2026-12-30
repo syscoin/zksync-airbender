@@ -1,5 +1,6 @@
 //! Derive the first WHIR message directly from the original columns.
 //! The full equality table is used only to cross-check against the CPU kernel.
+mod outside;
 use super::*;
 
 fn quad(a: E, b: E, z: E) -> [E; 3] {
@@ -56,6 +57,7 @@ pub(super) fn extend(
     packet: &[E; 34],
     gamma: E,
     worker: &Worker,
+    outside: bool,
 ) {
     assert_eq!(proof.len(), 9296);
     let rows = mixed(cols, gamma);
@@ -92,6 +94,9 @@ pub(super) fn extend(
     assert_eq!(proof.len(), 9316);
     save("folded.le32", proof);
     println!("PASS mixed 32 physical columns, checked CPU values at 0, 1, half and folded claim, 9316 words, fold nonce {nonce}");
+    if outside {
+        outside::extend(&rows, alpha, a.seed, proof, worker);
+    }
 }
 
 #[test]
