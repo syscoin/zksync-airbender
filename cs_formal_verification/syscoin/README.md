@@ -4458,6 +4458,16 @@ Replay retains unconsumed words. Completion proves exhaustion. The
 fifth and sixth jobs are linked by 31 draws, the fresh correction
 and the 18-word commitment. Capture provenance remains external.
 
+The gate inspector runs the Lean frame decoder against the saved
+action words, compares the sequence of tags and widths to the
+schedule and checks that re-encoding gives the original words. For
+all 851 rows it reconstructs the chaining value, input, mixed state
+and output from the compression address. The saved capture passed.
+Dropping the last word, appending a word and setting the first tag
+to three each failed the framing check. These tests use the same
+action stream for both projections. They supply no independent
+record of the internal compression states.
+
 [ReleaseCoverageCount](proofs/NativeWorkReleaseCoverageCount.lean)
 counts distinct stopped logs on the original table population. It
 distinguishes unread keys from probe-only keys and full replies.

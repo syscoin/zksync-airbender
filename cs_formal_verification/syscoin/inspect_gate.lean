@@ -1,3 +1,4 @@
+import NativeWorkConcreteActions
 import NativeWorkAppDenseWorkGate
 import NativeWorkAppDenseJobClock
 import NativeWorkConcreteBlocks
@@ -20,6 +21,27 @@ private def readWords (file : System.FilePath) (n : Nat) : IO Words := do
   unless raw.size == 4*n do throw (IO.userError s!"wrong word count in {file.fileName.getD ""}")
   let some ws := NC4.Sparse.wordsOf (ArchiveReader.bytes raw) | throw (IO.userError "alignment")
   return ws
+
+open Ledger.NativeAdaptiveOracle.Blocks.WorkQuantum
+
+private def scheduleOK (ws : Words) : Bool :=
+  match ConcreteActions.parse 747 ws with
+  | some (fs, []) => fs.map ConcreteActions.Frame.mark == ConcreteActions.marks &&
+      ConcreteActions.wire fs == ws
+  | _ => false
+
+private def actionRows (ws : Words) : IO Unit := do
+  unless scheduleOK ws do throw (IO.userError "action schedule or exhaustion")
+  let some (rs, []) := ConcreteActions.decode 747 ws | throw (IO.userError "action rows")
+  unless rs.length == 851 do throw (IO.userError "row count")
+  for row in rs do
+    let y := ConcreteBlocks.execute row.address
+    unless y.cv == row.states.cv && y.input == row.states.input &&
+        y.mixed == row.states.mixed && y.output == row.states.output do
+      throw (IO.userError "compression replay")
+  if scheduleOK (ws.dropLast) || scheduleOK (ws ++ [0]) || scheduleOK (ws.set 0 3) then
+    throw (IO.userError "action framing control")
+  IO.println "PASS 747 action frames, 851 compression rows, truncation, trailing word and invalid tag rejected"
 
 private def blocks (actions : Words) (fifth sixth : Job) : IO Unit := do
   let mut rest := actions
@@ -190,6 +212,7 @@ def main (args : List String) : IO Unit := do
   unless expected.length == 36 do throw (IO.userError "unexpected work count")
   let some fifth := expected[4]? | throw (IO.userError "fifth search")
   let some sixth := expected[5]? | throw (IO.userError "sixth search")
+  actionRows actions
   blocks actions fifth sixth
   let some front := App.DenseWhir.front v e xs tape calls reads actions
     | throw (IO.userError "GKR boundary")
