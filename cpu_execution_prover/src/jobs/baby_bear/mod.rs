@@ -1,5 +1,7 @@
 pub(super) mod memory;
 pub(super) mod proof;
+#[cfg(all(test, feature = "delivery-test"))]
+mod recommit;
 
 use super::inits_and_teardowns::{self, TeardownColumns};
 use crate::precomputations::CpuCircuitPrecomputations;

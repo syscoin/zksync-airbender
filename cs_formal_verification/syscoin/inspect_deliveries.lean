@@ -1,5 +1,5 @@
 import NativeWorkConsecutive
-import NativeWorkAppCommitment
+import NativeWorkAppRecommit
 open Ledger.NativeAdaptiveOracle.WorkStops.Emission
 open CommitmentBook CommitmentBook.Deliveries ChunkEvidence
 open Ledger.NativeAdaptiveOracle.Blocks.Concrete
@@ -72,7 +72,7 @@ def checkRounds (packets : List Packet) (ws : Words) : IO Unit := do
 
 def alter (xs : Words) (i : Nat) : Words := xs.set i ((xs[i]?.getD 0) ^^^ 1)
 
-def checkApp (dir : String) (ps : List Packet) (row : Words) : IO Unit := do
+def checkApp (dir : String) (ps : List Packet) (row : Words) : IO App.View := do
   unless ← System.FilePath.pathExists (dir ++ "/complete") do
     throw (IO.userError "incomplete capture")
   let owner ← readWords (dir ++ "/owner.le32") 1589
@@ -109,8 +109,23 @@ def checkApp (dir : String) (ps : List Packet) (row : Words) : IO Unit := do
   IO.println "PASS 1589 one-word edits detected by decoder or changed view, 25 end-to-end edits rejected"
   IO.println "PASS fixed report rejected 13 start, 47 event and 42 challenge edits"
   (← IO.getStdout).flush
+  return v
 
-def fullRun (dir : String) (expected : Nat) : IO Unit := do
+def checkCap (path : String) (ps : List Packet) (v : App.View) : IO Piece := do
+  let flat ← readWords path 128
+  let some p := App.Recommit.read ps flat v | throw (IO.userError "recomputed cap mismatch")
+  unless List.ofFn (App.Recommit.rebuilt v flat) == List.ofFn (App.seed v) do throw (IO.userError "different launch seed")
+  for i in [:128] do
+    if (App.Recommit.read ps (alter flat i) v).isSome then
+      throw (IO.userError s!"changed cap accepted at {i}")
+  if (App.Recommit.read ps (flat.take 127) v).isSome ||
+      (App.Recommit.read ps (flat ++ [0]) v).isSome ||
+      (App.Recommit.read ps.reverse flat v).isSome then
+    throw (IO.userError "wrong cap size or reversed packets accepted")
+  IO.println "PASS recomputed tree cap, eight owner cosets, 128 cap edits and three framing controls"
+  return p
+
+def fullRun (dir : String) (expected : Nat) (recomputed : Option String := none) : IO Unit := do
   let ws ← readWords (dir ++ "/delivery.le32") 144
   let file ← IO.FS.Handle.mk (dir ++ "/packets.le32") .read
   let mut ps : Array Packet := #[]
@@ -131,7 +146,11 @@ def fullRun (dir : String) (expected : Nat) : IO Unit := do
   unless part.tape.used == expected do throw (IO.userError "wrong active row count")
   IO.println s!"PASS {expected} active rows in the delivery"
   if expected == 10 then checkRounds packets ws
-  if expected == 4090 then checkApp dir packets ws
+  let part ← match recomputed with
+    | some path => do checkCap path packets (← checkApp dir packets ws)
+    | none => do
+      if expected == 4090 then discard <| checkApp dir packets ws
+      pure part
   let start ← IO.monoMsNow
   for k in [:part.tape.chunks.size] do
     unless DelegationCells.scan false part.tape.used k (part.tape.chunk k) do
@@ -153,5 +172,6 @@ def main (args : List String) : IO Unit := do
   | ["--active",dir] => fullRun dir 10
   | ["--empty",dir] => fullRun dir 0
   | ["--app",dir] => fullRun dir 4090
+  | ["--recommit",dir,path] => fullRun dir 4090 (some path)
   | [path,owner] => boundedRun path owner
-  | _ => throw (IO.userError "expected deliveries and owner files or --empty/--active/--app and a directory")
+  | _ => throw (IO.userError "expected deliveries and owner files or --empty/--active/--app and a directory, or --recommit DIR CAP")

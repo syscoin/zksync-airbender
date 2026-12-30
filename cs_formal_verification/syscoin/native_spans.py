@@ -587,6 +587,33 @@ def check_chain(source, ordered, pipeline):
 def check_deliveries(source, ordered):
     """Request, callback and receipt sites for the two exported Standard CPU families."""
     base = "execution_prover/src/prover/baby_bear/"
+    ordered(source("cpu_execution_prover/src/jobs/baby_bear/mod.rs"), "offline test scope",
+            '#[cfg(all(test, feature = "delivery-test"))] mod recommit;')
+    ordered(source("cpu_execution_prover/src/jobs/baby_bear/recommit.rs"), "retained cell replay",
+            "fn restore(", "chunk(file, &mut buf, start)", "u32::from_le_bytes(b)",
+            "assert!(v < 2_013_265_921)", "BF(v)", "file.rewind()",
+            "columns[i / HEIGHT][k * HEIGHT + i % HEIGHT].0.to_le_bytes()",
+            "fn commit(", "BabyBearJobs::default()", "setup.config(ProofProfile::Standard)",
+            "config.trace_len_log2, 20", "config.lde_factor(), 8", "config.pack_log2(), 2",
+            "config.cap_size, 16", "CommitmentMode::SeparateMemoryAndWitness",
+            "jobs.twiddles(1usize << config.whir_message_size_log2(), worker)",
+            "cols.iter().map(Vec::as_slice)", "commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(",
+            "&jobs.backend, &inputs, &twiddles, config, &GenericAllocationPool::proxy(), worker,",
+            "mem.get_cap().cap.into_iter().flatten().collect()",
+            "fn matches(", "[0, 4, 2, 6, 1, 5, 3, 7]", "fn recorded_delegation()",
+            "let mut columns = restore(&mut file)", "DelegationCircuitType::Blake2WithCompression",
+            "CpuCircuitPrecomputations::from_canonical(", "build_delegation_setup_with_cache_mode(kind, false, &worker)",
+            "SoundnessMode::EthproofsSoundnessCalc", "&[ProofProfile::Standard]",
+            "let cap = commit(&columns, &setup, &worker)", "read::<128>(&mut file).as_slice(), cap",
+            'dir.join("delivery.le32")', 'dir.join("owner.le32")', "matches(&cap, &receipt, &owner)",
+            "[(0, ACTIVE - 1), (WIDTH - 1, ACTIVE)]", "let changed = commit(&columns, &setup, &worker)",
+            "assert_ne!(cap, changed)", "File::create_new(target)", "word.to_le_bytes()")
+    ordered(source("prover/src/gkr/prover/stages/commitment_utils.rs"), "shared commitment entry",
+            "pub fn commit_trace_part_for_config<", "1usize << prover_config.trace_len_log2",
+            "1usize << prover_config.whir_message_size_log2()",
+            "commit_trace_part_with_packing::<F, E, T, B>(", "prover_config.lde_factor()",
+            "base_oracles_values_per_leaf()", "prover_config.cap_size")
+
     ordered(source("cpu_execution_prover/tests/registered_app.rs"), "isolated Unrolled application",
             "fn registered_app()", "load_legacy_binaries(", "bytes.len(), 3886 * 4",
             "std::fs::create_dir(&dir)", "SoundnessMode::EthproofsSoundnessCalc",

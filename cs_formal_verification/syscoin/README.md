@@ -776,6 +776,39 @@ all-table simulation, residual event coverage, concrete hash comparison
 or numerical exception assumptions. Keep this evidence separate from
 the historical 320-transfer archive.
 
+#### Recomputing the family 1991 commitment
+
+The [offline CPU test](../../cpu_execution_prover/src/jobs/baby_bear/recommit.rs)
+reads the original packet headers and 235,929,600 raw field words. It
+restores the columns and reads the bytes back in packet order. It calls
+the same Standard commitment routine with fresh twiddles before reading
+the recorded cap. All 128 output words must agree with the callback,
+the delivery and the owner in their respective orders.
+
+Use the completed capture above. Set `FF09_RECOMPUTED_CAP` to a new
+private file path. From the repository root run
+
+```sh
+umask 077
+RUST_MIN_STACK=1073741824 cargo test --locked -p cpu_execution_prover --features delivery-test --lib jobs::baby_bear::recommit::recorded_delegation -- --exact --ignored --test-threads=1
+cd cs_formal_verification/syscoin
+lean --run inspect_deliveries.lean --recommit "$FF09_APP_OUTPUT" "$FF09_RECOMPUTED_CAP"
+```
+
+The replay runs no new nonce search. It checks a changed cell in the
+last active row and a separate change in the first padding row. Both
+changes must produce a different cap on this fixture. Only the original
+512-byte cap goes to the output file.
+
+[AppRecommit](proofs/NativeWorkAppRecommit.lean) proves that every payload
+offset has exactly one column and row and relates it to four LE32 bytes
+under the tape scan. It proves that using the matching cap in the
+Unrolled transcript preserves the checked work and all external challenge
+words. The result applies to this family and assumes faithful capture.
+The replay shares the Rust implementation with the prover. Its algebraic
+correctness, the other ten commitments and end-to-end correspondence
+remain open.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
