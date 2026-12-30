@@ -4242,9 +4242,14 @@ The population, provenance of the supplied records and other spending
 still need independent evidence.
 
 With the supplemental modules on `LEAN_PATH`, run these from this
-directory. The first check uses the standalone component and samples
-the first 8 KiB of its worker log. Use the full worker driver for
-the complete stream. The second check uses the registered sample
+directory. The first check parses all 18,509 standalone action
+words. The registered sample has 400 seeded calls, 342 recorded
+GKR digest pairs and five fresh replies. It compares the two Lean
+evaluators on every seeded call, checks the explicit replies and
+recomputes the transition from the fifth winning block to the sixth
+launch. The link history here is reconstructed from that block.
+The worker log check samples the first 8 KiB. Use the full worker
+driver for the complete stream. The second check uses the registered sample
 twice unless an independently captured tape is supplied as the
 optional fourth argument. Its command labels are test inputs.
 
@@ -4283,6 +4288,49 @@ chain reads. It retains the prefix volume and fully cached residual.
 For recorded reports the remaining categories include a chaining
 disagreement, a cap mismatch and an authentication conflict.
 Neither an empirical rate nor a bound for later rounds follows.
+
+[ConcreteBlocks](proofs/NativeWorkConcreteBlocks.lean) lists each
+compression input, incoming state and outgoing state for ordinary
+and seeded calls. It proves the lanes, zero padding, final flag and
+low counter word used by the modeled ten rounds, including empty
+inputs and exact multiples of 16 words. The resulting folds agree
+with the transcript functions. This functional identity supplies no
+statistical rate for a fixed hash.
+
+[BatchPosting](proofs/NativeWorkAppDenseBatchPosting.lean) routes
+the second through fourth jobs from earlier public returns. Its
+ordinary-table path records the cap tree in chronological order.
+The inline cap is specific to the concrete function. A successful
+run still needs matching earlier inputs, worker scheduling and
+the registered job positions. Failed paths remain in the population.
+
+[FifthDelivery](proofs/NativeWorkAppDenseFifthDelivery.lean)
+resumes the worker after its 21-bit report and retains the mixed
+journal. [NextCommit](proofs/NativeWorkAppDenseNextCommit.lean)
+computes the 18-word message at the first 19-bit fold of the next
+round using the 329-entry state. The payload projection by itself
+does not authenticate a submitted opening.
+
+[SixthBinding](proofs/NativeWorkAppDenseSixthBinding.lean) reads
+the most recent 31 regular requests in their original order. Those
+keys contain the winning block and the following 30 blocks, exactly
+248 words. The last reply gives the fresh seed. Given a completed
+base call, retained public outputs and a matching work key,
+`precommit` generates the message from this history without a later
+reader or suffix. Under successful replay and the matching worker
+plan, `sixth` identifies the next launch, its full digest and
+its position in the trace. The launch leaves the journal intact.
+The physical prefix, earlier outputs and alignment of the submitted
+work key still require evidence for the same production run.
+
+[ReleaseDebits](proofs/NativeWorkReleaseDebits.lean) counts losing
+worker passes and terminal launches without any probes. A matching
+stopped execution retains its full CPU reservation. The independent
+decision can discharge indexed events when the index is inactive.
+The residual sets for extra, boundary and transfer events still need
+coverage and numerical bounds on the original population. The
+registered memory packet and the historical two-lookup fixture
+have separate checks. Neither supplies deployment provenance.
 
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
