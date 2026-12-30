@@ -1,4 +1,5 @@
 import NativeWorkAppDenseControl
+import NativeWorkAppDenseSerialRun
 
 /-! Check real worker prefixes and vary answers with the same scheduling decisions. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -81,6 +82,63 @@ private def outcomes (c : Spec) : IO Unit := do
     bad.records.length == 1) "bad verification must read before rejection"
   IO.println "PASS hidden pending answers, divergent completions, tickets, both hits, poll, finalization and forced rejection"
 
+private def autonomous (dir : System.FilePath) (jobs : List Job) : IO Unit := do
+  let mut start := 0
+  let mut seq := []
+  let mut serial := 0
+  let mut probes := 0
+  let mut initial := true
+  for j in jobs, sid in [:jobs.length] do
+    let c := App.DenseDispatch.input j
+    if c.bits > 16 then
+      initial := false
+      continue
+    let z := App.DenseDriver.run App.DenseDispatch.concrete (App.DenseSerial.pick c start)
+      App.DenseSerial.Run.fuelBound ⟨start,sid,.idle⟩ []
+    let .report r :: .digest d :: .join n :: _ := z.signals.reverse
+      | throw (IO.userError "serial terminal signals")
+    check (z.reason == .stopped && z.state.sid == sid+1 && z.state.tick == start+z.records.length &&
+      z.records.length == 2*n+6 && z.reads.length == n+2) "serial counts"
+    check (d == j.digest && n == App.DenseWinners.winner j && r.best == n &&
+      j.lengths == [n+1] && j.passing == [some n] && r.hits == j.passing &&
+      r.counts == j.lengths) "autonomous serial report"
+    if initial then seq := seq ++ z.records
+    start := z.state.tick
+    serial := serial+1
+    probes := probes+n+1
+  let raw ← IO.FS.withFile (dir/"observations.le32") .read fun h => h.read 327491
+  let some (os,_) := ObservationWire.feed ObservationWire.initial
+    (raw.data.toList.map UInt8.toBitVec) | throw (IO.userError "serial prefix")
+  check (serial > 0 && seq.length > 0 && seq == os.take seq.length &&
+    os[seq.length]? == some (.start 4)) "whole autonomous serial prefix"
+  IO.println s!"PASS {serial} autonomous serial reports, {probes} probes, {seq.length} initial records match"
+
+private def alternateTables (input : Spec) : IO Unit := do
+  let c : Spec := {input with bits := 16}
+  let attempt := fun (a b : Word) (fuel : Nat) =>
+    App.DenseDriver.run (programmed c a b 0) (App.DenseSerial.pick c 97)
+      fuel ⟨97,8,.idle⟩ []
+  let one := attempt 0 4294967295 App.DenseSerial.Run.fuelBound
+  let two := attempt 4294967295 0 App.DenseSerial.Run.fuelBound
+  let miss := attempt 4294967295 4294967295 17
+  check (one.reason == .stopped && one.state.sid == 9 && one.reads.length == 2 &&
+    one.records.length == 6 && two.reason == .stopped && two.state.sid == 9 &&
+    two.reads.length == 3 && two.records.length == 8) "table-dependent stopping"
+  check (miss.reason == .fuel && miss.state.sid == 8 && miss.reads.length == 8 &&
+    miss.records.length == 17) "truncated prefix"
+  let last := Ledger.NativeWorkSchedule.limit - 1
+  let t := App.DenseSerial.ticket 97 last
+  let finalStep := fun (a : Word) =>
+    App.DenseDriver.run (programmed c a a 0) (App.DenseSerial.pick c 97) 6
+      ⟨t,8,.live c (App.DenseSerial.waiting c last)⟩
+      [.worker (.complete (t-2) 4294967295 false)]
+  let ok := finalStep 0
+  let exhausted := finalStep 4294967295
+  check (ok.state.sid == 9 && ok.reason == .stopped && ok.reads.length == 2 &&
+    ok.records.length == 5 && exhausted.state.sid == 8 && exhausted.reason == .stopped &&
+    exhausted.reads.length == 1 && exhausted.records.length == 2) "last trial"
+  IO.println "PASS nonzero tickets, changed tables, truncation, last-candidate success and exhaustion"
+
 private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   let raw ← IO.FS.withFile (dir/"observations.le32") .read fun h => h.read 327491
   let some (os,_) := ObservationWire.feed ObservationWire.initial
@@ -105,6 +163,8 @@ private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   IO.println s!"PASS first serial job and {xs.length} parallel events including two live issues"
   let some j := jobs[4]? | throw (IO.userError "missing parallel input")
   outcomes (App.DenseDispatch.input j)
+  alternateTables (App.DenseDispatch.input j)
+  autonomous dir jobs
 
 def main (args : List String) : IO Unit := do
   let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")

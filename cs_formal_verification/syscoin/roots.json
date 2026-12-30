@@ -2805,6 +2805,44 @@
     "rounds",
     "replay"
   ],
+  "NativeWorkAppDenseSerial": [
+    "packed",
+    "launch",
+    "reserve",
+    "deliver",
+    "join",
+    "step",
+    "endpoint"
+  ],
+  "NativeWorkAppDenseSerialMass": [
+    "key_iff",
+    "worker_key",
+    "prefix_keys",
+    "ordered",
+    "count_le",
+    "distinct",
+    "support",
+    "mass"
+  ],
+  "NativeWorkAppDenseSerialRun": [
+    "pair",
+    "finalize",
+    "after_miss",
+    "at_end",
+    "iterate",
+    "sufficient",
+    "search",
+    "all_tables",
+    "prefix_state",
+    "stopped"
+  ],
+  "NativeWorkAppDenseSerialScan": [
+    "loop",
+    "path_eq",
+    "last",
+    "recorded",
+    "charged"
+  ],
   "NativeWorkAppDenseShift": [
     "weight",
     "accounting",

@@ -1579,6 +1579,43 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### What the serial caller determines on every table
+
+For the single-worker branch of
+[`search_pow_serial_from_prepared`](../../transcript/src/pow.rs),
+[Serial](proofs/NativeWorkAppDenseSerial.lean) chooses commands from
+the launch seed, work threshold, starting tick and public notices.
+For a threshold of at most 16 bits, the worker issues consecutive
+nonces starting at zero. Each completion releases the answer for its
+own ticket. A hit leads to the full digest read and the report.
+
+[SerialRun](proofs/NativeWorkAppDenseSerialRun.lean) proves the complete
+run equation for every table, starting tick and search id. With
+`L = 2^64 - 2`, at most `2*L + 4` commands are needed. One more unit
+of interpreter fuel observes the stop. A first hit at index `n`
+produces `n + 1` probes and one full read. If all `L` probes miss,
+the search stops without joining or reporting. This models the charged
+prefix through the last comparison before the Rust exhaustion panic.
+
+[SerialScan](proofs/NativeWorkAppDenseSerialScan.lean) identifies the
+ordered probes with the existing range scan and proves its recorded
+prefix and optional hit. [SerialMass](proofs/NativeWorkAppDenseSerialMass.lean)
+counts exactly `n + 8` distinct word cells in the successful case
+and `L` on exhaustion. The count is for matching the complete
+single-search trace, including private answers. Keys coincide exactly
+when the eight seed words and physical nonce agree. Do not sum the
+single-search counts across jobs without accounting for reuse.
+
+The first command below also runs this controller from each serial
+launch in the standalone capture. It compares the reports and digests
+for all eight serial jobs and the complete event stream up to the
+first parallel job. Later serial jobs use independent test positions.
+The last-candidate tests start at the final eligible index. The
+all-table theorem covers the entire prefix. The launch seeds still
+come from verification of the supplied transcript. A full adaptive
+caller, production extraction and parallel scheduling correspondence
+remain open. No probability allowance or parameter changes here.
+
 #### What the standalone worker commands determine
 
 [Dispatch](proofs/NativeWorkAppDenseDispatch.lean) recomputes the next
