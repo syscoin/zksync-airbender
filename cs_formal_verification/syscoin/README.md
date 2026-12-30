@@ -4192,6 +4192,14 @@ publication, including losing publications. The execution bound is
 independent of the winning nonce. Faithful production observations and
 the remaining executions beyond the join still need justification.
 
+[QuerySender](proofs/NativeWorkAppDenseQuerySender.lean) derives the
+six-word opening action from earlier returns. The journal splits at the
+start of the fourth search and retains its misses. For the same generated job, the
+first correction set is empty under the verifier, worker, scheduling and
+fuel premises. A separately submitted wire still requires evidence of
+message origin and an account of any chaining disagreement, cap mismatch
+or authentication conflict. This leaves later rounds open.
+
 [OuterDelivery](proofs/NativeWorkOuterDelivery.lean) separates structural
 evidence failures from different public outputs for a located historical
 input. Different wires may return the same pair. [AcceptedClasses](proofs/NativeWorkAcceptedClasses.lean)
