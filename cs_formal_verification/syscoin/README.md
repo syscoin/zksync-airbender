@@ -1008,9 +1008,42 @@ block only when both sides have the same address and zero data.
 The registered run had zero unmatched positions. This is an executable
 check on private inputs. It does not prove multiset equality in Lean.
 Source extraction, parsing, the link from executed producer code to
-these leaves, multiplication and masking in the other circuits,
-committed evaluations and the proof openings remain distinct obligations.
+these leaves, committed evaluations and the proof openings remain
+distinct obligations.
 An equality at a physical row does not establish a polynomial opening.
+
+#### From the memory factors to row products
+
+[NativeWorkAppProducts](proofs/NativeWorkAppProducts.lean) checks the
+two product paths in each of the eleven Unrolled families. The pinned
+extractor reuses the main-slot decoder and exports the raw operands,
+their gathers and the active output positions in `app_products.txt`.
+It checks all 60 simple dispatch bodies across 51 main layers, the
+standalone window expressions, the assignment of the first two
+16-element slices to read and write, and their roles in the reduction.
+This is a source check with a trusted Python front end.
+
+* `placement` checks the two ports through the 209 dimension steps.
+  `wiring` follows both outputs back to exact ordered cache operands
+  and mask sources. It checks the order of the eight standalone windows
+  separately on each side. Missing inputs and unsupported operations on
+  either path fail the check.
+* `evaluate` proves that successful traversal agrees with scalar gate
+  evaluation. `ordinary_product` uses the physical selector on every
+  row including padding. `window_product` instead evaluates the two
+  address limbs and the timestamp and value fields in the dense windows.
+* `correspondence` relates all these row products, the 32 register terms
+  and the PC term to `NativeSampler.Memory.accumulated` on the same
+  137,198,300-position trace for each side. It requires a successful
+  capture and safe challenge words. It preserves multiplicities and
+  does not require division or nonzero factors.
+
+These equalities hold on Boolean rows. Multiplying evaluations at a
+general field point does not give the multilinear extension of the
+rowwise product. The source checks establish where the verifier reads
+its sixteen values per side. The proof does not yet establish the values
+returned by an executed prover, their authentication or the full GKR
+and opening arguments.
 
 ### Checking the fixed-input receipt bound
 

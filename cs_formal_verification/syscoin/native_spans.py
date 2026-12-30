@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import re
+import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parent
@@ -265,6 +266,152 @@ def app_layout(pinned, dest):
     (dest / "app_layout.txt").write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
 
 
+def window_gate(block, j):
+    """Family 255 puts writes before reads within each pair."""
+    def term(c, v, k):
+        if c == 1:
+            field = "addr_hi"
+            extra = f"""
+                let set_bits = inits_and_teardowns_top_bits[{k}usize] << address_high_bits_shift;
+                if set_bits != 0 {{
+                    let set_field = BabyBearField::from_u32_with_reduction(set_bits);
+                    field_ops::add_assign_base(&mut addr_hi, &set_field);
+                }}"""
+        else:
+            field, extra = "base", ""
+        lhs = "mut addr_hi" if c == 1 else "base"
+        return f"""{{
+            let mut t = linearization_challenges[{c}usize];
+            let {lhs} = evals.get_unchecked({v}usize)[j];
+            {extra}
+            field_ops::mul_assign_by_base(&mut t, &{field});
+            field_ops::add_assign(&mut result, &t);
+        }}"""
+
+    def limb(k):
+        cols = [32, 33] + ([4*k+i for i in (2, 3, 0, 1)] if j % 2 else [])
+        body = " ".join(term(c, v, k) for c, v in enumerate(cols))
+        return f"""{{
+            let mut result = permutation_argument_additive_part;
+            let ram_constant_el = BabyBearField::from_reduced_raw_repr(268435454u32);
+            field_ops::add_assign_base(&mut result, &ram_constant_el);
+            {body}
+            result
+        }}"""
+
+    k = j - j % 2
+    expected = f"""{{
+        for j in 0..1 {{
+            let mut lhs = {limb(k)};
+            let mut rhs = {limb(k+1)};
+            field_ops::mul_assign(&mut lhs, &rhs);
+            let val = lhs;
+            {{
+                let mut h = val;
+                field_ops::add_assign_product(&mut h, &acc[j], &batch_base);
+                acc[j] = h;
+            }}
+        }}
+    }}"""
+    require(block.split() == expected.split(), "standalone window " + str(j))
+    return (4, k, 1 - j % 2)
+
+
+def product_ports(src, size):
+    """Read the two reduction indices in claim order, checking both consumers of the 16-tuples."""
+    def norm(s):
+        return "".join(s.split())
+
+    body = norm(src)
+    require(body.count(f"letevals_slice:&[BabyBearExt6]=unsafe{{evals_commit_buf.data_as({16*size}usize)}};") == 1,
+            "initial buffer")
+    claims, outputs, reduction = "", "", ""
+    for side, label in enumerate(("read", "write")):
+        claims += norm(f"""{{
+            let vals: &[BabyBearExt6; 16usize] =
+                evals_slice[{16*side}usize..{16*(side+1)}usize].try_into().unwrap_unchecked();
+            let eq_arr: &[BabyBearExt6; 16usize] = eq_buf.as_slice().try_into().unwrap_unchecked();
+            let claim = dot_eq(vals, eq_arr);
+            prev_claims.push(claim);
+        }}""")
+        idx = "16usize + i" if side else "i"
+        outputs += norm(f"""
+            let mut {label}_product = BabyBearExt6::ONE;
+            for i in 0..16usize {{
+                let eval = *evals_slice.get_unchecked({idx});
+                field_ops::mul_assign(&mut {label}_product, &eval);
+            }}
+        """)
+        acc = "acc = v01;" if size == 2 and side else """{
+            let mut h = v01;
+            field_ops::add_assign_product(&mut h, &acc, &batch_base);
+            acc = h;
+        }"""
+        reduction = norm(f"""{{
+            let si = unsafe {{ *indices.get_unchecked({side}usize) }};
+            let es = unsafe {{ evals.get_unchecked(si) }};
+            let e0 = unsafe {{ *es.get_unchecked(0) }};
+            let e1 = unsafe {{ *es.get_unchecked(1) }};
+            let mut v01 = e0;
+            field_ops::mul_assign(&mut v01, &e1);
+            {acc}
+        }}""") + reduction
+    outputs += "permutation_read_product=read_product;permutation_write_product=write_product;"
+    require(body.count(claims) == body.count(outputs) == body.count(reduction + "acc}") == 1,
+            "initial and reduced product order")
+    require("prev_claims.push(" not in body.split(claims)[0], "earlier initial claims")
+    ports = re.findall(r"const DIM_REDUCE_INDICES_\d+:\s*\[usize; \d+usize\] =\s*\[([^\]]+)\];", src)
+    require(ports, "missing dimension reductions")
+    return [list(map(int, re.findall(r"(\d+)usize", row)))[:2] for row in reversed(ports)]
+
+
+def app_products(pinned, dest):
+    slots = runpy.run_path(str(ROOT / "main_slots.py"))
+    profile = slots["profile"]
+    families = (
+        "add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binop", "unsigned_mul_div",
+        "mem_word_only", "mem_subword_only", "inits_and_teardowns", "blake2_with_extended_control",
+        "keccak_theta_rho", "keccak_column_parity", "keccak_chi5",
+    )
+    rows, dispatch = [], []
+    for i, name in enumerate(families):
+        folder = "verifier/src/generated/" + name + "/native140"
+        src = pinned(folder + "/gkr.rs").decode()
+        pinned(folder + "/constants.rs")
+        root = TREE / folder
+        _, _, _, stages = slots["family"](root, name)
+        size = stages[0][1]
+        details = []
+        profile.main_schedule(root, size, details=details)
+        ports = product_ports(src, size)
+        rows.append([i, len(ports), *(n for row in ports for n in row), len(stages)])
+        for step, part in zip(stages, details, strict=True):
+            level, _, n, d, x, _, route, _, _, raw, _ = step
+            gates = []
+            for block in part[2]:
+                if "const SIMPLE_GATES:" in block:
+                    dispatch.append(profile.only(r"while _sg > 0(.*?^    \})$", block))
+                    args = re.findall(r"SimpleGateType::(\w+),\s*\[([^\]]+)\]", block)
+                    for (op, vs), (tag, terms) in zip(args, slots["gates"](block, d), strict=True):
+                        a, b, _, _ = profile.vector(vs)
+                        require(tag == op, "different simple gate")
+                        code = {"Copy": 1, "Product": 2, "MaskToIdentity": 3}.get(op, 0)
+                        gates.append((code, a, b))
+                        gates.extend([(0, 0, 0)] * (len(terms)-1))
+                elif "let mut lhs" in block:
+                    require(i == 6 and level == 0 and d == 34 and x == 0 and route == list(range(d))
+                            and src.count("let address_high_bits_shift: u32 = 10u32;") == 1,
+                            "standalone placement")
+                    gates.append(window_gate(block, len(gates)))
+                else:
+                    gates.append((0, 0, 0))
+            require(len(gates) == len(raw) and n <= len(raw), "active slots")
+            rows.append([level, d, n, *route[:d], *(v for gate in gates[:n] for v in gate)])
+    require(len(dispatch) == 60 and len(set(dispatch)) == 1, "application gate dispatch")
+    (dest / "app_products.txt").write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
+    print("PASS application gate routing", len(rows)-len(families), "layers", len(dispatch), "dispatch sites")
+
+
 def extract(dest):
     pins = json.loads((ROOT / "source_hashes.json").read_text())
 
@@ -275,6 +422,7 @@ def extract(dest):
 
     check_draws(pinned)
     app_layout(pinned, dest)
+    app_products(pinned, dest)
     ranges = spans()
     names = {p for groups in ranges.values() for p, _, _ in groups}
     names.add("prover/src/definitions/mod.rs")

@@ -2532,6 +2532,24 @@
     "montgomery",
     "geometry"
   ],
+  "NativeWorkAppProducts": [
+    "correspondence",
+    "endpoints",
+    "aggregate",
+    "result_exact",
+    "split_trace",
+    "decoded",
+    "window_product",
+    "ordinary_product",
+    "selector_value",
+    "before",
+    "cached",
+    "inline_factor",
+    "evaluate",
+    "at_port",
+    "wiring",
+    "placement"
+  ],
   "NativeWorkAppRecommit": [
     "reproduced",
     "column_roundtrip",
