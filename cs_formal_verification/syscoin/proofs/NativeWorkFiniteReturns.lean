@@ -91,6 +91,42 @@ theorem fractional :
     (base + 2^65)^50 < 2^3451 ∧ 2^6901 < (base + 2^65)^100 := by
   decide +kernel
 
+/-- Exact remaining charge for the unrounded 139.98-bit diagnostic
+when the exceptional fraction is bounded by 2^(-144). This tests
+the envelope at that rate. It does not set the release target. -/
+theorem fractional_room (spent : Nat) :
+    (base + spent + 2^65)^50 ≤ 2^3451 ↔ spent ≤ 1430861433126151617 := by
+  constructor
+  · intro h
+    by_contra above
+    have step : base + 1430861433126151618 + 2^65 ≤ base + spent + 2^65 := by omega
+    have edge : 2^3451 < (base + 1430861433126151618 + 2^65)^50 := by decide +kernel
+    exact (Nat.not_lt_of_ge h) (edge.trans_le (Nat.pow_le_pow_left step _))
+  · intro h
+    have step : base + spent + 2^65 ≤ base + 1430861433126151617 + 2^65 := by omega
+    exact (Nat.pow_le_pow_left step 50).trans (by decide +kernel)
+
+set_option exponentiation.threshold 10450 in
+/-- Apply to the conclusion of wrong_count on the original uniform
+population. The conclusion is exactly W/N ≤ 2^(-6999/50), expressed
+using integers. The two additional rate premises require evidence. -/
+theorem fractional_returns {N E spent W : Nat} (live : 0 < N)
+    (bound : W ≤ limit N E spent) (exceptions : E * 2^144 ≤ N)
+    (room : spent ≤ 1430861433126151617) :
+    0 < N ∧ W^50 * 2^6999 ≤ N^50 := by
+  have charge : W * 2^209 ≤ (base + spent + 2^65) * N := by
+    refine (Nat.mul_le_mul_right _ bound).trans ?_
+    rw [limit,Nat.add_mul,Nat.add_mul (base + spent) (2^65)]
+    refine Nat.add_le_add (Nat.div_mul_le_self _ _) ?_
+    rw [show 209 = 144 + 65 by rfl,Nat.pow_add,← Nat.mul_assoc,Nat.mul_comm (2^65) N]
+    exact Nat.mul_le_mul_right _ exceptions
+  have powered := Nat.pow_le_pow_left charge 50
+  rw [Nat.mul_pow,← Nat.pow_mul,Nat.mul_pow] at powered
+  have final := powered.trans (Nat.mul_le_mul_right _ ((fractional_room spent).mpr room))
+  rw [show 209 * 50 = 6999 + 3451 by rfl,Nat.pow_add,← Nat.mul_assoc,
+    Nat.mul_comm (2^3451) (N^50)] at final
+  exact ⟨live,Nat.le_of_mul_le_mul_right final (Nat.pow_pos (by decide))⟩
+
 section
 variable {J K C L U B : Type} [Fintype J] [DecidableEq J] {it : Counted.Iterations U B}
   {v : Release} {key : Boundary.Hash} {bits r₁ r₂ d pub : Nat}
@@ -194,6 +230,8 @@ theorem receipt_140 (valid : Digest → Prop) (width : 32 ≤ bits)
 #print axioms of_fits
 #print axioms boundaries
 #print axioms fractional
+#print axioms fractional_room
+#print axioms fractional_returns
 #print axioms wrong_count
 #print axioms receipt_140
 end Ledger.NativeAdaptiveOracle.Blocks.Concrete.FiniteReturns

@@ -2637,6 +2637,14 @@
     "catalog",
     "Controls.sizes"
   ],
+  "NativeWorkCombined": [
+    "order",
+    "winners_pass",
+    "event_pass",
+    "worker_counts",
+    "totals",
+    "files"
+  ],
   "NativeWorkCommitmentBook": [
     "layout",
     "rejoin",
@@ -2997,6 +3005,8 @@
     "of_fits",
     "boundaries",
     "fractional",
+    "fractional_room",
+    "fractional_returns",
     "wrong_count",
     "receipt_140"
   ],

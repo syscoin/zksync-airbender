@@ -638,6 +638,17 @@ and `of_fits` proves that the original sufficient condition still works.
 No example establishes a production distribution, an exception rate
 or zero other costs. A fixture count cannot stand in for N.
 
+The same [file](proofs/NativeWorkFiniteReturns.lean) gives a separate
+139.98-bit diagnostic. Given the wrong-return bound, an exceptional
+fraction at most 2⁻¹⁴⁴ and S at most 1,430,861,433,126,151,617 units
+of 2⁻²⁰⁹, `fractional_returns` proves W⁵⁰ × 2⁶⁹⁹⁹ ≤ N⁵⁰. This is
+`W/N ≤ 2^(-139.98)` for a nonempty uniform population. `fractional_room`
+shows that one additional unit would exceed the unrounded allowance
+at the stated exception rate. The example with S = 0 gives about
+139.98345 bits before whole-count rounding. These calculations retain
+the premises of `wrong_count`. They supply neither the comparison
+costs nor a production exception bound. The target remains 140 bits.
+
 ### Constructing the release certificate
 
 [JointBound.receipt_140](proofs/NativeWorkJointBound.lean) bounds wrong
@@ -1075,6 +1086,29 @@ probe or validate an execution against a deployed caller.
 public test directly, including the unsuccessful verification between
 two searches. The width is nine and the seed is literal. The normal
 FF09 validator correctly rejects this test as a protocol launch.
+
+[CombinedWork](proofs/NativeWorkCombined.lean) checks the ten-round
+work predicate on all 124 reported winners. It proves the order of
+the 316 events, including the final 68 checks with memory last. It
+also derives the probe counts from the reported prefixes. The first
+56 searches use synthetic inputs. The remaining 68 use the historical
+proof's terminal inputs.
+
+For the large single-worker export, independently recompute the raw
+work word and pass flag of every probe with Python's BLAKE2s.
+
+```sh
+python3 -IB cs_formal_verification/syscoin/check_worker_records.py LARGE
+```
+
+The [replay](check_worker_records.py) checks 2,775,318 synthetic and
+8,389,037 terminal probes, including 11,164,231 discarded attempts
+across both groups. It checks the absolute completion tickets, 175
+polls, 33 publications, all 192 digests and the work calls in the
+reader and suffix files. It consumes the entire observation stream.
+The Lean kernel checks the reported successes. Recomputing discarded
+work in this large export is an executable check. Neither establishes
+complete capture, the historical prefix or a production exception rate.
 
 #### Private CPU requests
 
