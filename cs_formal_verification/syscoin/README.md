@@ -1579,6 +1579,79 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Reconstructing the generated first correction
+
+For the standalone 5757 serial job at index 6, the comparison now
+comes from the actual earlier entry of the modeled caller.
+[DensePacketLink.base](proofs/NativeWorkAppDensePacketLink.lean)
+takes valid eight-word tops and a returned packet. It recovers the
+earlier state, the worker returns, the exact input and output of the
+first WHIR update, its authenticated opening cut, 329 entries and the
+empty remaining proof tape. It derives equality of the polynomial
+selected before the draw and the verifier's received polynomial.
+
+* `DenseFill` reconstructs only exposed cells. Unseen words are set
+  to zero. On a consistent log it preserves every exposure, including
+  a partial probe followed by a full response. `DenseEarlier` recovers
+  the GKR return from this table and the retained tree image.
+* `DenseSignal`, `DenseSavedCall`, `DenseBacktrack` and `DenseIssuedRun`
+  prove both directions of packet issuance for every ordinary table.
+  The GKR layer and the batch, fold, outside and query searches are
+  derived from the execution. Their successes follow from issuance.
+* `DenseReadback`, `DenseReadGate`, `DenseIssuedStep` and
+  `DenseLinkedStep` identify the concrete gate inputs, raw query,
+  final request seed, correction and consumed bytes. The generated
+  transition needs no independent verifier success premise.
+* `DenseEarlyPoly` reconstructs a single selector from an earlier
+  entry. It is invariant under changes to unobserved cells.
+  `DenseAllSlots` bounds its degree by 329 even if addresses repeat.
+  A nonzero incoming discrepancy makes the polynomial nonzero.
+
+[DenseEventLink.actual](proofs/NativeWorkAppDenseEventLink.lean)
+identifies the event in `DenseOrdinaryEvent` on the concrete table
+with the generated verifier step having nonzero discrepancy before
+the update and zero discrepancy afterwards. This is a pointwise
+equivalence. A count over all ordinary tables does not give a
+probability for the fixed concrete hash.
+
+For 42 challenge words, `DenseEightLog`, `DenseEightTrees`,
+`DenseEightBudget` and `DenseEightKeys` bound the earlier eight-word
+requests by 54, including repetitions. At most 24 come from the
+GKR prefix and 30 from expanding the query. Both trees, the header
+and the work searches contribute zero to this particular count.
+Every partial probe has ten input words. For the final eight-word
+request all six active reply words are new or all six are repeated.
+
+[DenseReplaySet.total](proofs/NativeWorkAppDenseReplaySet.lean)
+proves the following for the modeled ordinary-table experiment,
+given eight top words, 42 challenge words and domain room 192.
+
+```text
+Z * (2^32)^6 <= 729 * 329 * A + R * (2^32)^6
+```
+
+Z counts the discrepancy transitions above using the wire polynomial
+on each table. A counts ready entries by table with nonzero selector
+and six new words. R counts ready entries by table with nonzero
+selector and the last key among the earlier eight-word visits.
+The full cost of R remains. An adaptive choice of key makes the list
+length alone insufficient to supply a repeat rate.
+
+The [WHIR inspector](inspect_app_standalone_whir.lean) recovers 54
+visits from the recorded draw blocks, checks their replies and the
+absence of the final key, and exercises partial, repeated, edited
+and truncated inputs. This test reconstructs visits from verifier
+reads. Production timing and completeness require separate evidence.
+
+This result concerns a generated base update with an empty suffix.
+It does not discharge `DenseJobCut.aligned` for arbitrary received
+sessions. The all-table statement varies the journaled oracle.
+Operations implemented directly with `Blake.hashes` remain fixed.
+Other jobs and updates, arbitrary prover behavior, production and
+deployment correspondence, residual GKR and WHIR events, fixed-hash
+and Fiat–Shamir comparisons and quantitative exceptions remain open.
+The security parameters and modeled budget are unchanged.
+
 #### Before the first fresh correction draw
 
 `DenseBeforeFresh.factor` splits the modeled base caller immediately

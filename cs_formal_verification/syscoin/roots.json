@@ -2564,6 +2564,14 @@
     "value",
     "degree"
   ],
+  "NativeWorkAppDenseAllSlots": [
+    "positions",
+    "perm",
+    "small",
+    "degree",
+    "initial",
+    "wrong"
+  ],
   "NativeWorkAppDenseAnswerCut": [
     "draw",
     "sent",
@@ -2584,6 +2592,14 @@
     "shipped",
     "extend",
     "roundtrip"
+  ],
+  "NativeWorkAppDenseBacktrack": [
+    "result",
+    "produced",
+    "prior",
+    "issued",
+    "outside",
+    "launch"
   ],
   "NativeWorkAppDenseBalance": [
     "back",
@@ -2929,6 +2945,55 @@
     "private_issue",
     "complete"
   ],
+  "NativeWorkAppDenseEarlier": [
+    "inside",
+    "recovered",
+    "reproduced"
+  ],
+  "NativeWorkAppDenseEarlyPoly": [
+    "fixed",
+    "image",
+    "on_success",
+    "stable",
+    "total"
+  ],
+  "NativeWorkAppDenseEightBudget": [
+    "batch",
+    "outside",
+    "query",
+    "paused",
+    "job"
+  ],
+  "NativeWorkAppDenseEightKeys": [
+    "length",
+    "recorded",
+    "used",
+    "all",
+    "repeated",
+    "new_key",
+    "exact_count",
+    "job"
+  ],
+  "NativeWorkAppDenseEightLog": [
+    "append",
+    "bind",
+    "fixed",
+    "roots",
+    "worker",
+    "contest",
+    "other",
+    "read",
+    "draw"
+  ],
+  "NativeWorkAppDenseEightTrees": [
+    "hash",
+    "tree",
+    "trees",
+    "depot",
+    "branches",
+    "stages",
+    "gkr"
+  ],
   "NativeWorkAppDenseEnabled": [
     "mem",
     "masked",
@@ -2947,6 +3012,12 @@
     "first",
     "second",
     "mixed"
+  ],
+  "NativeWorkAppDenseEventLink": [
+    "initial",
+    "final_gap",
+    "counted",
+    "actual"
   ],
   "NativeWorkAppDenseExposure": [
     "empty",
@@ -2968,6 +3039,12 @@
     "length",
     "linked",
     "stream"
+  ],
+  "NativeWorkAppDenseFill": [
+    "cell",
+    "fits",
+    "checked",
+    "unseen"
   ],
   "NativeWorkAppDenseFirstRound": [
     "balance",
@@ -3130,6 +3207,18 @@
     "address",
     "column"
   ],
+  "NativeWorkAppDenseIssuedRun": [
+    "trigger",
+    "necessary",
+    "returned",
+    "iff_issued"
+  ],
+  "NativeWorkAppDenseIssuedStep": [
+    "first",
+    "empty",
+    "paid",
+    "verified"
+  ],
   "NativeWorkAppDenseJobCut": [
     "selection",
     "draw",
@@ -3185,6 +3274,12 @@
   "NativeWorkAppDenseLeaf": [
     "front",
     "roundtrip"
+  ],
+  "NativeWorkAppDenseLinkedStep": [
+    "change_cursor",
+    "consume",
+    "earlier",
+    "linked"
   ],
   "NativeWorkAppDenseLinks": [
     "read_size",
@@ -3340,6 +3435,12 @@
     "advance",
     "closed"
   ],
+  "NativeWorkAppDenseOrdinaryEvent": [
+    "relation",
+    "endpoint",
+    "included",
+    "total"
+  ],
   "NativeWorkAppDenseOrigin": [
     "width",
     "recover",
@@ -3356,6 +3457,10 @@
     "width",
     "attempts",
     "correct"
+  ],
+  "NativeWorkAppDensePacketLink": [
+    "base",
+    "log"
   ],
   "NativeWorkAppDensePackets": [
     "length",
@@ -3554,6 +3659,16 @@
     "resumed",
     "decreases"
   ],
+  "NativeWorkAppDenseReadGate": [
+    "header",
+    "cut",
+    "exact_inputs"
+  ],
+  "NativeWorkAppDenseReadback": [
+    "front",
+    "paid",
+    "query"
+  ],
   "NativeWorkAppDenseReceived": [
     "cut",
     "extract",
@@ -3581,6 +3696,11 @@
     "reused",
     "same",
     "branches"
+  ],
+  "NativeWorkAppDenseReplaySet": [
+    "iff_again",
+    "equal",
+    "total"
   ],
   "NativeWorkAppDenseResume": [
     "last",
@@ -3614,6 +3734,13 @@
     "extra",
     "covered",
     "weight"
+  ],
+  "NativeWorkAppDenseSavedCall": [
+    "project",
+    "produced",
+    "signals",
+    "layer",
+    "recovered"
   ],
   "NativeWorkAppDenseSavedWidth": [
     "good",
@@ -3746,6 +3873,12 @@
     "sorted",
     "distinct",
     "stable"
+  ],
+  "NativeWorkAppDenseSignal": [
+    "fields",
+    "retained",
+    "armed",
+    "paused"
   ],
   "NativeWorkAppDenseSixCells": [
     "size",

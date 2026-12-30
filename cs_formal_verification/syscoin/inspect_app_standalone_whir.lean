@@ -1,6 +1,6 @@
 import NativeWorkAppDenseWhir
 import NativeWorkAppDenseTapeCut
-import NativeWorkAppDenseJobCut
+import NativeWorkAppDenseEightKeys
 import NativeWorkAppDenseAbsorbs
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
@@ -107,6 +107,60 @@ private def checkBranchLogs (file : System.FilePath) (cap : Words)
       throw (IO.userError "full, partial or missing exposure")
   unless src.isEmpty do throw (IO.userError "branch suffix")
   IO.println "PASS 328 individual full-branch log projections, partial words and missing parents"
+
+/-- Read the draw blocks in their recorded order. Only a continuation
+block reads the previous digest as an ordinary eight-word input. -/
+private def chains (tape : Words) : Option (List App.DenseDriver.Exposure × Words) := do
+  let mut rest := tape
+  let mut hits := []
+  let mut last := []
+  let plan := [(true,2),(false,4)] ++ List.replicate 20 (false,2) ++
+    List.replicate 3 (false,1) ++ List.replicate 3 (true,1) ++ [(true,31)]
+  for (paid,n) in plan do
+    if paid then
+      guard (rest.take 1 == [0] && rest.length ≥ 20)
+      last := (rest.drop 12).take 8
+      rest := rest.drop 20
+    for i in [:n] do
+      guard (rest.take 3 == [1,BitVec.ofNat 32 i,BitVec.ofNat 32 n])
+      let digest := (rest.drop 3).take 8
+      guard (digest.length == 8)
+      if i > 0 then
+        let d := App.DenseDispatch.concrete last
+        guard (digest == List.ofFn d)
+        hits := App.DenseDriver.Exposure.full last d :: hits
+      else if paid then
+        guard (last == digest)
+      last := digest
+      rest := rest.drop 11
+  guard rest.isEmpty
+  return (hits.reverse,last)
+
+private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
+  let cut := reads.take 1013
+  let some (xs,last) := chains cut | throw (IO.userError "prior chains")
+  let keys := App.DenseEightKeys.keys xs
+  unless s.c.prior == 88 && reads == cut ++ s.c.reads && keys.length == 54 &&
+      last == List.ofFn s.seed && !keys.contains last do
+    throw (IO.userError "eight-word visits")
+  for k in keys do
+    unless App.DenseFill.restore xs k == App.DenseDispatch.concrete k do
+      throw (IO.userError "earlier reply")
+  for i in [:8] do
+    unless App.DenseFill.restore xs last ⟨i%8,by omega⟩ == 0 do
+      throw (IO.userError "read beyond prefix")
+  let reply := App.DenseDispatch.concrete last
+  let partialRead := App.DenseDriver.Exposure.partialWord last (reply 0)
+  let full := App.DenseDriver.Exposure.full last reply
+  let both := partialRead :: full :: xs
+  unless App.DenseFill.restore both last == reply &&
+      App.DenseFill.restore (full :: partialRead :: xs) last == reply &&
+      App.DenseEightKeys.keys (full :: full :: xs) == last :: last :: keys do
+    throw (IO.userError "partial and repeated full controls")
+  if (chains (cut.take 1012)).isSome || (chains (cut ++ [0])).isSome ||
+      (chains (alterWord cut 41)).isSome || (chains (alterWord cut 1012)).isSome then
+    throw (IO.userError "earlier reply edit or framing")
+  IO.println "PASS 54 earlier eight-word visits, final key absent, restored replies and repeated controls"
 
 private def checkReply (s : App.DenseWhir.State) : IO Unit := do
   let some (d,post) := fresh s | throw (IO.userError "fresh draw")
@@ -225,6 +279,9 @@ def main (args : List String) : IO Unit := do
   for j in [192,197,198,203] do
     if virtual g.layer.point (alterWord last j) then throw (IO.userError "virtual limb")
   IO.println "PASS three standard equations and two virtual setup values"
+  let some (_,cutState) := querySource f App.DenseBoundary.base
+    | throw (IO.userError "base draw")
+  readKeys reads cutState
   let mut cur := f
   for k in App.DenseWhir.schedule do
     if k.oodBits == 0 then terminalIndices cur k
