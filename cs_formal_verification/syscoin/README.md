@@ -4441,6 +4441,30 @@ passing delivery reaches 54 before correction and 55 with correction.
 The join bound does not extend to later calls. Pricing still requires
 coverage of the declared sources and the other receipt cases.
 
+[PhysicalPrefix](proofs/NativeWorkAppDensePhysicalPrefix.lean)
+recovers the first four job streams from the checked driver states.
+For the fifth job it compares contested commands to an arbiter using
+the absolute tick and enabled choices. The comparison covers the join
+and a rejected digest, without requiring a successful continuation.
+The registered result connects an authorized trace to the ordered
+journal. A match cannot establish when the arbiter was chosen.
+
+[ConcreteActions](proofs/NativeWorkConcreteActions.lean) decodes the
+action log for an application replay. There are 400 seeded frames,
+342 direct digest views and five fresh replies. They account for 18,509
+action words and 851 compression rows. The read sequence has 2,227
+words. The separate worker attempts are outside this compression count.
+Replay retains unconsumed words. Completion proves exhaustion. The
+fifth and sixth jobs are linked by 31 draws, the fresh correction
+and the 18-word commitment. Capture provenance remains external.
+
+[ReleaseCoverageCount](proofs/NativeWorkReleaseCoverageCount.lean)
+counts distinct stopped logs on the original table population. It
+distinguishes unread keys from probe-only keys and full replies.
+Short outputs, failed retries and repeated keys remain charged. Its
+release result still needs the independent report and a passing debit
+test. The concrete controls do not supply a production population.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
