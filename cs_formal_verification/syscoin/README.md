@@ -4089,6 +4089,14 @@ field, including complex amplitudes. The independent outside seed has
 labelling and output projection use finite equivalences. No gate cost
 or efficient implementation of those equivalences is certified.
 
+**Prior work.** The 2q-wise independence technique comes from
+[Zhandry, *How to Construct Quantum Random Functions*, FOCS 2012](https://eprint.iacr.org/2012/182).
+[Don, Fehr and Majenz](https://arxiv.org/abs/2003.05207v3), pp. 8–9
+and footnote 9, use this substitution and discuss controlled queries.
+The Lean proofs above derive the FF09 address map, the two-interface
+identity and the finite seed bound directly. They use no assumption
+about indifferentiability of a general iterated hash.
+
 **Restricted two-counter law, work interface only.**
 [ReceiptPort](proofs/NativeWorkReceiptPort.lean) explicitly defines
 a second distribution on digest and auxiliary tables. For the two
@@ -4098,9 +4106,34 @@ at the all-zero key. It bounds the excluded fraction by 2 / 2²⁵⁶.
 [Restricted.experiment](proofs/NativeWorkQuantumRestricted.lean)
 therefore bounds the change in any [0,1]-valued statistic of the
 coherent work query by 2⁻²⁵⁵. The auxiliary table stays hidden.
-The experiment gives no direct cipher or inverse access. The
-identification of this restricted sampling law with a full primitive
-experiment, and any comparison to deployed code, remain external.
+The experiment gives no direct cipher or inverse access.
+
+**Projection from the ideal permutation family.**
+[BlockStar](proofs/NativeWorkQuantumBlockStar.lean) uses the
+[Block* definition of Luykx, Mennink and Neves](https://doi.org/10.13154/tosc.v2016.i1.158-176),
+§3.1, equations (3)–(6). Sample one uniform family of permutations
+and keep it fixed throughout the experiment. Each 16-word message key
+selects a permutation. For a repeated-word key, that permutation
+preserves the set of states with four constant rows and its complement.
+
+The proof specializes this model to FF09. The padded key for an
+eight-word input also occurs at nonce zero in the ten-word domain.
+The two counters select different inputs to the same permutation.
+For each key, admissible swaps of outputs give equally many completions
+for every allowed tape. `work_mean` identifies the **joint** distribution
+of both sets of work answers with the restricted law. This step adds
+zero error. `ideal_mean` eliminates the unused coordinates of the
+ideal table. `work_only` bounds the absolute difference of the two
+mean scores by 2⁻²⁵⁵ for every [0,1]-valued statistic of the coherent
+work gate. It compares the sampled family to a uniform function on the
+disjoint union of the eight- and ten-word domains.
+
+The gate returns digests for these two input lengths only. The
+underlying permutations remain hidden. Direct permutation access and
+the fixed ten-round implementation require separate arguments. The
+paper supplies the model. The equal-completion proof and the comparison
+of the two work gates are derived here.
+
 The conditional receipt theorem retains `FixedInput`, semantic,
 coverage, correspondence and budget premises.
 
@@ -4143,6 +4176,29 @@ also counts the full digest replies for a fixed first WHIR correction
 catalogue and identifies the omitted event. This statement about
 classical outputs needs no intermediate quantum measurement. Catalogue
 coverage and the probability of selecting a listed event remain open.
+
+#### Generated messages and returned outputs
+
+[GkrPosted](proofs/NativeWorkAppDenseGkrPosted.lean) computes the
+registered GKR messages from the job, external inputs and prior replies.
+With successful consumption of that generated wire, `consumed_cut`
+relates each of the 24 ordinary requests to its public history before
+the reply. The job and the upstream origin of its inputs still matter.
+
+[ParallelFifth](proofs/NativeWorkAppDenseParallelFifth.lean) tracks
+the fifth, 21-bit search in the mixed caller. For the modeled two-worker
+schedule, `physical_successes` accounts for successful probes through
+publication, including losing publications. The execution bound is
+independent of the winning nonce. Faithful production observations and
+the remaining executions beyond the join still need justification.
+
+[OuterDelivery](proofs/NativeWorkOuterDelivery.lean) separates structural
+evidence failures from different public outputs for a located historical
+input. Different wires may return the same pair. [AcceptedClasses](proofs/NativeWorkAcceptedClasses.lean)
+uses the selected guest image, text, tape, budget and batch to classify
+the original reported outcomes. A missing cached certificate can be
+replaced by a bounded guest run on the corresponding inputs. Both results
+require faithful external records and counts for the residual events.
 
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
