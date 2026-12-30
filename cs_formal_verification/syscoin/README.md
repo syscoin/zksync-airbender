@@ -276,12 +276,16 @@ calls only and supplies no evidence about GPU execution.
 For a fresh Standard CPU proof the [CLI](../../tools/cli/src/work_audit.rs)
 can reserve one attempt before setting up the prover. Assign an existing
 private directory on durable storage to the entire statement before any
-work starts. For the 54-component, five-program example, run
+work starts. For a settlement attempt, set `BATCH_ID` to the pending
+batch number, exactly one greater than the stored batch number. Use the
+approved guest binary and text and the input for that batch. The CLI's
+default batch number of zero permits an inventory run but fails the
+settlement preflight. For the 54-component, five-program example, run
 
 ```sh
 cargo build --locked -p cli --features pow_audit
 target/debug/cli prove --backend cpu --bin app.bin --text app.text \
-    --input-file input.hex --ff09-audit-dir "$SCOPE"
+    --input-file input.hex --batch-id "$BATCH_ID" --ff09-audit-dir "$SCOPE"
 ```
 
 The first caller creates `$SCOPE/ff09-attempt` atomically and syncs the
@@ -4757,6 +4761,26 @@ negative callbacks and derives the registered receipt decision from the
 decoded index and recorded inputs. The compiled adapter, independent
 sender evidence, chain selection and coherent storage observations
 still require deployment evidence.
+
+[ReleaseBinding](proofs/NativeWorkReleaseBinding.lean) checks the audited
+route, pending batch number, input decoding, configuration and guest pins
+together. The inventory CLI defaults to zero if the batch ID is omitted.
+Zero cannot be the successor of the stored batch number. Supplying the
+pending ID still requires a matching state, input and approved guest.
+The three registered verifier binaries match their pins. The example
+guest binary and text differ from the release pair. The saved ERC-20
+archive also uses a different recursion identity. Neither supplies the
+missing release execution. A four-byte control example cannot describe
+a complete NC4 export.
+
+[AppDenseFoldPopulation](proofs/NativeWorkAppDenseFoldPopulation.lean)
+routes a fold observation through the registered command and the first
+two caller frames. It counts complete tables by visible history with
+their original multiplicities. A single archived packet can account for
+at most one distinct returned observation, possibly shared by multiple
+histories. Missing archive data leaves the entire event pending. The
+partition preserves failed and unlinked histories. It does not price
+the remaining events or establish the origin of the records.
 
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
