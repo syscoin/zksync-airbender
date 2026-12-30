@@ -127,7 +127,9 @@ fn export_eval_pairs(rows: &[E], poly: &[E], alpha: E, point: &[E], outside: E, 
     assert_eq!(point.len(), 24);
     assert_eq!(order.len(), 328 * 3);
     let mut t: Vec<E> = rows
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|ab| line(ab[0], ab[1], alpha))
         .collect();
     for &z in point[2..].iter().rev() {
@@ -144,13 +146,13 @@ fn export_eval_pairs(rows: &[E], poly: &[E], alpha: E, point: &[E], outside: E, 
     drop(t);
     // The next round consumes a stack of openings. Keep repeated draws
     // at their original positions and read the sorted sequence backwards.
-    for q in order.chunks_exact(3).rev() {
+    for q in order.as_chunks::<3>().0.iter().rev() {
         let i = q[1];
         assert!(i < 1 << 24 && q[2] < 328);
         assert_eq!(q[0], ((i & 1) << 23) | (i >> 1));
         let x = F::new(440564289).pow(16 * i);
         let (mut a, mut d) = (E::ZERO, E::ZERO);
-        for c in poly.chunks_exact(2).rev() {
+        for c in poly.as_chunks::<2>().0.iter().rev() {
             a = plus(c[0], scale(a, x));
             d = plus(c[1], scale(d, x));
         }
@@ -159,7 +161,7 @@ fn export_eval_pairs(rows: &[E], poly: &[E], alpha: E, point: &[E], outside: E, 
     // Split into even and odd coefficients before sampling the last pair.
     let x = times(outside, outside);
     let (mut a, mut d) = (E::ZERO, E::ZERO);
-    for c in poly.chunks_exact(2).rev() {
+    for c in poly.as_chunks::<2>().0.iter().rev() {
         a = plus(c[0], times(a, x));
         d = plus(c[1], times(d, x));
     }

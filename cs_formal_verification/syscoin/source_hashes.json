@@ -142,7 +142,7 @@
   "prover/src/gkr/prover/dimension_reduction/app_reduction/batched.rs": "96f53bc3c696695cc48de475eed3d1ba64ac2a1b6197dab11e0887c594cba6e6",
   "prover/src/gkr/prover/dimension_reduction/app_reduction/causal.rs": "8b5b91921eaba7d9b1a1b36db604a192268d6f8daffa31a97b58944307908456",
   "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard.rs": "ac371406adb868ea2ea6ac281e3dad04cf65c0bf7105b864ac325fe53a40aa53",
-  "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard/first_fold.rs": "65551ed27c99e9426e3afa1df3869aba4140891791ef55e218b67fc1a8734f66",
+  "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard/first_fold.rs": "47b2eb69fc6fc91a04d3531aa6b321563b5fd2479a3bae2540cd547e5190f85a",
   "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard/first_fold/base.rs": "e616ecfcd7d0ff1c5ef6f10e2a3e2563bd93efc6c2281aa8a798b2c29d44d9ba",
   "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard/first_fold/outside.rs": "38e5fcb3061357f2ebdd6756fd38e4ad472e179c95eccd207407bc1ffc84f7a0",
   "prover/src/gkr/prover/dimension_reduction/app_reduction/causal/standard/first_fold/query.rs": "f53dc473fb2b258260e1a2371d87b2f680dd02e81d98a49ef54f10ba62dd8bed",

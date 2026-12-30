@@ -5014,6 +5014,52 @@ input width and an independently selected policy. The 7,829 poll
 disagreement remains. This gives no whole-protocol comparison rate for
 the fixed hash.
 
+### Historical Core receipt and release identity
+
+[CoreResult](proofs/NativeWorkCoreResult.lean) models the native return,
+the check on the tagged digest and the metadata kept by the caller.
+[CoreReceiptControl](proofs/NativeWorkCoreReceiptControl.lean) computes
+both Keccak digests for one 320-transfer statement. Given the historical
+64-byte return and a joined successful call, the tagged historical digest
+matches and the digest computed by substituting the release recursion
+identity fails. The proof evaluates these two inputs directly and requires
+no hash injectivity assumption.
+
+On a Linux x86-64 test host with the Core build prerequisites, a populated
+offline Cargo cache, the pinned Core checkout and the original historical
+NC4 bytes, run
+
+```bash
+bash cs_formal_verification/syscoin/check_core_receipt.sh "$CORE" "$HISTORICAL_NC4" "$NEW_OUTPUT_DIR"
+```
+
+The output directory must be new. The check builds the pinned Core native
+library from 6d0deb02 using its own lockfile. It compiles the extracted
+version codec and CBlobCheck with the Core header and Keccak sources. The
+historical proof returns the expected bytes. A changed digest, a different
+identity, a malformed tag or length, and missing, truncated and mock data
+fail their respective checks. The nine-byte mock triggers a caught worker
+assertion on both paths. The historical input uses ff09ebc1. Substituting
+5a752aa7 supplies a negative control only. A fresh release execution,
+transaction provenance, queue execution and chain selection remain open.
+
+[AdapterSource](proofs/NativeWorkAdapterSource.lean) follows the direct
+sender, batch decoder, executor and verifier calls through the receipt
+lookup at 0x67. It specializes the modeled registration to the pinned
+chain 5757 settings. The outer reader covers the normal sender envelope.
+A reader miss need not be a Solidity revert. The proofs require authentic
+state observations, compiled code correspondence and deployment evidence.
+
+[ReducedCommitment](proofs/NativeWorkReducedCommitment.lean) computes
+the Unrolled Reduced tree from physical columns, checks the prior memory
+cap and parent slices, and retains incomplete attempts. The registration
+and the actual capture still need to come from the same execution.
+[GkrReceived](proofs/NativeWorkGkrReceived.lean) separates the submitted
+slot-six reduction frame from the subsequent cubic commitment. Its price
+for aligned visits retains the prior-visit term. Unbound visits remain
+outside that estimate. The dense ordinary table and seeded vector results
+use different experiments and do not establish a fixed-hash comparison.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
