@@ -2600,6 +2600,16 @@
     "records",
     "receipt_140"
   ],
+  "NativeWorkChallengeReads": [
+    "recomputes",
+    "concrete",
+    "raw",
+    "memory",
+    "position",
+    "after_reset",
+    "recorded_reset",
+    "recorded"
+  ],
   "NativeWorkChronology": [
     "step",
     "ordered",
@@ -4797,6 +4807,13 @@
     "controls",
     "regress"
   ],
+  "NativeWorkRegistration": [
+    "owner_start",
+    "Registration.fetch_iff",
+    "Registration.attach_iff",
+    "Registration.bridge",
+    "Registration.delivery"
+  ],
   "NativeWorkReleaseCertificate": [
     "cost_iff",
     "public_fit",
@@ -5419,6 +5436,7 @@
     "accepted",
     "reference_iff",
     "exportable",
+    "step_reads",
     "step_rows",
     "step_window",
     "step_occurrence"

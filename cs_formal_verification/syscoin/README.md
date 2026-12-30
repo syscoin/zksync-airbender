@@ -576,6 +576,16 @@ ordered memory commitment records. These results require evidence that
 the records came from the same execution. Event coverage, numerical
 comparison rates and production correspondence remain open.
 
+[Registration](proofs/NativeWorkRegistration.lean) checks the owner
+snapshots against the full vector of start references. It rejects
+duplicate owner registrations, out-of-range keys, unknown references
+and a vector of the wrong length. Repeated references are allowed.
+An explicit empty entry still occupies a position. With the commitment
+book, `Registration.delivery` relates that start to the delivery's
+original packet occurrence, tape and cosets. A production application
+still requires independent registration and reservation records from
+the same capture and equality with the contents borrowed at use time.
+
 [ResidualCosts](proofs/NativeWorkResidualCosts.lean) bounds a pair of
 ideal events with a fixed source family and a checked set of positions.
 A physical record can witness the corresponding comparison. The remaining
@@ -963,6 +973,26 @@ states for both lookups and memory from the input and replays subsequent
 states against the supplied messages. Establishing which bytes the
 protocol committed at each site and how it consumed each output still
 requires correspondence to the actual verifier.
+
+[ChallengeReads](proofs/NativeWorkChallengeReads.lean) uses the ordered
+reader subsequence proved by `SuffixWire.step_reads`. Given a checked
+recording and matching CPU capture, `recorded` associates each work
+occurrence with every eight-word block in its first draw and associates
+the last occurrence with all 43 memory iterator reads. It recomputes the
+stream from that occurrence's seed and both nonce words. A later draw
+starts at its own recorded seed. `recorded_reset` keeps its exact offset,
+including every preceding block. This proof still requires evidence of
+the origin of the inputs to each transcript transition and the identity
+of the execution. It assigns no probability to any hash output.
+
+To replay just the two historical logs and compare all 239 raw blocks
+and 43 memory reads in the 350 reader actions, run the following in the
+Lean environment containing the compiled audit modules.
+
+```sh
+lean --run cs_formal_verification/syscoin/inspect_steps.lean \
+  fixtures/native/erc20_320.le32 reader.bin steps.bin
+```
 
 [ObservedSequence](proofs/NativeWorkObservedSequence.lean) relates a flat
 log of consecutive searches with interleaved workers to local launch

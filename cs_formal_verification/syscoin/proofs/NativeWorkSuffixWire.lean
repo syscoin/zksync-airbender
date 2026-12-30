@@ -694,12 +694,19 @@ def work : Action → Option Work
   | .verify r => some r
   | _ => none
 
-private def action : Read → Action
+def action : Read → Action
   | .verify r => .verify r
   | .raw i n b => .raw i n (List.ofFn b)
   | .next i b => .iter i (List.ofFn b)
 
 private theorem work_action (x : Read) : work (action x) = x.work := by
+  cases x <;> rfl
+
+def retain : Action → Option Action
+  | .commit .. | .digest .. | .advance .. => none
+  | a => some a
+
+private theorem retain_action (x : Read) : retain (action x) = some (action x) := by
   cases x <;> rfl
 
 private theorem take_read (x : Read) (tail : Words) :
@@ -715,7 +722,7 @@ private theorem take_read (x : Read) (tail : Words) :
   | next => rfl
 
 private theorem step_skips {pos : Nat} {ss tail : Words} {a : Action}
-    (ok : TranscriptSteps.takeStep pos ss = some (a,tail)) : work a = none := by
+    (ok : TranscriptSteps.takeStep pos ss = some (a,tail)) : retain a = none := by
   unfold TranscriptSteps.takeStep at ok
   split at ok <;> try contradiction
   simp only [guard,Option.bind_eq_bind] at ok
@@ -732,7 +739,7 @@ private theorem reader_empty (xs : List Read)
 
 private theorem parsed (fuel pos : Nat) (xs : List Read) (ss : Words) (as : List Action)
     (ok : TranscriptSteps.parse fuel pos (xs.flatMap Read.words) ss = some as) :
-    as.filterMap work = VerifierSuffix.checks xs := by
+    as.filterMap retain = xs.map action := by
   induction fuel generalizing pos xs ss as with
   | zero =>
     rw [TranscriptSteps.parse,Option.ite_none_right_eq_some,Bool.and_eq_true] at ok
@@ -760,15 +767,15 @@ private theorem parsed (fuel pos : Nat) (xs : List Read) (ss : Words) (as : List
         rw [Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
         obtain ⟨rest,go,ok⟩ := ok
         cases Option.some.inj ok
-        simp only [List.filterMap_cons,work_action,ih _ xs _ _ go,VerifierSuffix.checks]
+        simp only [List.filterMap_cons,retain_action,ih _ xs _ _ go,List.map_cons]
 
 variable {input final : Words} {steps : ByteArray} {as pre post : List Action}
 
-/-- All work actions, in order, on the same reader file. This follows
-from the interleaving parser. In particular equal rows do not merge. -/
-theorem step_rows (out : check reader suffix = some (w,es,mem))
+/-- All verification and draw actions in reader order. Keeping the draw
+metadata and all eight words also distinguishes repeated offsets. -/
+theorem step_reads (out : check reader suffix = some (w,es,mem))
     (ok : TranscriptSteps.check input reader steps = some (as,final)) :
-    as.filterMap work = rows es mem := by
+    as.filterMap retain = (VerifierSuffix.terminal es mem).map action := by
   obtain ⟨_,_,data,_,_,_,_⟩ := checked out
   obtain ⟨_,_,six,last,wire,_⟩ := VerifierReads.accounted (ArchiveReader.decoded data)
   have exactReader : ArchiveReader.bytes reader =
@@ -780,7 +787,18 @@ theorem step_rows (out : check reader suffix = some (w,es,mem))
   cases Option.some.inj eq
   rw [exactReader,words_bytes] at raw
   cases Option.some.inj raw
-  exact (parsed _ _ _ _ _ go).trans (VerifierSuffix.terminal_checks _ _)
+  exact parsed _ _ _ _ _ go
+
+theorem step_rows (out : check reader suffix = some (w,es,mem))
+    (ok : TranscriptSteps.check input reader steps = some (as,final)) :
+    as.filterMap work = rows es mem := by
+  have keep : (fun x => (retain x).bind work) = work := by
+    funext x
+    cases x <;> rfl
+  have test : work ∘ action = Read.work := funext work_action
+  have same := congrArg (List.filterMap work) (step_reads out ok)
+  rw [List.filterMap_filterMap,keep,List.filterMap_map,test] at same
+  exact same.trans (VerifierSuffix.terminal_checks _ _)
 
 theorem step_window (out : check reader suffix = some (w,es,mem))
     (ok : TranscriptSteps.check input reader steps = some (as,final)) :
@@ -852,6 +870,7 @@ end Steps
 #print axioms accepted
 #print axioms reference_iff
 #print axioms exportable
+#print axioms step_reads
 #print axioms step_rows
 #print axioms step_window
 #print axioms step_occurrence
