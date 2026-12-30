@@ -5181,6 +5181,68 @@ selection, initial download latch and queue behavior still require
 independent correspondence. The local decision alone does not prove
 final settlement or actual block persistence.
 
+### Worker choices, the first GKR point and the first batch
+
+[PollEnvelope](proofs/NativeWorkPollEnvelope.lean) covers the audited
+two-worker version of the fifth CPU search. On any modeled finite path
+the already issued prefix admits at most two possible next requests.
+Together these requests need at most eight new word positions, or two
+when no winning value can yet be verified. Completion consumes an existing
+ticket. The remaining-attempt bound uses the larger of the two fixed
+priority totals under the stated endpoint premises. It does not choose
+a priority order to match the recording.
+
+For the measured profile, worker zero polls at 1,966,080 before worker
+one publishes 1,960,841. This order is a consequence of the recorded
+fields and transition rules. The earlier single-schedule comparison
+still fails at tick 7,829. Neither the support bound nor that failure
+authenticates the physical scheduler or supplies missing observations.
+
+[GkrPoint](proofs/NativeWorkGkrPoint.lean) relates the 330-word reader
+to the first four-coordinate point in the standalone slot-six verifier.
+It counts repeated, overlapping and previously exposed requests on the
+original ordinary-table population. Later decisions can restrict the
+event counted in the numerator. They cannot select a new population.
+
+The two estimates keep either degenerate first coordinates or excess
+multiplicities of the fixed seeded operation in the charge. There is no
+uniformity assumption for that operation. The new bounds require a
+checked earlier sender and a numerical estimate of the remaining terms
+before they can justify a production budget. Later GKR and WHIR events
+and the concrete hash comparison remain separate.
+
+[AdapterCommit](proofs/NativeWorkAdapterCommit.lean) models initialization,
+a single batch-one commit and the direct 5757 proof call. The commit
+writes the stored digest and advances the committed counter. The verified
+counter remains zero until the modeled parent query succeeds. The file
+also checks missing and incorrect receipts, refusal and rollback.
+The projection depends on the external observations, callback and
+history checks. It does not establish compiled execution or finality.
+
+### Comparing Core's data checks with Lean
+
+Run the [presence check](check_core_presence.sh) in the same Linux
+environment as the receipt control, with the Lean toolchain and
+LEAN_PATH set for the built supplemental modules.
+
+```bash
+bash cs_formal_verification/syscoin/check_core_presence.sh "$CORE" "$HISTORICAL_NC4" "$NEW_OUTPUT_DIR"
+```
+
+This repeats the receipt control and compiles CheckMissingPoDA and
+ProcessNEVMDataHelper from the pinned Core source. The [C++ test](check_core_presence.cpp)
+uses Core's check queue on its calling thread. The index flags, download
+latch and authenticated-prefix result are test inputs. The test does
+not load a chain database or exercise background worker races.
+
+The [Lean reader](inspect_core_presence.lean) checks the same 192
+missing-data cases and 32 native payload cases. These include a missing
+pointer, empty data, the historical proof and one malformed byte, with
+and without a reference time. The script compares both complete outputs.
+With a reference, missing data fails at 7,200 seconds. At 7,201 seconds
+it passes this presence check. The separate status and authentication
+checks still apply. No fresh release proof is supplied by this test.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
