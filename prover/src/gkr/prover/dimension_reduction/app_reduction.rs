@@ -1,6 +1,7 @@
 //! Test-only replay of the Ext6 pairwise reduction. The inputs below
 //! are reconstructed rows, not polynomials taken from a proof.
 mod batched;
+mod causal;
 use super::forward::forward_pairwise_specialized;
 use crate::allocation_pool::GenericAllocationPool;
 use crate::gkr::prover::{

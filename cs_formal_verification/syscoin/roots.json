@@ -2608,6 +2608,15 @@
     "link",
     "transcript"
   ],
+  "NativeWorkAppDenseCausal": [
+    "after_header",
+    "checked",
+    "concrete_draw",
+    "entered",
+    "result",
+    "release",
+    "all_tables"
+  ],
   "NativeWorkAppDenseCharges": [
     "step",
     "order",
@@ -2615,6 +2624,19 @@
     "split_cells",
     "card_cells",
     "totals"
+  ],
+  "NativeWorkAppDenseChildren": [
+    "model_sub",
+    "mix_value",
+    "interpolation",
+    "fold_value",
+    "bind_point",
+    "fold",
+    "at_end",
+    "address_eq",
+    "initial",
+    "width",
+    "recover"
   ],
   "NativeWorkAppDenseControl": [
     "admitted",
@@ -2635,6 +2657,17 @@
     "agreement",
     "stream",
     "counts"
+  ],
+  "NativeWorkAppDenseCubic": [
+    "eq_iff",
+    "zero_iff",
+    "divisors",
+    "polynomial",
+    "normalized",
+    "recover_one",
+    "guard_iff",
+    "accept",
+    "advance"
   ],
   "NativeWorkAppDenseDispatch": [
     "split_nonce",
@@ -2865,6 +2898,12 @@
     "unique",
     "policy_independent"
   ],
+  "NativeWorkAppDenseMoments": [
+    "mixed",
+    "endpoints",
+    "suffix",
+    "all_points"
+  ],
   "NativeWorkAppDenseNotices": [
     "removal",
     "clean_count",
@@ -2892,6 +2931,13 @@
     "receive",
     "advance",
     "closed"
+  ],
+  "NativeWorkAppDenseOrigin": [
+    "width",
+    "recover",
+    "initial_raw",
+    "component",
+    "initial"
   ],
   "NativeWorkAppDensePaths": [
     "size",
@@ -3038,6 +3084,12 @@
     "difference",
     "branch"
   ],
+  "NativeWorkAppDenseStages": [
+    "checked",
+    "produced",
+    "certified",
+    "boundary"
+  ],
   "NativeWorkAppDenseStandard": [
     "value",
     "sum",
@@ -3057,6 +3109,12 @@
     "entry_separation",
     "entry_event",
     "discrepancy"
+  ],
+  "NativeWorkAppDenseSteps": [
+    "extent",
+    "terminal",
+    "generated",
+    "split"
   ],
   "NativeWorkAppDenseTerminal": [
     "affine",
@@ -3088,6 +3146,15 @@
     "from_owner",
     "commit_words",
     "fold_equation"
+  ],
+  "NativeWorkAppDenseWindow": [
+    "raw_value",
+    "factor_value",
+    "eight",
+    "output",
+    "compiler",
+    "values",
+    "standard"
   ],
   "NativeWorkAppDenseWinners": [
     "launch",

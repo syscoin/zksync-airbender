@@ -1579,6 +1579,82 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Constructing the twenty standalone product layers
+
+[Window](proofs/NativeWorkAppDenseWindow.lean) computes both family 255
+columns from the physical job, eight top address words and seven supplied
+Ext6 challenges. The row theorem connects these values to the compiled
+gate evaluations under the capture check. It needs no separate equality
+premise for those two columns. It still takes the job and challenges as
+inputs. It does not derive the job from VM execution.
+
+[Origin](proofs/NativeWorkAppDenseOrigin.lean) builds the two sixteen-value
+slices and both claims. [Children](proofs/NativeWorkAppDenseChildren.lean)
+preserves the read-even, read-odd, write-even, write-odd order as each
+low coordinate is fixed. [Moments](proofs/NativeWorkAppDenseMoments.lean)
+computes the weighted endpoints and leading term over the remaining
+Boolean coordinates. [Cubic](proofs/NativeWorkAppDenseCubic.lean) proves
+the resulting four coefficients give the required polynomial at every
+field point. Recovering the second endpoint from a normalized claim
+requires a nonzero previous weight and a nonzero current coordinate.
+
+[Steps](proofs/NativeWorkAppDenseSteps.lean) checks the raw round and
+terminal equalities for the generated messages. Each proposal precedes
+its custom-IV challenge. [Stages](proofs/NativeWorkAppDenseStages.lean)
+carries the result across the splits. On an attempted division by zero
+the model returns the preceding messages with an explicit reason. Rust
+uses `expect` at the inversions in `lsb_backward.rs` and
+`gkr/sumcheck/mod.rs`. The modeled stop represents the boundary before
+that message. It does not attest to the actual panic or recovery path.
+
+[Causal](proofs/NativeWorkAppDenseCausal.lean) starts at the header and
+uses one ordinary hash table, recomputing the fixed seeded function on
+the changing inputs. All paths, including early stops, retain their
+ordinary observations. A full path has 27 observations, 270 cubic and
+20 terminal messages, and reaches word 7,290 with a 24-coordinate
+claim for the first standard layer. The log counts observations even
+when two keys coincide. The exact table count uses distinct exposed
+word positions. This construction covers the honest product producer.
+The discrepancy events for arbitrary verifier inputs remain separate.
+
+On the isolated CPU host set `FF09_CAUSAL_DIR` to a fresh absolute
+path. Use the registered application, columns, full caps and standalone
+capture from the earlier steps. Run the two Rust tests from the repository
+root with the same pinned toolchain and test profile.
+
+```sh
+t=gkr::prover::dimension_reduction::app_reduction::causal
+cargo test --locked -p prover --lib "$t::controls" -- --exact --test-threads=1
+cargo test --locked -p prover --lib "$t::produce" -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 29160 "$FF09_CAUSAL_DIR/prefix.le32" "$FF09_STANDALONE/proof.le32"
+```
+
+Run the inspector from `cs_formal_verification/lean` with the checked
+modules on `LEAN_PATH`.
+
+```sh
+lean -j1 --run ../syscoin/inspect_app_standalone_causal.lean \
+  "$FF09_APP_OUTPUT" "$FF09_ALL_CAPS" "$FF09_COLUMN_OUTPUT/255.le32" \
+  "$FF09_CAUSAL_DIR/checkpoint.le32" "$FF09_STANDALONE"
+```
+
+The test-only Rust producer checks the two full columns and all
+33,554,400 adjacent products. It uses the production normalization and
+transcript routines and compares each coefficient packet with the
+direct three-value construction. It reads no proof. The Lean inspector
+recomputes both checkpoint values at blocks 0, 3, 4, 75, 3967 and 4095,
+then regenerates eight layers from all 4,096 checkpoint values per side.
+It reads the proof only to compare the first 1,962 words. A separate
+one-layer control changes the ordinary table and checks an early stop.
+The three compared captures share the same registered input.
+
+The full 20-layer Lean statement is general. The executable Lean test
+uses a checkpoint to limit replay cost. A full refinement of the Rust
+dispatch, physical row extraction, the subsequent three standard
+layers and WHIR production remain open. No new rate for exceptions,
+fixed hashing or Fiat–Shamir follows from these checks.
+
 #### Lookup through the first batching challenge
 
 [Journal](proofs/NativeWorkAppDenseJournal.lean) composes calls on one
