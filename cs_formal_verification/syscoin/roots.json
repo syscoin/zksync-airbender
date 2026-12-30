@@ -2541,6 +2541,83 @@
     "single",
     "zero_challenge"
   ],
+  "NativeWorkAppDenseCharges": [
+    "step",
+    "order",
+    "subset",
+    "split_cells",
+    "card_cells",
+    "totals"
+  ],
+  "NativeWorkAppDenseControl": [
+    "admitted",
+    "matched",
+    "charged",
+    "transition",
+    "follows",
+    "step",
+    "generated",
+    "recovery",
+    "precisely",
+    "full"
+  ],
+  "NativeWorkAppDenseDispatch": [
+    "split_nonce",
+    "key_eq",
+    "raw",
+    "within",
+    "issue",
+    "fill",
+    "reconstruct",
+    "masked",
+    "delivered"
+  ],
+  "NativeWorkAppDenseDriver": [
+    "worker_step",
+    "exact_read",
+    "agree",
+    "repeats",
+    "rejected",
+    "appended",
+    "faithful",
+    "cylinder",
+    "cells",
+    "unobserved",
+    "private_issue",
+    "complete"
+  ],
+  "NativeWorkAppDenseExposure": [
+    "empty",
+    "cons",
+    "append",
+    "partial_full",
+    "already",
+    "fits_one",
+    "fits_iff",
+    "determined",
+    "selected",
+    "rectangular",
+    "free_count",
+    "mass"
+  ],
+  "NativeWorkAppDenseGates": [
+    "sizes",
+    "concatenate",
+    "history",
+    "position",
+    "combine",
+    "single",
+    "commit",
+    "fresh",
+    "folds",
+    "update",
+    "finish",
+    "round",
+    "rounds",
+    "first",
+    "start",
+    "replay"
+  ],
   "NativeWorkAppDenseGkr": [
     "absorb_width",
     "layer_width",
@@ -2563,6 +2640,14 @@
     "consume_width",
     "consume_loss",
     "schedule"
+  ],
+  "NativeWorkAppDenseOccurrence": [
+    "bind_at",
+    "initial_words",
+    "decoder",
+    "all",
+    "stream",
+    "batch"
   ],
   "NativeWorkAppDensePaths": [
     "size",

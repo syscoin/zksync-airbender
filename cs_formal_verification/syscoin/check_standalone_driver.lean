@@ -1,0 +1,134 @@
+import NativeWorkAppDenseControl
+
+/-! Check real worker prefixes and vary answers with the same scheduling decisions. -/
+open Ledger.NativeAdaptiveOracle.WorkStops
+open Emission.CommitmentBook
+open Ledger.NativeAdaptiveOracle.Blocks.Concrete
+open App.DenseWorkers
+open CPU.Bridge.Sequence
+open RetainedEpilogue.Unified
+open NC4.Sidecar (Words)
+
+private def readWords (file : System.FilePath) (n : Nat) : IO Words := do
+  let raw ← IO.FS.readBinFile file
+  unless raw.size == 4*n do throw (IO.userError s!"wrong word count in {file.fileName.getD ""}")
+  let some ws := NC4.Sparse.wordsOf (ArchiveReader.bytes raw) | throw (IO.userError "alignment")
+  return ws
+
+open App.DenseDriver (Spec Choice Signal Result Controller)
+open App.DenseDispatch (Oracle Public)
+open NC4.Sidecar (Word)
+
+deriving instance DecidableEq for Lane
+
+private def check (ok : Bool) (why : String) : IO Unit :=
+  unless ok do throw (IO.userError why)
+
+private def programmed (c : Spec) (left right tail : Word) : Oracle := fun k i =>
+  if i.val = 0 then (if k = App.DenseDispatch.key c 0 then left else right) else tail
+
+private def simulateJobs (H : Oracle) (cmds : List Choice) : Result :=
+  App.DenseDriver.drive H (fun h => cmds[h.length]?) (cmds.length+1)
+
+private def events (xs : List Signal) : List Public :=
+  xs.filterMap fun e => match e with
+    | .worker a => some a
+    | _ => none
+
+private def publicEq (x y : Result) : Bool :=
+  match x.state.mode, y.state.mode with
+  | .live _ p,.live _ q =>
+    x.state.tick == y.state.tick && x.state.sid == y.state.sid &&
+      events x.signals == events y.signals && App.DenseDispatch.visible p == App.DenseDispatch.visible q
+  | _,_ => false
+
+private def outcomes (c : Spec) : IO Unit := do
+  check (c.bits == 21) "expected first parallel job"
+  let issue : List Choice := [.launch c,.worker (.poll 0),.worker (.poll 1),
+    .worker (.issue 0),.worker (.issue 1)]
+  let a := programmed c 0 4294967295 4
+  let b := programmed c 4294967295 0 4
+  let both := programmed c 0 0 4
+  let miss := programmed c 4294967295 4294967295 4
+  let one := issue ++ [.worker (.complete 3)]
+  let two := one ++ [.worker (.complete 4)]
+  let x := simulateJobs a issue
+  let y := simulateJobs b issue
+  check (x.reason == .stopped && x.reads.length == 2 && y.reads.length == 2 && publicEq x y)
+    "hidden answers at two outstanding issues"
+  check (publicEq (simulateJobs a one) (simulateJobs both one)) "second answer disclosed early"
+  check (!publicEq (simulateJobs a one) (simulateJobs b one)) "first completion did not disclose answer"
+  check ((simulateJobs miss (two ++ [.join])).reason == .invalid) "inherited winner"
+  check ((simulateJobs b (two ++ [.worker (.publish 0)])).reason == .invalid) "stale hit"
+  check ((simulateJobs a (two ++ [.worker (.publish 1)])).reason == .invalid) "swapped hit"
+  check ((simulateJobs both (two ++ [.worker (.complete 3)])).reason == .invalid) "double delivery"
+  check ((simulateJobs both (issue ++ [.worker (.complete 5)])).reason == .invalid) "future ticket"
+  let finish := two ++ [.worker (.publish 1),.worker (.publish 0),.join,.digest,.report]
+  let z := simulateJobs both finish
+  check (z.reason == .stopped && z.state.sid == 1 && z.reads.length == 3) "lost charge"
+  let some (.report r) := z.signals.getLast? | throw (IO.userError "no report")
+  check (r.best == 0 && r.hits == [some 0,some 65536] && r.counts == [1,1]) "best or losing hit"
+  let alt := programmed c 0 0 3
+  check ((simulateJobs both two).records == (simulateJobs alt two).records &&
+    z.records != (simulateJobs alt finish).records) "full verification depth"
+  let later : List Choice := [.launch c,.worker (.poll 0),.worker (.issue 0),
+    .worker (.complete 2),.worker (.publish 0),.worker (.poll 1),.join,.digest,.report]
+  let some (.report r') := (simulateJobs both later).signals.getLast?
+    | throw (IO.userError "missing early stop")
+  check (r'.hits == [some 0,none] && r'.counts == [1,0]) "poll after publication"
+  let bad := App.DenseDriver.run miss (fun _ => some .digest) 2 ⟨0,0,.verify r⟩ []
+  check (bad.reason == .rejected && bad.reads.length == 1 && bad.state.sid == 0 &&
+    bad.records.length == 1) "bad verification must read before rejection"
+  IO.println "PASS hidden pending answers, divergent completions, tickets, both hits, poll, finalization and forced rejection"
+
+private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
+  let raw ← IO.FS.withFile (dir/"observations.le32") .read fun h => h.read 327491
+  let some (os,_) := ObservationWire.feed ObservationWire.initial
+    (raw.data.toList.map UInt8.toBitVec) | throw (IO.userError "prefix")
+  let ix := os.findIdx (· == .start 4)
+  let some s := chunk {rest := jobs} 0 (os.take ix) | throw (IO.userError "serial part")
+  check (s.sid == 4) "serial searches"
+  let mut q := s
+  for o in (os.drop ix).take 2048 do
+    let some v := advance q o | throw (IO.userError "parallel part")
+    q := v
+    if (live q).length == 2 then break
+  check ((live q).length == 2) "two live probes"
+  let xs := (os.drop ix).take (q.tick-ix+12)
+  let ctl := App.DenseControl.controls (jobs.map App.DenseDispatch.input) xs
+  let init := App.DenseControl.view s
+  let z := App.DenseDriver.run App.DenseDispatch.concrete ctl xs.length init []
+  check (z.reason == .fuel && z.records == xs) "regenerated parallel prefix"
+  let head := os.take 6
+  let start := App.DenseControl.expose jobs head App.DenseDispatch.concrete
+  check (start.records == head && start.reads.length == 2 && start.state.sid == 1) "serial replay"
+  IO.println s!"PASS first serial job and {xs.length} parallel events including two live issues"
+  let some j := jobs[4]? | throw (IO.userError "missing parallel input")
+  outcomes (App.DenseDispatch.input j)
+
+def main (args : List String) : IO Unit := do
+  let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")
+  let app : System.FilePath := a
+  let dir : System.FilePath := t
+  unless (← (dir/"complete").pathExists) && (← (app/"complete").pathExists) do
+    throw (IO.userError "missing completion")
+  let owner ← readWords (app/"owner.le32") 1589
+  let some v := App.decode owner
+    | throw (IO.userError "owner")
+  let st := NC4.Sparse.bytesOf (← readWords (app/"starts.le32") 13)
+  let ev := NC4.Sparse.bytesOf (← readWords (app/"events.le32") 47)
+  let some r := App.readRun st ev | throw (IO.userError "memory report")
+  let e ← readWords (app/"challenges.le32") 42
+  unless App.checkedDraw (App.seed v) r st ev e do throw (IO.userError "external challenges")
+  let xs := ((← readWords b 2112).drop (192*6)).take 192
+  let tape ← readWords (dir/"proof.le32") 141692
+  let calls ← readWords (dir/"requests.le32") 5110
+  let reads ← readWords (dir/"reads.le32") 2227
+  let actions ← readWords (dir/"actions.le32") 18509
+  unless App.Masks.TopOK v.tops do throw (IO.userError "top word")
+  let some f := App.DenseWhir.replay v e xs tape calls reads actions
+    | throw (IO.userError "component")
+  let starts := NC4.Sparse.bytesOf (← readWords (dir/"starts.le32") 468)
+  let events := NC4.Sparse.bytesOf (← readWords (dir/"events.le32") 1220)
+  let some expected := inputs f.s starts events | throw (IO.userError "work trace")
+  controls dir expected

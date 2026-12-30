@@ -1497,6 +1497,59 @@ cursor and the actual terminal indices. The registered component
 has 23 distinct terminal evaluation points in this capture.
 That observation does not constrain other executions.
 
+#### What the standalone worker commands determine
+
+[Dispatch](proofs/NativeWorkAppDenseDispatch.lean) recomputes the next
+candidate from the lane and its issue count. [Driver](proofs/NativeWorkAppDenseDriver.lean)
+consults the same table across searches. A probe reads only word zero.
+The worker sees the answer at completion. A final verification reads all
+eight words before applying the work check. The bounded interpreter retains
+charges on interruption, rejection and invalid commands. Fuel exhaustion
+records the current state even if the last step entered rejection.
+
+[Control](proofs/NativeWorkAppDenseControl.lean) removes recorded answers,
+winners and counts from the commands. Given a completed checked stream,
+the resulting commands and original launch inputs reproduce every
+observation under the concrete hash. The same commands can be evaluated
+on another table. They may then stop or become invalid.
+
+[Exposure](proofs/NativeWorkAppDenseExposure.lean) counts assignments to
+any finite set of raw input and word-index pairs that preserve the entire
+bounded result, including its private reads. Each unobserved coordinate
+has 2³² choices. [Charges](proofs/NativeWorkAppDenseCharges.lean) proves
+that every full key in a completed stream also has a probe. Thus the
+distinct word count equals the distinct probe key count plus seven times
+the distinct full key count. Repeated keys share words even when two
+searches have different work widths. This count gives no security credit.
+
+[Gates](proofs/NativeWorkAppDenseGates.lean) tracks the batching gate,
+23 folds, five outside points and six query groups in order. The separate
+lookup uses proof words 136 and 137. The batching nonce uses words 9294
+and 9295. [Occurrence](proofs/NativeWorkAppDenseOccurrence.lean) links
+each position to the ordered job, winning issue and matching full digest.
+The first eight words of each gated draw are that digest. The batching
+weights use the field element from this same digest. A fresh draw between
+gates does not create another worker job.
+
+Use the same private inputs and Lean environment as above. The first
+command checks short prefixes and alternate answers. The second streams
+the full log and hashes every issued candidate again.
+
+```sh
+cd cs_formal_verification/lean
+lean --run ../syscoin/check_standalone_driver.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+lean --run ../syscoin/inspect_app_standalone_driver.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+**Remaining assumptions.** The recovered launches and command order come
+from one execution. Later seeds and scheduling decisions may depend on
+earlier answers. Their reproduction on the observed path does not prove
+that the Rust caller generates the right inputs or commands on every
+table. The finite count describes a work-only interface. It supplies no
+distribution for BLAKE2s, unrelated hash calls, adaptive verifier
+challenges or deployed outputs. All production correspondence and
+residual probability obligations remain in force.
+
 #### Issue and winner accounting
 
 [NativeWorkAppDenseWinners](proofs/NativeWorkAppDenseWinners.lean)

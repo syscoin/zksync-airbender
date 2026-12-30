@@ -133,10 +133,10 @@ theorem last_only {r : Round} (mem : r ∈ DenseWhir.schedule) (h : r.oodBits = 
 
 theorem same_index {q p : Query} (l : q.index < 2^14) (h : p.index < 2^14)
     (eq : point lastRound q = point lastRound p) : q.index = p.index := by
-  have ix : 4096*q.index < 2^26 := by omega
-  have iy : 4096*p.index < 2^26 := by omega
+  have leftBound : 4096*q.index < 2^26 := by omega
+  have rightBound : 4096*p.index < 2^26 := by omega
   have same := WhirLocal.ShiftLists.domain_injective
-    (Finset.mem_range.mpr ix) (Finset.mem_range.mpr iy) eq
+    (Finset.mem_range.mpr leftBound) (Finset.mem_range.mpr rightBound) eq
   omega
 
 theorem clustered {ctx : Context} {raw : Words} {hs : List Hit} {s u : Stack}

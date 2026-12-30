@@ -95,6 +95,15 @@ def checks(stream):
                 expect(stream, WORD.pack(1) + RAW.pack(i, count, digest))
 
 
+def include_prefixes(prefixes, seed, records):
+    """Each lane visits an initial segment within each of its nonce blocks."""
+    for lane, (count, _, _) in enumerate(records):
+        for offset in range(0, count, BLOCK):
+            block = (offset // BLOCK) * len(records) + lane
+            key = (seed, block)
+            prefixes[key] = max(prefixes.get(key, 0), min(count - offset, BLOCK))
+
+
 def replay(directory):
     require((directory / "complete").is_file(), "Incomplete capture")
     with (directory / "starts.le32").open("rb") as starts, \
@@ -102,6 +111,7 @@ def replay(directory):
             (directory / "observations.le32").open("rb") as stream, \
             (directory / "reads.le32").open("rb") as reads:
         pos = total = successes = 0
+        prefixes, winners = {}, set()
         verifications = checks(reads)
         for i, bits in enumerate(WIDTHS):
             idx, seed, width, cores, check, report = read(starts, START)
@@ -118,10 +128,19 @@ def replay(directory):
             pos += 3
             expected = VERIFY.pack(0, seed, winner, bits) + digest
             require(next(verifications, None) == expected, "Verifier work occurrence")
+            include_prefixes(prefixes, seed, records)
+            winners.add((seed, winner))
             total += candidates
             successes += passed
         require(next(verifications, None) is None, "Additional verifier work")
         require(all(not file.read(1) for file in (starts, events, stream, reads)), "Trailing data")
+    for seed, winner in winners:
+        block, offset = divmod(winner, BLOCK)
+        require(offset < prefixes.get((seed, block), 0), "Missing winning key")
+    partial = sum(prefixes.values())
+    words = partial + 7 * len(winners)
+    require(words <= total + 7 * len(WIDTHS), "Work word count")
+    print(f"PASS {partial} distinct probe keys, {len(winners)} full keys, {words} distinct work words")
     print(f"PASS {len(WIDTHS)} searches and verifier work checks, {pos} observations")
     print(f"PASS {total} candidate hashes, {total-len(WIDTHS)} discarded, {successes} passing")
 
