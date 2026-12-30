@@ -3893,6 +3893,24 @@
     "paid",
     "verified"
   ],
+  "NativeWorkAppDenseJobClock": [
+    "resume",
+    "initial",
+    "replace",
+    "started",
+    "stopped",
+    "move_cost",
+    "settled",
+    "step",
+    "scan",
+    "complete",
+    "positions",
+    "numbering",
+    "numbered",
+    "measured",
+    "bind_rows",
+    "checked"
+  ],
   "NativeWorkAppDenseJobCut": [
     "selection",
     "draw",

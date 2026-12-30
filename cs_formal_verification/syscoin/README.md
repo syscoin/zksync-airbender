@@ -4384,6 +4384,29 @@ registered guest and inconsistent positive returns. It uses a
 sample tape twice by default. A real deployment requires independent
 source and submission records, including the actual returned bytes.
 
+[JobClock](proofs/NativeWorkAppDenseJobClock.lean) recovers the two
+event offsets for each job from the lane reports. Each probe costs
+one issue and one completion. A parallel lane also polls at the
+start of each attempted group of 65,536. Its last operation can be
+a publication or a poll that stops the lane. Exhaustion without a
+hit has no extra operation. The four remaining observations are
+the start, verification, digest and report.
+
+For a completed worker stream, `checked` derives the event order
+and the 77 timed draw rows from the same jobs. Different worker
+interleavings with the same lengths and hits give the same offsets.
+The calculation retains the ordering of repeated keys. It cannot
+recover the order of issues inside a job or authenticate a log.
+
+The gate inspector above checks all 77 rows against this clock.
+Starting from the checked GKR output, it uses 1,096 recorded payload
+words and 35 reported nonces to regenerate the WHIR seed sequence
+and compare the remaining actions, reads and 53 advances. The lane
+reports predict 27,257,264 observations. Each one-tick change to a
+WHIR advance and each one-word nonce increment was rejected. The
+inspector reads only a prefix of the worker stream. Checking the
+entire stream still requires the full worker driver.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
