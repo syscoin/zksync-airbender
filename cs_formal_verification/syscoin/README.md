@@ -1579,6 +1579,66 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Generating the standard layers and launching batching
+
+[Vectors](proofs/NativeWorkAppDenseVectors.lean) aggregates the two
+endpoints and the product of the slopes in constant-first Horner
+order. Each child is interpolated separately before multiplication.
+[StandardSteps](proofs/NativeWorkAppDenseStandardSteps.lean) emits
+the cubic before deriving its challenge and preserves the preceding
+messages on either divisor stop. [Packets](proofs/NativeWorkAppDensePackets.lean)
+recovers every raw limb. [Hierarchy](proofs/NativeWorkAppDenseHierarchy.lean)
+connects the physical window expressions to the gate list and verifies
+the middle gather order `[1,3,5,7,0,2,4,6]`.
+
+[Seal](proofs/NativeWorkAppDenseSeal.lean) checks the terminal equality
+and the next weighted claims. [Passage](proofs/NativeWorkAppDensePassage.lean)
+advances through the three additional layers with the fixed chaining
+function. [Launch](proofs/NativeWorkAppDenseLaunch.lean) composes this
+producer with the previous header and product caller. On a stop it
+retains the prior ordinary observations and does not launch another job.
+Otherwise it starts the 11-bit serial search from the generated seed
+on the original table. The count includes repeated keys, stopped paths
+and search exhaustion. The physical dot product uses the first 32
+claims for any batch challenge. The two virtual address values remain
+in the checked terminal packet.
+
+| Input gates | Cubic words, half-open | Terminal words, half-open |
+| --- | --- | --- |
+| 2 | [7290, 7866) | [7866, 7890) |
+| 4 | [7890, 8466) | [8466, 8514) |
+| 8 | [8514, 9090) | [9090, 9294) |
+
+Use the same inputs and CPU host as for the product reconstruction.
+Choose another fresh absolute `FF09_CAUSAL_DIR`. The following test
+also generates the product checkpoint and prefix. It does not open the
+saved component. Run from the repository root.
+
+```sh
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::causal::through_batch -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 37184 "$FF09_CAUSAL_DIR/batched.le32" "$FF09_STANDALONE/proof.le32"
+```
+
+From `cs_formal_verification/lean` with the checked modules on `LEAN_PATH`,
+check the generated body against the verifier and recorded observations.
+
+```sh
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+On the registered input the independent Rust producer reproduced
+9,296 words including the nonce 3007. The Lean inspector uses the Rust
+body and the original requests, reads and actions. The batch consumes
+20 work record words and 11 draw record words. A truncated 30-word
+record fails. Changing any of nine selected words also fails with the
+recorded actions held fixed. These checks exercise deterministic
+correspondence for this input. They do not identify every dispatched
+Rust operation with the Lean producer, derive the original job from
+execution or generate the remaining WHIR messages. Security accounting
+for arbitrary accepted receipts remains conditional.
+
 #### Constructing the twenty standalone product layers
 
 [Window](proofs/NativeWorkAppDenseWindow.lean) computes both family 255

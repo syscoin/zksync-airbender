@@ -2810,6 +2810,19 @@
     "extra",
     "all_tables"
   ],
+  "NativeWorkAppDenseHierarchy": [
+    "row_eq",
+    "window_eq",
+    "bottom_eq",
+    "middle_eq",
+    "upper_eq",
+    "two",
+    "four",
+    "eight",
+    "packet4",
+    "packet8",
+    "packet34"
+  ],
   "NativeWorkAppDenseJoint": [
     "addresses",
     "stable",
@@ -2831,6 +2844,15 @@
     "free",
     "group",
     "conservation"
+  ],
+  "NativeWorkAppDenseLaunch": [
+    "checked",
+    "all_tables",
+    "stopped",
+    "issued",
+    "through",
+    "physical",
+    "batch"
   ],
   "NativeWorkAppDenseLinks": [
     "read_size",
@@ -2939,6 +2961,24 @@
     "component",
     "initial"
   ],
+  "NativeWorkAppDensePackets": [
+    "length",
+    "get",
+    "count",
+    "virtual",
+    "decoded",
+    "group",
+    "offer",
+    "opens"
+  ],
+  "NativeWorkAppDensePassage": [
+    "extend",
+    "pass",
+    "first",
+    "second",
+    "third",
+    "all"
+  ],
   "NativeWorkAppDensePaths": [
     "size",
     "ordered",
@@ -3017,6 +3057,15 @@
     "round",
     "rounds",
     "replay"
+  ],
+  "NativeWorkAppDenseSeal": [
+    "recorded",
+    "shape",
+    "terminal",
+    "next_claim",
+    "step2",
+    "step4",
+    "step8"
   ],
   "NativeWorkAppDenseSerial": [
     "packed",
@@ -3110,6 +3159,15 @@
     "entry_event",
     "discrepancy"
   ],
+  "NativeWorkAppDenseStandardSteps": [
+    "size",
+    "normalized",
+    "accept",
+    "advance",
+    "generated",
+    "extent",
+    "final_claim"
+  ],
   "NativeWorkAppDenseSteps": [
     "extent",
     "terminal",
@@ -3132,6 +3190,15 @@
     "terminal",
     "through",
     "discrepancy"
+  ],
+  "NativeWorkAppDenseVectors": [
+    "evaluated",
+    "suffix",
+    "line",
+    "product",
+    "scaled",
+    "ordered",
+    "all_points"
   ],
   "NativeWorkAppDenseWhir": [
     "sizes",

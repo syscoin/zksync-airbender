@@ -1,5 +1,6 @@
 //! Rebuild the first twenty product sumchecks from the registered standalone
 //! columns without supplying the component proof or its transcript records.
+mod standard;
 use super::*;
 use crate::gkr::prover::dimension_reduction::lsb_backward::{
     cubic_round_message, eq_weight, horner4,
@@ -50,7 +51,7 @@ fn moments(table: &[Quad], suffix: &[E], base: E) -> [E; 3] {
     let w = weights(suffix);
     assert_eq!(table.len(), 2 * w.len());
     let mut out = [E::ZERO; 3];
-    for (row, scale) in table.chunks_exact(2).zip(w) {
+    for (row, scale) in table.as_chunks::<2>().0.iter().zip(w) {
         let delta = std::array::from_fn(|j| minus(row[1][j], row[0][j]));
         for (a, r) in out.iter_mut().zip([row[0], row[1], delta]) {
             a.add_assign(&times(combine(r, base), scale));
@@ -149,7 +150,9 @@ fn build(columns: [Vec<E>; 2], worker: &Worker) -> GKRStorage<F, E> {
             let b = storage.get_ext_poly(index(k + 1, s));
             assert_eq!((a.len(), b.len()), (n, n / 2));
             assert!(a
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .zip(b)
                 .all(|(ab, &c)| times(ab[0], ab[1]) == c));
         }
@@ -185,6 +188,16 @@ fn controls() {
 #[test]
 #[ignore = "requires registered columns and a dedicated CPU host"]
 fn produce() {
+    rebuild(false)
+}
+
+#[test]
+#[ignore = "requires registered columns and a dedicated CPU host"]
+fn through_batch() {
+    rebuild(true)
+}
+
+fn rebuild(standards: bool) {
     let dir = path("FF09_CAUSAL_DIR");
     assert!(dir.is_absolute());
     fs::create_dir(&dir).unwrap();
@@ -260,8 +273,10 @@ fn produce() {
         let [left, right] = [side(d + 1, 0), side(d + 1, 1)];
         assert_eq!((left.len(), right.len()), (2 << d, 2 << d));
         let rows = left
-            .chunks_exact(2)
-            .zip(right.chunks_exact(2))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(right.as_chunks::<2>().0.iter())
             .map(|(x, y)| [x[0], x[1], y[0], y[1]])
             .collect();
         execute(&mut a, &mut proof, rows).unwrap();
@@ -274,5 +289,9 @@ fn produce() {
     assert_eq!(proof.len(), 7290);
     save("prefix.le32", &proof);
     save("seed.le32", &a.seed.0);
+    if standards {
+        drop(storage);
+        standard::extend(a, &mut proof, &cols, top, &e, &worker);
+    }
     save("complete", &[]);
 }
