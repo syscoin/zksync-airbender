@@ -1305,8 +1305,8 @@ It recomputes the first hash word of every candidate and the full
 finalization digests using Python's BLAKE2s. Completion tickets are
 absolute across launches. All three recorded runs passed, including
 the 13,497,349-candidate run with 13,497,313 discarded candidates.
-This is executable evidence about the work log. The Lean checker
-consumes the starts and events, not the full per-probe stream.
+This is executable evidence about the work log. The WHIR inspector checks
+the starts and events. The next inspector also checks the full worker log.
 
 **Proof scope.** The kernel checks theorems about the checker.
 `from_owner` binds accepted inputs to the external memory challenges.
@@ -1323,6 +1323,130 @@ reproduced across the runs. General Rust correspondence, the ten
 other component proofs, the combined permutation and receipt decision,
 adaptive work coverage, protocol soundness and concrete hash assumptions
 remain open. These checks leave the modeled budget unchanged.
+
+#### Standalone worker replay and virtual columns
+
+[NativeWorkAppDenseWorkers](proofs/NativeWorkAppDenseWorkers.lean)
+uses the chronological work history from the standalone replay to bind
+each of the 36 searches to its seed, width, reports and verifier check.
+The worker reader checks the deterministic two-core configuration,
+including the serial path for widths through 16. It recomputes the
+first digest word and the pass bit of every issued nonce. Completion
+uses the original absolute ticket. The reader also checks polls,
+previous best values, publication, the reported winner, the eight
+final digest words and each lane's reported first success.
+
+Use the private directories above on a proof host. The first command
+reads the complete file. The second tests deliberately altered records
+and buffer boundaries on a short prefix.
+
+```sh
+cd cs_formal_verification/lean
+lean -j1 --run ../syscoin/inspect_app_standalone_workers.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+lean -j1 --run ../syscoin/check_standalone_cuts.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+The controls require two simultaneously outstanding tickets within
+the first 2,048 observations of search five. That condition selects
+a regression input. The full replay has no such requirement.
+
+- `segments` and `exact_stream` join the pure decoder and worker
+  transitions at arbitrary byte cuts. A completed stream has a
+  one-to-one match of issue tickets and completions. Executable memory
+  holds the current worker state, without storing the ticket history.
+- `stream_candidate` identifies the exact verifier seed, hash word and
+  decision even for discarded candidates. `report_exact` recovers each
+  reported prefix length from the number of issues for that worker.
+  `probe_ordinal` fixes the nonce using its position in that prefix.
+  `same_search_distinct` proves nonce uniqueness within one search.
+  It does not assume distinct seeds or nonces across searches.
+- [NativeWorkAppDenseAddress](proofs/NativeWorkAppDenseAddress.lean)
+  proves the two virtual values equal the multilinear interpolations
+  of the row-address columns at arbitrary extension-field points.
+  `ram_value` relates the checked factors to the same Boolean row
+  formulas as the product columns. Initialization uses the address
+  and window top. Teardown also uses four physical evaluations per
+  window in order 2, 3, 0, 1.
+- `from_replay` extracts the last standard layer and the handoff to
+  WHIR. `terminal_columns` gives a precise alternative for this layer.
+  Either one of the 32 physical evaluations differs from the reference
+  table or the terminal claim equals the weighted combination of the
+  eight reference gates. The proof retains the first alternative until
+  the corresponding openings are established.
+
+The file check assumes a stable input, chronological logging and faithful
+I/O. It covers one successful component execution. It does not establish
+Rust or GPU extraction for every schedule, simulation across arbitrary
+oracle tables, the missing opening and sampling bounds, or acceptance
+of a complete application receipt. No security allowance is changed.
+
+#### Standalone GKR discrepancy propagation
+
+[NativeWorkAppDenseProduct](proofs/NativeWorkAppDenseProduct.lean)
+tracks an incorrect weighted claim through the 20 product layers.
+It uses the real low-coordinate split and subsequent batching value.
+It keeps all four ordered children even when their pairwise products
+agree. The first recorded loss has a layer index and a local index.
+There are 270 sumcheck rounds and 40 split or batching positions.
+These 310 positions index event alternatives, not independent samples.
+The subsequent standard layers start at word 7,290.
+
+[NativeWorkAppDenseStandard](proofs/NativeWorkAppDenseStandard.lean)
+derives the order of the two, four and eight standard gates from the
+memory-window factors. The three layers account for the remaining 72
+GKR rounds. The theorem `discrepancy` accepts a replay with an arbitrary
+presented frame. If its field values differ from the reference products
+of a specified CPU table, at least one of the following holds.
+
+- A presented slice and its reference differ but agree at the initial evaluation point, or
+  different evaluations agree after batching.
+- The product descent reaches a sumcheck, split or batching loss.
+- The standard layers reach a sumcheck or batching loss, or one of
+  the 32 physical openings disagrees with the reference table.
+
+The entry lemma uses a basis point to witness that two different
+slices are different functions. The actual draw still comes from the
+recorded transcript. The check does not require that the test fixture
+contain a wrong frame. The reference table still needs a binding to the
+committed witness. In particular, opening disagreement remains a
+separate WHIR obligation. This inclusion counts no events and assumes
+no independence or distribution conditional on successful verification.
+
+#### Standalone authentication across all six rounds
+
+[NativeWorkAppDensePaths](proofs/NativeWorkAppDensePaths.lean)
+projects the actual calls of the standalone WHIR opening checker.
+The theorem `all_six` recovers 328, 150, 38, 30, 25 and 23 occurrences
+from the successful replay. Every input index occurs exactly once in
+its round. Tree addresses can repeat. The history keeps the original
+input, query, tree index, stack before and after the call, leaf words
+and actual successor. It also identifies the source of the draw and
+the cap passed from the previous round, starting at the owner's cap.
+
+For any supplied tree whose sixteen cap nodes match, `agreement`
+gives either the corresponding leaf words at every occurrence, or a
+specific leaf or internal compression with different input words
+and equal digests. The proof follows shared paths and duplicate leaves
+backward through the successful calls. A deferred step introduces no
+compression event. This theorem does not assert hash injectivity or
+supply a probability for different inputs with equal digests.
+
+The reference leaves remain in tree order. A proof that the committed
+leaves encode the intended low-degree extensions and folded polynomials
+is separate. Agreement on the queried leaves alone does not establish
+the 32 claimed evaluations at the GKR point.
+
+#### Issue and winner accounting
+
+[NativeWorkAppDenseWinners](proofs/NativeWorkAppDenseWinners.lean)
+relates the reported winners to individual issuance positions.
+The theorem `all_winners` recovers the 36 final digests in order.
+Each has one passing issue at the same search index with the same
+nonce limbs. Its first word agrees with the later full digest.
+The theorem `discarded` proves the reader's subtraction is exact.
+The excluded set contains one position per reported winner. Every
+other issue counts, including an additional passing worker if present.
+The proof counts positions even when jobs share hash inputs. It makes no independence or average-cost assumption.
 
 ### Checking the fixed-input receipt bound
 
