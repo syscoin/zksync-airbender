@@ -2552,6 +2552,12 @@
     "first_zero",
     "serial_stream"
   ],
+  "NativeWorkAppDenseBaseReturn": [
+    "origin",
+    "continuation",
+    "launch_seed",
+    "complete"
+  ],
   "NativeWorkAppDenseBatch": [
     "ordered",
     "distribute",
@@ -2676,6 +2682,13 @@
     "cursor",
     "complete",
     "emitted"
+  ],
+  "NativeWorkAppDenseContest": [
+    "checked",
+    "terminal",
+    "live",
+    "returned",
+    "actual"
   ],
   "NativeWorkAppDenseControl": [
     "admitted",
@@ -2969,6 +2982,15 @@
     "occurrence",
     "joined"
   ],
+  "NativeWorkAppDenseMeasures": [
+    "worker",
+    "turn",
+    "billed",
+    "single",
+    "accumulated",
+    "count_search",
+    "prefix_count"
+  ],
   "NativeWorkAppDenseMidpoint": [
     "half",
     "sample",
@@ -3083,6 +3105,15 @@
     "offer",
     "opens"
   ],
+  "NativeWorkAppDensePacking": [
+    "bit_at",
+    "window",
+    "agreement",
+    "available",
+    "payload",
+    "indices",
+    "last"
+  ],
   "NativeWorkAppDenseParabola": [
     "packet_value",
     "add",
@@ -3173,6 +3204,24 @@
     "branch",
     "block"
   ],
+  "NativeWorkAppDenseQueryCall": [
+    "checked",
+    "all_tables",
+    "halted",
+    "issued",
+    "stopped",
+    "sent",
+    "recovered",
+    "launched"
+  ],
+  "NativeWorkAppDenseRace": [
+    "invalid",
+    "suffix",
+    "reports",
+    "advance",
+    "follows",
+    "match_search"
+  ],
   "NativeWorkAppDenseRank": [
     "initial",
     "constants",
@@ -3202,6 +3251,13 @@
     "step2",
     "step4",
     "step8"
+  ],
+  "NativeWorkAppDenseSelected": [
+    "boundary",
+    "selected",
+    "coefficient",
+    "order_sum",
+    "accounted"
   ],
   "NativeWorkAppDenseSerial": [
     "packed",
@@ -3268,6 +3324,27 @@
     "price",
     "difference",
     "branch"
+  ],
+  "NativeWorkAppDenseShuffle": [
+    "geometry",
+    "invert",
+    "sequence_eq",
+    "permutation",
+    "slots",
+    "slot_count",
+    "indexed",
+    "sorted",
+    "distinct",
+    "stable"
+  ],
+  "NativeWorkAppDenseSqueeze": [
+    "certified",
+    "checked",
+    "sequence_length",
+    "exact_draw",
+    "no_return",
+    "success",
+    "from_scan"
   ],
   "NativeWorkAppDenseStages": [
     "checked",
@@ -3337,6 +3414,12 @@
     "terminal",
     "through",
     "discrepancy"
+  ],
+  "NativeWorkAppDenseUnpack": [
+    "paid",
+    "fresh",
+    "generated",
+    "verified"
   ],
   "NativeWorkAppDenseVectors": [
     "evaluated",

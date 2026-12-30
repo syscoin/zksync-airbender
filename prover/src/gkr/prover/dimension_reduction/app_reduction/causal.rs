@@ -209,11 +209,18 @@ fn through_first_outside() {
     rebuild(Through::Outside)
 }
 
+#[test]
+#[ignore = "requires registered columns and a dedicated CPU host"]
+fn through_first_queries() {
+    rebuild(Through::Queries)
+}
+
 enum Through {
     Products,
     Batch,
     Fold,
     Outside,
+    Queries,
 }
 
 fn rebuild(end: Through) {

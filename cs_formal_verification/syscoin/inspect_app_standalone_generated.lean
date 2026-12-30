@@ -1,4 +1,4 @@
-import NativeWorkAppDenseBoundary
+import NativeWorkAppDenseUnpack
 
 /-! Check the generated standalone GKR body against the verifier and the
 recorded requests. Rebuild the first WHIR message from the exported
@@ -30,7 +30,8 @@ private def winner (r : Result) : IO (Nat × Words) := do
   return (n,ds)
 
 def main (args : List String) : IO Unit := do
-  let checkOutside := args.head? == some "--first-outside"
+  let checkQueries := args.head? == some "--first-queries"
+  let checkOutside := checkQueries || args.head? == some "--first-outside"
   let checkFold := checkOutside || args.head? == some "--first-fold"
   let [a,b,t,g] := (if checkFold then args.drop 1 else args) | throw (IO.userError "expected application, reduced products, component and generated prefix")
   let app : System.FilePath := a
@@ -176,3 +177,54 @@ def main (args : List String) : IO Unit := do
   unless last.c.tape == sentinel && last.c.reads == sentinel && last.c.actions == sentinel do
     throw (IO.userError "changed suffix")
   IO.println "PASS eight outside mutations, three short streams and three preserved suffixes"
+
+  unless checkQueries do return
+  let query ← readWords (generated/"query.le32") 9454
+  unless query.take 9452 == sentMore do throw (IO.userError "query prefix")
+  let suffix := query.drop 9452
+  let qrs := (reads.drop (entry.length+610)).take 372
+  let qact := (actions.drop 17129).take 19
+  let accept := fun tape rd act => App.DenseUnpack.read
+    {u with c := {u.c with tape,reads := rd,actions := act}}
+  let some (raw,delta,afterQuery) := accept suffix qrs qact
+    | throw (IO.userError "query records")
+  let packetRaw ← readWords (generated/"query-raw.le32") 248
+  let idx ← readWords (generated/"query-indices.le32") 328
+  let order ← readWords (generated/"query-order.le32") 984
+  let fresh ← readWords (generated/"query-fresh.le32") 8
+  let correction ← readWords (generated/"query-delta.le32") 6
+  let [lo,hi] := suffix | throw (IO.userError "query nonce")
+  let n := Statement.packedNonce lo hi
+  let d := Statement.workSeed u.seed lo hi
+  let packet := (App.DenseSqueeze.expand n d concrete).value
+  let framed := App.DenseUnpack.prepare u d packet
+  let cells := packet.order.flatMap fun x =>
+    [BitVec.ofNat 32 x.tree,BitVec.ofNat 32 x.index,BitVec.ofNat 32 x.input]
+  let bits := (List.range 328).map fun j => BitVec.ofNat 32
+    (App.DensePacking.collect (App.DensePacking.source raw) (j*24) 24)
+  unless saved.take 9454 == query && packetRaw == raw && raw == packet.raw &&
+      packet.words == suffix && framed.c.tape == suffix && framed.c.reads == qrs &&
+      framed.c.actions == qact && Ext.toList delta == correction &&
+      List.ofFn afterQuery.seed == fresh && List.ofFn packet.fresh == fresh &&
+      order == cells && idx == bits && (App.DenseSqueeze.expand n d concrete).log.length == 31 &&
+      afterQuery.c.pos == 9454 && afterQuery.c.prior == 89 && afterQuery.c.calls.isEmpty &&
+      afterQuery.c.actions.isEmpty && afterQuery.c.reads.isEmpty && afterQuery.c.tape.isEmpty do
+    throw (IO.userError "query draw, order or verifier cursor")
+  IO.println s!"PASS 9454 words, query {n}, 328 indices, 31 blocks, fresh challenge and prior 89"
+  for i in [0,1] do
+    if (accept (suffix.set i ((suffix[i]?.getD 0) ^^^ 1)) qrs qact).isSome then
+      throw (IO.userError s!"changed query nonce at {i}")
+  for i in [0,1,9,11,12,19,20,21,22,23,33,34,349,350,351,359,360,361,362,363,364,371] do
+    if (accept suffix (qrs.set i ((qrs[i]?.getD 0) ^^^ 1)) qact).isSome then
+      throw (IO.userError s!"changed query read at {i}")
+  for i in [0,1,2,3,10,11,18] do
+    if (accept suffix qrs (qact.set i ((qact[i]?.getD 0) ^^^ 1))).isSome then
+      throw (IO.userError s!"changed advance at {i}")
+  if (accept (suffix.take 1) qrs qact).isSome || (accept suffix (qrs.take 360) qact).isSome ||
+      (accept suffix (qrs.take 371) qact).isSome || (accept suffix qrs (qact.take 18)).isSome then
+    throw (IO.userError "truncated query")
+  let some (_,_,lastQuery) := accept (suffix ++ sentinel) (qrs ++ sentinel) (qact ++ sentinel)
+    | throw (IO.userError "missing query suffix")
+  unless lastQuery.c.tape == sentinel && lastQuery.c.reads == sentinel &&
+      lastQuery.c.actions == sentinel do throw (IO.userError "changed query suffix")
+  IO.println "PASS 31 query mutations, four truncations and three preserved suffixes"

@@ -1579,6 +1579,81 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Generating the base query draw
+
+[Contest](proofs/NativeWorkAppDenseContest.lean) starts the fifth
+search with the seed derived from the outside evaluation. The global
+ticket offset and later scheduling policy are inputs. For every policy
+and ordinary table, a returned report has a passing digest from an
+actual full read of its winning key. The driver retains reads on
+invalid commands, exhaustion and early stops. A join or a digest
+without the report gives no query output. No minimum or successful
+probe is assumed for a sentinel value.
+
+[Race](proofs/NativeWorkAppDenseRace.lean) replays erased choices at
+their original ticket numbers, recomputing each response before it
+checks the recorded observation. Its online parser and the complete
+signal list give the same result.
+[Measures](proofs/NativeWorkAppDenseMeasures.lean) derives the number
+of reads from the scan, including incomplete work. Each issued probe
+adds one observation and each verification adds one full read.
+[QueryCall](proofs/NativeWorkAppDenseQueryCall.lean) composes the
+physical prefix, reference tree and query on the same ordinary table.
+The mass calculation uses distinct coordinates across the whole run.
+The seeded calls still use the specified chaining implementation.
+
+[Squeeze](proofs/NativeWorkAppDenseSqueeze.lean) uses the winner as
+block zero, makes 30 further ordinary reads, then draws the correction
+challenge from a fresh hash of all eight words of the last block.
+[Packing](proofs/NativeWorkAppDensePacking.lean) proves bit-by-bit
+agreement of the two-word verifier window with the little-endian
+stream. The 328 indices of 24 bits use words 1 through 246. Word 247
+is padding for these indices but still enters the fresh hash.
+[Shuffle](proofs/NativeWorkAppDenseShuffle.lean) proves the base
+coset and leaf permutation and stable ordering of repeated indices.
+
+[Unpack](proofs/NativeWorkAppDenseUnpack.lean) constructs the two
+nonce words and both read records with arbitrary trailing data.
+[BaseReturn](proofs/NativeWorkAppDenseBaseReturn.lean) ties the
+registered job to this reader under the earlier success conditions.
+[Selected](proofs/NativeWorkAppDenseSelected.lean) exposes the
+remaining opening loop and relates accepted openings to the shift
+polynomial. It preserves the original exponent for every occurrence,
+including equal indices, without dividing by the challenge.
+
+Use a new, empty output location for each run. The test requires
+the registered 5757 inputs and a dedicated CPU host as above.
+
+```sh
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::causal::through_first_queries -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 37816 "$FF09_CAUSAL_DIR/query.le32" "$FF09_STANDALONE/proof.le32"
+cd cs_formal_verification/lean
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean --first-queries \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+lean -j1 --run ../syscoin/inspect_app_query_workers.lean \
+  "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+Rust generated 9,454 words without reading the proof. Three recordings
+of the same input agreed. The native bit iterator and byte decoder
+agreed on all 328 indices. They happened to be distinct. A separate
+test covers duplicate indices. The Lean reader checked 372 read words,
+19 action words and the cursor advance from 56 to 89. It rejected
+31 mutations and four truncations and preserved three suffixes.
+
+For the first recording the worker inspector replayed the interval
+[7,828, 4,060,621) from the generated seed. Lane zero issued 1,048,576
+probes and lane one issued 977,802. Only lane one passed, at nonce
+1,960,841. The 2,026,378 probes include 65,536 more than a serial
+count through that nonce. Including the full verification and the
+31 continuation and fresh reads gives 2,026,410 observations for this
+stage. These are occurrence counts. They give no numerical security
+credit. The inspector stops at the report and checks it against the
+start and event files. Authenticity and completeness of captures,
+general scheduling correspondence, GPU execution and the generation
+and binding of all openings remain separate obligations.
+
 #### First intermediate commitment and outside evaluation
 
 [Mobius](proofs/NativeWorkAppDenseMobius.lean) relates the two fold
