@@ -4775,6 +4775,38 @@ decoded index and recorded inputs. The compiled adapter, independent
 sender evidence, chain selection and coherent storage observations
 still require deployment evidence.
 
+[AppDenseLaneBounds](proofs/NativeWorkAppDenseLaneBounds.lean) compares
+the two worker schedules on the same table. Job five starts at tick
+7,828 with 21 work bits. The saved fields record 1,048,576 misses in
+lane 0 and 977,802 probes in lane 1, which found nonce 1,960,841.
+The registered lane-0 priority would require strictly more probes from
+lane 0 under these observations. Equal winners do not give equal bills.
+This is a second incompatibility in addition to the poll at tick 7,829.
+The exposure comparison handles increasing events and preserves the
+original population. It does not equate ordered histories or pay for
+additional reads in the complete caller.
+
+[ReducedCapture](proofs/NativeWorkReducedCapture.lean) reads a length-
+delimited parent record and checks component boundaries, launch indices
+and the bridge input against the producer. It records missing, malformed
+and inconsistent attempts separately. The test-only [capture patch](parent_capture_test.patch)
+records the Unrolled result before assembly of the bridge input. To
+check the transport in a disposable copy of the pinned checkout, run
+these commands at its root.
+
+```sh
+git apply --check cs_formal_verification/syscoin/parent_capture_test.patch
+git apply cs_formal_verification/syscoin/parent_capture_test.patch
+cargo test --locked --offline -p prover_pipeline --features pow_audit --lib ff09_parent::framing_ -- --test-threads=1
+```
+
+The two in-memory tests cover framing, ordering, truncation and
+alignment. They do not start a prover. The separate ignored capture
+uses a fixture batch label and requires private inputs, audit storage
+and a fresh reserved scope. No historical parent is reconstructed.
+Independent evaluation tables, verifier logs and actual job provenance
+are still needed for production correspondence.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
