@@ -5084,6 +5084,103 @@ and action tapes. The conclusion retains either a discrepancy or a
 matching next step. It does not resolve the worker mismatch, charge
 all discrepancies or show that every submission has such a capture.
 
+### Work beyond the recorded prefix
+
+[AppDenseSpill](proofs/NativeWorkAppDenseSpill.lean) discharges the
+additional table count in the first-work calculation for a specific
+relative exposure threshold. In the ideal ordinary table, take the union
+over both lanes and all 256-bit seed vectors of missing an entire initial
+window in the 21-bit search. The window has 703,922,176 probes. The
+exceptional set has at most floor(N / 2^210) tables out of the original N.
+The bound uses the actual low-word predicate. It does not select the seed
+by conditioning on a successful run.
+
+For n later DenseMix steps, the threshold is the number of
+declared entries times (1,407,845,120 + 8n). At n = 0 and 2,916 entries
+this is 4,105,276,369,920 additional cells. The preflight theorem
+retains both unclassified terms outside the charged set. The projection
+does not bound arbitrary later reads or replace the recorded order.
+The absolute exposure objection in Debit.obstruction still applies.
+This threshold is analytical. It does not authorize a recording cutoff
+or modify the search. In particular, the first 19-bit search and the
+failed comparison at tick 7,829 retain their separate obligations.
+
+[FirstSelection](proofs/NativeWorkFirstSelection.lean) reads the first
+registered owner and schedule and distinguishes stopped, missed,
+selected and remaining outcomes on each table. Under the certified
+input premises, a missed dispatch requires a disagreement at a logged
+probe. The disjoint sum keeps the missed and remaining probabilities.
+A discrepancy in a supplied record alone does not pay either term.
+
+[CompressionCaller](proofs/NativeWorkCompressionCaller.lean) runs the
+standalone slot-six verifier from its input through the first cubic
+message of layer 22. It derives the next request from the preceding
+answers. The ordinary caller makes six requests. In the separate
+compression experiment the prefix uses 31 calls for the committed
+case and 29 for a stop. The theorem includes a cut before the first
+coefficient. These are two different ideal experiments. Concrete
+agreement on the checked prefix gives no distribution transfer or
+numerical fixed-hash loss for the complete verifier.
+
+### Final verifier observation files
+
+For a private diagnostic, apply the [terminal test patch](terminal_capture_test.patch)
+after the parent and reduced source patches in the same disposable
+checkout. It records the words passed to the unified host verifier,
+its accepted 16-word result and the four tagged meter words. It uses
+the reader and step buffers retained by that invocation. The meter
+must match the history. Missing or duplicate boundaries prevent the
+parent test from completing the capture. The four new files accompany
+the existing parent format without changing its framing. Keep the
+attempt directory private, including pending files on error.
+
+The public transport control runs without a fresh registered dispatch.
+Set FF09_TERMINAL_ARCHIVE_DIR to a path that does not yet exist.
+From the repository root after the first two patches, run
+
+```sh
+git apply --check cs_formal_verification/syscoin/terminal_capture_test.patch
+git apply cs_formal_verification/syscoin/terminal_capture_test.patch
+export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_OPT_LEVEL=2 CARGO_PROFILE_TEST_DEBUG=0
+cargo test --locked --offline -p prover_pipeline --features ff09-it-test --lib ff09_parent:: -- --test-threads=1
+```
+
+The archive regression compared direct and NC4 verification. The
+reader file had 350 entries in 17,676 bytes and the steps file had
+53,698 words. The return file had 80 bytes. Reducing either recording
+limit by one rejected the capture. With the checked Lean imports on
+LEAN_PATH, replay the saved historical files with
+
+```sh
+d="$FF09_TERMINAL_ARCHIVE_DIR"
+lean --run cs_formal_verification/syscoin/inspect_steps.lean \
+  "$d/terminal-words.le32" "$d/terminal-reader.le32" "$d/terminal-steps.le32"
+```
+
+This control exercises the transport with the historical identity.
+It cannot establish a release invocation, an authenticated reservation
+or a complete population of earlier attempts.
+
+### Core connection after initial download
+
+[CoreOmission](proofs/NativeWorkCoreOmission.lean) models ordered
+extraction, missing and duplicate claims, rejection and disk retry.
+[CoreConnect](proofs/NativeWorkCoreConnect.lean) specializes the
+ConnectBlock decision after initial download across arbitrary ordered
+transaction lists. At that call site disk loading alone cannot suppress
+the presence check. A successful local decision for a native occurrence
+requires the receipt check when the median time is at least the
+selected reference minus 7,200 seconds, including equality, or when
+both prior checked status and prefix authentication are absent.
+
+An omitted native claim then requires a strictly older block and either
+prior checked status or authenticated ancestry. In the latter case
+without prior checked status, the model preserves the pending flag on
+a successful connection. The indexed transaction, history, chain
+selection, initial download latch and queue behavior still require
+independent correspondence. The local decision alone does not prove
+final settlement or actual block persistence.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in

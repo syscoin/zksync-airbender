@@ -1,0 +1,293 @@
+diff --git a/prover_pipeline/src/lib.rs b/prover_pipeline/src/lib.rs
+--- a/prover_pipeline/src/lib.rs
++++ b/prover_pipeline/src/lib.rs
+@@ -2093,15 +2093,16 @@
+                 expected_mode,
+             )
+         }
+-        ProofTarget::RecursionUnified => native_verify_unified_in_mode(
+-            build_unified_stream(
++        ProofTarget::RecursionUnified => {
++            let words = build_unified_stream(
+                 &artifact.setups,
+                 &artifact.proof,
+                 verifier_common::BLAKE_MODE,
+-            ),
+-            is_base,
+-            expected_mode,
+-        ),
++            );
++            #[cfg(all(test, feature = "pow_audit"))]
++            ff09_parent::terminal::begin(artifact.batch_id, is_base, expected_mode, &words);
++            native_verify_unified_in_mode(words, is_base, expected_mode)
++        }
+         ProofTarget::Compression | ProofTarget::L1 => native_verify_unified_compression_in_mode(
+             build_unified_stream(
+                 &artifact.setups,
+@@ -2126,6 +2127,8 @@
+     );
+     #[cfg(feature = "pow_audit")]
+     work_history::verified(artifact, expected, chain_state, tagged_meter);
++    #[cfg(all(test, feature = "pow_audit"))]
++    ff09_parent::terminal::finish(artifact.batch_id, &output, &tagged_meter);
+     log::info!(
+         "NC1 components={components} programs={}",
+         full_statement_verifier::native_count::Count::programs(chain_state)
+diff --git a/prover_pipeline/src/ff09_parent.rs b/prover_pipeline/src/ff09_parent.rs
+--- a/prover_pipeline/src/ff09_parent.rs
++++ b/prover_pipeline/src/ff09_parent.rs
+@@ -75,7 +75,11 @@
+     cuts: Vec<u32>,
+ }
+
++#[path = "ff09_terminal.rs"]
++pub(super) mod terminal;
++
+ struct Tap {
++    terminal: terminal::Phase,
+     #[cfg(feature = "ff09-it-test")]
+     armed: bool,
+     dir: PathBuf,
+@@ -329,12 +333,16 @@
+         #[cfg(feature = "ff09-it-test")]
+         armed: false,
+         dir: pending.clone(), result: None,
++        terminal: terminal::Phase::default(),
+     }));
+     let _reset = Reset;
+     let evidence = prover.prove_words_with_registrations(
+         BATCH, nd, limits, QUOTA, max_words, owner_words,
+     )?;
+-    let parent = ACTIVE.take().and_then(|x| x.result).ok_or("missing producer")??;
++    let tap = ACTIVE.take().ok_or("missing parent attempt")?;
++    let parent = tap.result.ok_or("missing producer")??;
++    let terminal = tap.terminal.take()?;
++    terminal.export(&pending, &evidence)?;
+     export(&pending, &evidence, &parent)?;
+     File::open(&pending)?.sync_all()?;
+     fs::rename(&pending, marker.join("complete"))?;
+diff --git a/prover_pipeline/src/ff09_terminal.rs b/prover_pipeline/src/ff09_terminal.rs
+new file mode 100644
+--- /dev/null
++++ b/prover_pipeline/src/ff09_terminal.rs
+@@ -0,0 +1,220 @@
++//! Exact terminal call and return from the registered parent attempt.
++//! Direct replay of the archive is only a control for this file format.
++use super::{fresh, put, Result, ACTIVE, BATCH};
++use crate::{ProofTarget, SoundnessMode};
++use prover::transcript::pow::audit::{encode_reader, Read, TranscriptLog};
++use std::{io::Write, path::Path};
++
++pub(super) struct Terminal {
++    words: Vec<u32>,
++    output: [u32; 16],
++    meter: [u32; 4],
++}
++
++#[derive(Default)]
++pub(super) enum Phase {
++    #[default]
++    Empty,
++    Started(Vec<u32>),
++    Complete(Terminal),
++    Invalid,
++}
++
++impl Phase {
++    fn begin(&mut self, batch: u64, base: bool, mode: SoundnessMode, input: &[u32]) {
++        *self = if matches!(self, Self::Empty)
++            && batch == BATCH
++            && !base
++            && mode == SoundnessMode::EthproofsSoundnessCalc
++            && !input.is_empty()
++        {
++            Self::Started(input.to_vec())
++        } else {
++            Self::Invalid
++        };
++    }
++
++    fn finish(&mut self, batch: u64, output: &[u32; 16], meter: &[u32; 4]) {
++        if let Self::Started(words) = std::mem::replace(self, Self::Invalid) {
++            if batch == BATCH {
++                *self = Self::Complete(Terminal {
++                    words,
++                    output: *output,
++                    meter: *meter,
++                });
++            }
++        }
++    }
++
++    pub(super) fn take(self) -> Result<Terminal> {
++        match self {
++            Self::Complete(t) => Ok(t),
++            _ => Err("expected exactly one successful terminal verification".into()),
++        }
++    }
++}
++
++pub(crate) fn begin(batch: u64, base: bool, mode: SoundnessMode, input: &[u32]) {
++    ACTIVE.with_borrow_mut(|slot| {
++        if let Some(tap) = slot {
++            tap.terminal.begin(batch, base, mode, input);
++        }
++    });
++}
++
++pub(crate) fn finish(batch: u64, output: &[u32; 16], meter: &[u32; 4]) {
++    ACTIVE.with_borrow_mut(|slot| {
++        if let Some(tap) = slot {
++            tap.terminal.finish(batch, output, meter);
++        }
++    });
++}
++
++impl Terminal {
++    fn write(&self, dir: &Path, reads: &[Read], steps: &TranscriptLog, meter: &[u8]) -> Result<()> {
++        if reads.is_empty()
++            || steps.words().is_empty()
++            || self
++                .meter
++                .iter()
++                .copied()
++                .flat_map(u32::to_le_bytes)
++                .ne(meter.iter().copied())
++        {
++            return Err("missing verifier log or inconsistent tagged meter".into());
++        }
++        let encoded = encode_reader(reads)?;
++        fresh(&dir.join("terminal-words.le32"), |w| put(w, &self.words))?;
++        fresh(&dir.join("terminal-reader.le32"), |w| {
++            w.write_all(&encoded)?;
++            Ok(())
++        })?;
++        fresh(&dir.join("terminal-steps.le32"), |w| put(w, steps.words()))?;
++        fresh(&dir.join("terminal-return.le32"), |w| {
++            put(w, &self.output)?;
++            put(w, &self.meter)
++        })
++    }
++
++    pub(super) fn export(&self, dir: &Path, e: &super::Evidence) -> Result<()> {
++        if e.artifact.batch_id != BATCH || e.artifact.target != ProofTarget::RecursionUnified {
++            return Err("unexpected terminal artifact".into());
++        }
++        self.write(dir, &e.trace.reader, &e.steps, &e.trace.history.meter)
++    }
++}
++
++#[test]
++fn rejects_invalid_sequences() {
++    let mode = SoundnessMode::EthproofsSoundnessCalc;
++    let mut s = Phase::default();
++    s.finish(BATCH, &[0; 16], &[0; 4]);
++    s.begin(BATCH, false, mode, &[1]);
++    s.finish(BATCH, &[0; 16], &[0; 4]);
++    assert!(s.take().is_err());
++    for (batch, base, m, words) in [
++        (BATCH + 1, false, mode, &[1][..]),
++        (BATCH, true, mode, &[1][..]),
++        (BATCH, false, SoundnessMode::PessimisticConjecture, &[1][..]),
++        (BATCH, false, mode, &[][..]),
++    ] {
++        let mut s = Phase::default();
++        s.begin(batch, base, m, words);
++        s.finish(BATCH, &[0; 16], &[0; 4]);
++        assert!(s.take().is_err());
++    }
++    for variant in 0..4 {
++        let mut s = Phase::default();
++        s.begin(BATCH, false, mode, &[1]);
++        match variant {
++            0 => (),
++            1 => s.finish(BATCH + 1, &[0; 16], &[0; 4]),
++            2 => {
++                s.finish(BATCH, &[0; 16], &[0; 4]);
++                s.finish(BATCH, &[0; 16], &[0; 4]);
++            }
++            _ => {
++                s.begin(BATCH, false, mode, &[1]);
++                s.finish(BATCH, &[0; 16], &[0; 4]);
++            }
++        }
++        assert!(s.take().is_err());
++    }
++}
++
++#[test]
++fn archive_transport() -> Result<()> {
++    use full_statement_verifier::{host_utils::native_verify_unified_in_mode, native_sidecar};
++    use prover::transcript::pow::audit::{capture_transcript, CaptureError};
++    let input = proof_fixtures::native_erc20();
++    let wire = native_sidecar::encode(&input).ok_or("missing archive sidecar")?;
++    let mode = SoundnessMode::EthproofsSoundnessCalc;
++    assert!(ACTIVE.with_borrow(Option::is_none));
++    ACTIVE.set(Some(super::Tap {
++        terminal: Phase::default(),
++        #[cfg(feature = "ff09-it-test")]
++        armed: false,
++        dir: Default::default(),
++        result: None,
++    }));
++    let _reset = super::Reset;
++    begin(BATCH, false, mode, &input);
++    let (raw, reads, steps) = capture_transcript(350, 53698, || {
++        native_verify_unified_in_mode(input, false, mode)
++    })
++    .map_err(|_| "direct capture failed")?;
++    let (output, meter) = raw.map_err(|_| "direct verification failed")?;
++    finish(BATCH, &output, &meter);
++    let t = ACTIVE
++        .take()
++        .ok_or("missing archive tap")?
++        .terminal
++        .take()?;
++    let (projected, side_reads, side_steps) =
++        capture_transcript(350, 53698, || native_sidecar::verify(&wire))
++            .map_err(|_| "sidecar capture failed")?;
++    assert_eq!(projected, Some((output, meter)));
++    assert!(reads == side_reads && steps == side_steps);
++    assert_eq!(reads.len(), 350);
++    assert_eq!(encode_reader(&reads)?.len(), 17676);
++    assert_eq!(steps.words().len(), 53698);
++    for (nr, ns) in [(349, 53698), (350, 53697)] {
++        assert!(matches!(
++            capture_transcript(nr, ns, || native_sidecar::verify(&wire)),
++            Err(CaptureError::Truncated)
++        ));
++    }
++    let tag: Vec<u8> = meter.into_iter().flat_map(u32::to_le_bytes).collect();
++    if let Some(path) = std::env::var_os("FF09_TERMINAL_ARCHIVE_DIR") {
++        let dir = Path::new(&path);
++        std::fs::create_dir(dir)?;
++        let mut changed = tag.clone();
++        changed[0] ^= 1;
++        assert!(t.write(dir, &reads, &steps, &changed).is_err());
++        assert!(t.write(dir, &[], &steps, &tag).is_err());
++        assert!(t
++            .write(dir, &reads, &TranscriptLog::default(), &tag)
++            .is_err());
++        assert!(std::fs::read_dir(dir)?.next().is_none());
++        t.write(dir, &reads, &steps, &tag)?;
++        assert!(t.write(dir, &reads, &steps, &tag).is_err());
++        let flat = |ws: &[u32]| {
++            ws.iter()
++                .copied()
++                .flat_map(u32::to_le_bytes)
++                .collect::<Vec<_>>()
++        };
++        for (name, expected) in [
++            ("words", flat(&t.words)),
++            ("reader", encode_reader(&side_reads)?),
++            ("steps", flat(side_steps.words())),
++            ("return", [flat(&output), tag].concat()),
++        ] {
++            assert_eq!(
++                std::fs::read(dir.join(format!("terminal-{name}.le32")))?,
++                expected
++            );
++        }
++    }
++    Ok(())
++}
