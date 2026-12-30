@@ -4332,6 +4332,58 @@ coverage and numerical bounds on the original population. The
 registered memory packet and the historical two-lookup fixture
 have separate checks. Neither supplies deployment provenance.
 
+[FirstCached](proofs/NativeWorkFirstCached.lean) counts first
+visits to eight-word keys on the generated classical path. With
+at most 24 earlier reads, 31 cached links cannot all have strictly
+increasing first-visit positions. Counting the first return to an
+earlier or identical address gives 300 possible targets. The next
+30 steps add 1,185. This discharges the fully cached term for this
+caller, including repeated addresses and failed searches. For
+longer adaptive callers, `mixedPrice` retains the ordered case.
+
+[FirstJoint](proofs/NativeWorkFirstJoint.lean) charges the union of
+these compatible first corrections on a single sampled Block* family
+with an independent uniform table outside the two work domains.
+For a list of n eligible inputs fixed before sampling, the charge is
+at most (n × (729 × 2⁶⁴ + 1,485) + 2) / 2²⁵⁶. The submitter can choose
+after seeing the sampled pair. For n ≤ 4,095, the repeat terms and
+the one work comparison together fit one unit of 2⁻²⁰⁹. The main
+sampler still costs 95,551,488 such units per input. The component
+quota alone does not bound how many different inputs can be chosen.
+`with_remainder` leaves unlisted inputs, chaining disagreements, cap
+mismatches, authentication conflicts and unmatched submissions on
+that same population. This calculation supplies no budget credit,
+fixed BLAKE2s rate or quantum Fiat–Shamir theorem.
+
+[MemoryLabels](proofs/NativeWorkMemoryLabels.lean) matches the
+chronological probe records to starts before restricting them to
+the two registered owners. Discarded probes and repeated keys keep
+their positions. The exact count leaves verification-only reads,
+full reads without an issue ticket and failed exports outstanding.
+It depends on complete, synchronized reservation and wire records.
+
+[ReducedRead](proofs/NativeWorkReducedRead.lean) checks the four
+machine streams, the separate initialization and teardown stream
+and the BLAKE2s stream at the bridge. Each machine consumes 128
+setup words, 128 memory words, 128 witness words, two nonce words
+and 768 evaluation words before its generated continuation.
+`machine_offsets` identifies the 1,154-word prefix, and the source
+check pins the four dispatch modules and their dimensions.
+`audited` derives the counted reader and dispatch positions from
+the checked tape, captured rows and earlier frames. The inherited
+positive child count rules out a successful local count of 4,095.
+The generated continuations, dispatch origin, loaded image and
+ground execution premises remain explicit.
+
+[SubmissionBinding](proofs/NativeWorkSubmissionBinding.lean)
+finds a unique command position before filtering rejected commands.
+It compares the independently returned flag and register bytes with
+the NC4 release reference, including rejection and register order.
+`inspect_release_independent.lean` exercises duplicate scopes, the
+registered guest and inconsistent positive returns. It uses a
+sample tape twice by default. A real deployment requires independent
+source and submission records, including the actual returned bytes.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit

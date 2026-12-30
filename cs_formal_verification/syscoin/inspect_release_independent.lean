@@ -1,4 +1,5 @@
 import NativeWorkReleaseIndependent
+import NativeWorkSubmissionBinding
 import NativeWorkSampleCrosscheck
 
 /-!
@@ -34,6 +35,13 @@ private def runSample (bin text dir prior : System.FilePath) : IO Unit := do
     ⟨7,cfg,41,⟨← IO.FS.readBinFile bin,← IO.FS.readBinFile text⟩,limit,data⟩
   let rejected := { q with config := { cfg with plain := false } }
   let rows := prepare [rejected,q]
+  let previous := { rejected with scope := 8 }
+  unless SubmissionBinding.index [previous,q] 7 == some 1 &&
+      (SubmissionBinding.index [rejected,q] 7).isNone &&
+      (SubmissionBinding.index [q,q] 7).isNone &&
+      (SubmissionBinding.index [previous] 7).isNone do
+    throw (IO.userError "Original scope membership or a duplicate assignment")
+  IO.println "PASS original position, rejected duplicate, repeated command and absent scope"
   unless rows.length == 2 && (cache rows).length == 1 &&
       (atSlot rows none).isNone && (atSlot rows (some 0)).isNone &&
       (atSlot rows (some 2)).isNone do
@@ -84,6 +92,19 @@ private def runSample (bin text dir prior : System.FilePath) : IO Unit := do
   unless wireOK 64 fallback none none && !(wireOK 64 fallback none pair) &&
       wireOK 64 fallback (some []) none && !(wireOK 64 fallback (some []) pair) do
     throw (IO.userError "Absent or empty submission")
+  let absent : Readback := ⟨false,bytes,none⟩
+  let empty : Readback := ⟨false,bytes,some []⟩
+  let short : Readback := ⟨true,bytes.take 63,some []⟩
+  let long : Readback := ⟨true,bytes ++ [0],some []⟩
+  unless (SubmissionBinding.resolve absent).isSome &&
+      (SubmissionBinding.resolve empty).isSome &&
+      (SubmissionBinding.resolve layout).isNone &&
+      (SubmissionBinding.resolve short).isNone && (SubmissionBinding.resolve long).isNone do
+    throw (IO.userError "Negative return or inconsistent register record")
+  for sample in [absent,empty,short,long,layout,{layout with sent := some []}] do
+    unless SubmissionBinding.matchesRead sample == SubmissionBinding.reference 64 fallback sample do
+      throw (IO.userError "Native reader and release reference differ")
+  IO.println "PASS absent and empty submissions, return flags and inconsistent positive records"
   IO.println "PASS layout, flag, malformed dump and empty-wire controls. No release return supplied."
 
 def main (args : List String) : IO Unit := do

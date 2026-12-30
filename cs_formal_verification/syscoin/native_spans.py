@@ -758,6 +758,43 @@ def check_standalone(source, ordered):
     print("PASS standalone ordered two-bank schedule and proximity boundary")
 
 
+def check_reduced_prefix(source, ordered):
+    """The reduced machine reader has no caller-chosen commitment count."""
+    names = ("add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binop", "mem_word_only")
+    ordered(source("full_statement_verifier/src/unrolled_circuit_params.rs"), "reduced order",
+            "NUM_RECURSION_LAYER_CIRCUITS: usize = 4;",
+            "pub fn unrolled_circuit_verifiers_for_recursion_layer",
+            *(f"imports::{name}::verify::<I, E>" for name in names))
+    ordered(source("verifier_common/src/lib.rs"), "reduced dispatch",
+            "let (initial_transcript_values, mut ts) = make_initial_transcript::<",
+            "let gkr_output = V::verify_gkr::<I, E>(", "V::verify_whir::<I, E>(")
+    ordered(source("verifier_common/src/gkr/mod.rs"), "cap reads",
+            "let initial_transcript_state = InitialGKRTranscript {",
+            "setup_caps:", "nd_source.read_word()", "memory_caps:", "nd_source.read_word()",
+            "witness_caps:", "nd_source.read_word()")
+    for name in names:
+        directory = f"verifier/src/generated/{name}/native140/"
+        ordered(source(directory + "mod.rs"), name + " dispatch", "BabyBearExt6,",
+                "{ constants::CAP_SIZE },", "{ constants::NUM_MEMORY_COMMITS },",
+                "{ constants::NUM_WITNESS_COMMITS },", "{ constants::NUM_SETUP_COMMITS },",
+                "gkr::VerifierImplementation,")
+        ordered(source(directory + "constants.rs"), name + " prefix",
+                "GKR_EVALS: usize = 128usize;", "INIT_AND_TEARDOWN_SETS: usize = 0usize;",
+                "CAP_SIZE: usize = 16usize;", "NUM_MEMORY_COMMITS: usize = 1usize;",
+                "NUM_WITNESS_COMMITS: usize = 1usize;", "NUM_SETUP_COMMITS: usize = 1usize;")
+        ordered(source(directory + "gkr.rs"), name + " evaluation read",
+                "read_and_verify_pow::<I>(ts, LOOKUP_CHALLENGES_POW_BITS, nd_source);",
+                "let evals_data_words = 128usize * EXT_DEGREE;", "while i < evals_data_words",
+                "read_reduced_field_el::<I>(nd_source)", "ts.commit(&mut evals_commit_buf, evals_data_words);")
+    lean = " ".join((ROOT / "proofs/NativeWorkReducedRead.lean").read_text().split())
+    ordered(lean, "reduced machine prefix", "def machine (v : Code)",
+            "readN 128 fun setup", "readN 128 fun mem", "readN 128 fun witness", "readN 2 fun nonce",
+            "readFields 768 fun xs", "v.continuation k", "theorem machine_offsets",
+            "(stream enc es).take 1154 = b.reads", "(stream enc es).drop 1154 = stream enc tail",
+            "def step (v : Code)", *(f".{name} (cap g {i})" for i, name in enumerate(names)))
+    print("PASS four ordered reduced machines and their 1154-word input prefixes")
+
+
 def check_draws(pinned):
     """Ordered source sites for DrawLayout. This checks syntax, not Rust execution or randomness."""
     def source(name):
@@ -768,6 +805,7 @@ def check_draws(pinned):
             _, found, text = text.partition(site)
             require(found, f"{label} missing or reordered {site}")
 
+    check_reduced_prefix(source, ordered)
     check_standalone(source, ordered)
     check_standalone_tail(source, ordered)
     check_cpu_pipeline(source, ordered)
