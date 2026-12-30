@@ -4253,6 +4253,37 @@ lean -j1 --run inspect_gate.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STAN
 lean -j1 --run inspect_release_independent.lean "$FF09_APP_GUEST/app.bin" "$FF09_APP_GUEST/app.text" "$FF09_FIELDS"
 ```
 
+[MemoryAttachment](proofs/NativeWorkMemoryAttachment.lean) relates
+the checked Unified and BLAKE2s terminal pair to the generated factors,
+including position and multiplicity. The journal checks include failed
+memory probes. The attachment requires an accepted command, a matching
+reserved job book and validated labels. `outside` retains the unlabelled
+memory occurrences. Physical provenance and coverage of that list
+remain external.
+
+[OpeningTrace](proofs/NativeWorkOpeningTrace.lean) reconstructs the
+child bank from adjacent dispatches, handles the bridge transition
+with zero prior Unified rounds and projects the component partition
+and setup reads from a successful full reader. The outer binding,
+authenticity of the actual inner inputs, reduced reader checks and
+application execution are separate obligations.
+
+[OuterSource](proofs/NativeWorkOuterSource.lean) derives the parent
+lookup for an attached fresh block. It relates the eight little-endian
+statement words, canonical adapter input and selected typed preimage
+by byte equality. The result requires the matching committed index,
+parent view, activation and original publication records. Missing
+CPU evidence remains on the original population.
+
+[FirstPopulation](proofs/NativeWorkAppDenseFirstPopulation.lean)
+charges the first classical correction event on the original uniform
+table population. Its `price` theorem charges the six-word sampler
+once and includes 465 possible earlier positions across 31 successive
+chain reads. It retains the prefix volume and fully cached residual.
+For recorded reports the remaining categories include a chaining
+disagreement, a cap mismatch and an authentication conflict.
+Neither an empirical rate nor a bound for later rounds follows.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
