@@ -18,6 +18,7 @@ worker = { workspace = true }
 
 [features]
 pow_audit = []
+cell-replay = []
 
 [lints]
 workspace = true

@@ -81,6 +81,9 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             family,
         }))
     };
+    #[cfg(all(test, feature = "delivery-test"))]
+    let comparison =
+        super::full_replay::start(batch_id, circuit_type, sequence_id, &precomputations);
     let flat_cap = match circuit_type {
         CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => {
             panic!("L1Wrap requires its typed proof request")
@@ -346,7 +349,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
     };
     let merkle_tree_caps = split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);
     #[cfg(all(test, feature = "delivery-test"))]
-    if super::full_replay::enabled(batch_id) {
+    if let Some(guard) = comparison {
         let witness = super::proof::build_witness(
             &precomputations,
             circuit_type,
@@ -356,7 +359,7 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
         );
         super::full_replay::check(
             &precomputations,
-            circuit_type,
+            (circuit_type, guard),
             sequence_id,
             profile,
             witness,

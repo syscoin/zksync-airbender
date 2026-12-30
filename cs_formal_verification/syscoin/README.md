@@ -869,13 +869,47 @@ and the fixed scheduler theorem. The inspector checks the recorded draw
 and tests changed words, truncation, extension and crossed family slots.
 Run the separate worker inspector above to check the search observations.
 
-The 4,233,101,312 memory cells count the dimensions of these eleven
-jobs. Matching commitments does not establish cell-by-cell equality
-or the algebraic correctness of the shared commitment routine. Only
-family 1991 has a separate offline replay from saved columns here.
-Equality of recorded values across runs cannot identify a dispatch
-occurrence, establish faithful capture or generalize to arbitrary
-inputs, other schedules, recursion, GPU execution or deployment.
+The same diagnostic compares all 4,233,101,312 raw memory words before
+the second commitment, including inactive rows. The `delivery-test`
+feature enables the [comparison hook](../../circuit_defs/trace_and_split/src/cell_replay.rs).
+The executing thread retains one memory-only input until that job's full
+witness is ready. The hook checks the shape, kind and sequence. It tests
+a one-word change at the very last position of each job in scratch space
+and compares the unchanged columns in order. No fresh raw cells are
+written to the output file. For family 1991 it also compares every word
+against the previously saved 256 packets and checks the trailing cap.
+
+Run the hook tests separately from the repository root.
+
+```sh
+cargo test --locked -p trace_and_split --features cell-replay,pow_audit --lib
+```
+
+[AppCells](proofs/NativeWorkAppCells.lean) counts the coordinates of the
+eleven jobs and proves that finding no difference in any indexed column
+is equivalent to equality of the modeled arrays. Given those checks,
+the retained packet comparison and the original tape scan, the family
+1991 decoder recovers the same rows from both buffers. The proof derives
+the masked products on each side for any challenge words. It counts
+179,960 ordinary factor positions per side from 4,090 active rows and
+44 lanes. Equal values at distinct positions contribute separately.
+
+The table used by `registered` fills component 7 (family 1991) from the
+full witness. The other ten components and the boundaries remain inputs.
+The proof accounts for each active lane once, including the final virtual
+register. Keeping every other component at its full capacity gives at
+most 692,240,153 factor positions on either side for this fixture. This
+uses the checked 1991 mask and replaces the full 1,048,576 × 44 allowance
+by 4,090 × 44. It does not change any production budget. The worker
+theorem still uses the fixed modeled scheduler described above.
+
+The Rust run provides evidence about one execution of the comparison
+loops. Their correspondence to Lean and the computation of each
+commitment remain external. The guard is local to the executing job.
+It cannot authenticate request issuance or the full dispatch history.
+Only family 1991 has this separate offline replay and factor transfer.
+These checks do not establish that the witness is correct for all
+circuits, arbitrary inputs, recursion, GPU execution or deployment.
 
 ### Checking the fixed-input receipt bound
 

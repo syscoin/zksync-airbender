@@ -40,6 +40,31 @@ fn chunk(file: &mut File, data: &mut [u8], start: usize) {
     file.read_exact(data).unwrap();
 }
 
+pub(super) fn compare_file(dir: &Path, columns: &[&[BF]]) -> [u32; 128] {
+    assert_eq!(columns.len(), WIDTH);
+    assert!(columns.iter().all(|c| c.len() == ROWS));
+    let mut file = File::open(dir.join("packets.le32")).unwrap();
+    let mut buf = vec![0u8; 4 * WORDS];
+    for k in 0..ROWS / HEIGHT {
+        chunk(&mut file, &mut buf, k * HEIGHT);
+        for (i, &bytes) in buf.as_chunks::<4>().0.iter().enumerate() {
+            let col = i / HEIGHT;
+            let row = k * HEIGHT + i % HEIGHT;
+            let word = u32::from_le_bytes(bytes);
+            assert!(
+                word < 2_013_265_921 && columns[col][row].0 == word,
+                "recorded 1991 mismatch at column {col}, row {row}"
+            );
+        }
+    }
+    assert_eq!(read::<8>(&mut file), HEADER);
+    assert_eq!(read::<2>(&mut file), [1, 0]);
+    let cap = read::<128>(&mut file);
+    assert_eq!(file.read(&mut [0]).unwrap(), 0);
+    eprintln!("PASS all 235929600 raw 1991 words against the original 256 packets");
+    cap
+}
+
 fn restore(file: &mut File) -> Vec<Vec<BF>> {
     assert_eq!(file.metadata().unwrap().len(), 943_729_192);
     let mut columns: Vec<_> = (0..WIDTH).map(|_| Vec::with_capacity(ROWS)).collect();

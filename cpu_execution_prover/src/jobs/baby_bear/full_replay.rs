@@ -16,6 +16,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use trace_and_split::cell_replay::{Guard, Job};
 use worker::Worker;
 
 const BATCH: u64 = 0x1020304050607080;
@@ -25,14 +26,36 @@ struct Entry {
     shape: [u32; 8],
     flat: Vec<[u32; 8]>,
     tops: Vec<u32>,
+    checked: u64,
 }
 
 // Memory jobs run on the CPU worker pool. Only the isolated unit test
 // installs a collector, and repeated family or sequence slots are errors.
 static BOOK: Mutex<Option<BTreeMap<u32, Entry>>> = Mutex::new(None);
 
-pub(super) fn enabled(batch: u64) -> bool {
-    batch == BATCH && BOOK.lock().unwrap().is_some()
+fn descriptor(setup: &CpuCircuitPrecomputations, kind: CircuitType, sequence: usize) -> Job {
+    let tag = match kind {
+        CircuitType::Unrolled(c) => u32::from(c.get_family_idx()),
+        CircuitType::Delegation(c) => c as u32,
+        _ => panic!("unexpected wrapper"),
+    };
+    Job {
+        batch: BATCH,
+        family: tag,
+        sequence,
+        rows: setup.trace_len,
+        width: setup.compiled_circuit().memory_layout.total_width,
+    }
+}
+
+pub(super) fn start(
+    batch: u64,
+    kind: CircuitType,
+    sequence: usize,
+    setup: &CpuCircuitPrecomputations,
+) -> Option<Guard> {
+    (batch == BATCH && BOOK.lock().unwrap().is_some())
+        .then(|| Guard::begin(descriptor(setup, kind, sequence)))
 }
 
 fn equal(flat: &[[u32; 8]], natural: &[MerkleTreeCapVarLength], lde: usize) -> bool {
@@ -52,7 +75,7 @@ fn equal(flat: &[[u32; 8]], natural: &[MerkleTreeCapVarLength], lde: usize) -> b
 
 pub(super) fn check(
     setup: &CpuCircuitPrecomputations,
-    kind: CircuitType,
+    (kind, guard): (CircuitType, Guard),
     sequence: usize,
     profile: ProofProfile,
     witness: (
@@ -62,11 +85,8 @@ pub(super) fn check(
     caps: &[MerkleTreeCapVarLength],
     worker: &Worker,
 ) {
-    let tag = match kind {
-        CircuitType::Unrolled(c) => u32::from(c.get_family_idx()),
-        CircuitType::Delegation(c) => c as u32,
-        _ => panic!("unexpected wrapper"),
-    };
+    let job = descriptor(setup, kind, sequence);
+    let tag = job.family;
     assert!(ORDER.contains(&tag));
     assert_eq!(sequence, 0);
     assert_eq!(profile, ProofProfile::Standard);
@@ -88,6 +108,9 @@ pub(super) fn check(
     let mut replay = BabyBearJobs::default();
     let twiddles = replay.twiddles(1usize << config.whir_message_size_log2(), worker);
     let inputs: Vec<_> = columns.iter().map(|c| &c[..]).collect();
+    let original =
+        (tag == 1991).then(|| super::recommit::compare_file(&path("FF09_APP_OUTPUT"), &inputs));
+    let checked = guard.compare(job, &inputs);
     let mem = commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(
         &replay.backend,
         &inputs,
@@ -97,6 +120,9 @@ pub(super) fn check(
         worker,
     );
     let flat = mem.get_cap().cap;
+    if let Some(expected) = original {
+        assert!(flat.as_flattened() == expected);
+    }
     let lde = config.lde_factor();
     assert!(equal(&flat, caps, lde));
     let mut changed = flat.clone();
@@ -120,7 +146,12 @@ pub(super) fn check(
         "PASS proof witness {shape:?}, {} cells, 128 cap words and edits",
         rows * columns.len()
     );
-    let entry = Entry { shape, flat, tops };
+    let entry = Entry {
+        shape,
+        flat,
+        tops,
+        checked,
+    };
     let mut locked = BOOK.lock().unwrap();
     assert!(locked.as_mut().unwrap().insert(tag, entry).is_none());
 }
@@ -238,6 +269,9 @@ fn all_commitments() {
     );
     let entries = BOOK.lock().unwrap().take().unwrap();
     assert_eq!(entries.len(), ORDER.len());
+    let cells = entries.values().map(|e| e.checked).sum::<u64>();
+    assert_eq!(cells, 4_233_101_312);
+    eprintln!("PASS {cells} raw words compared across 11 memory jobs, including padding and 11 tail controls");
     let words = owner(&result, &entries);
     assert_eq!(words.len(), 1589);
     let saved = std::fs::read(dir.join("owner.le32")).unwrap();

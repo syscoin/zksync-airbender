@@ -468,19 +468,23 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
     guard = '#[cfg(all(test, feature = "delivery-test"))]'
     ordered(source(jobs + "mod.rs"), "witness test module", guard + " mod full_replay;")
     ordered(source(jobs + "memory.rs"), "full witness from the same memory job",
+            guard + " let comparison = super::full_replay::start(batch_id, circuit_type, sequence_id, &precomputations);",
+            "let flat_cap = match circuit_type",
             "let merkle_tree_caps = split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);",
-            guard + " if super::full_replay::enabled(batch_id) {",
+            guard + " if let Some(guard) = comparison {",
             "let witness = super::proof::build_witness( &precomputations, circuit_type, "
             "inits_and_teardowns.as_ref(), tracing_data.as_ref(), worker, );",
-            "super::full_replay::check( &precomputations, circuit_type, sequence_id, profile, "
+            "super::full_replay::check( &precomputations, (circuit_type, guard), sequence_id, profile, "
             "witness, &merkle_tree_caps, worker, ); } MemoryCommitmentResult {")
     diagnostic = source(jobs + "full_replay.rs")
     ordered(diagnostic, "witness replay", f"const ORDER: [u32; 11] = {keys};",
             "let (w, tops) = witness; (w.column_major_memory_trace, tops)",
             "let mut replay = BabyBearJobs::default();",
             "let inputs: Vec<_> = columns.iter().map(|c| &c[..]).collect();",
+            "(tag == 1991).then(|| super::recommit::compare_file(", "let checked = guard.compare(job, &inputs);",
             "let mem = commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(",
-            "let flat = mem.get_cap().cap;", "assert!(equal(&flat, caps, lde));",
+            "&replay.backend, &inputs,", "let flat = mem.get_cap().cap;",
+            "assert!(flat.as_flattened() == expected);", "assert!(equal(&flat, caps, lde));",
             "assert!(locked.as_mut().unwrap().insert(tag, entry).is_none());",
             "fn all_commitments()", "let result = prover.commit_memory(",
             "let words = owner(&result, &entries);", ".eq(words.iter().copied())",
@@ -489,6 +493,35 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
             "out.sync_all()")
     require(".external_challenges(" not in diagnostic and ".prove(" not in diagnostic,
             "witness replay must stop before the search and proof")
+    split = "circuit_defs/trace_and_split/"
+    hook = '#[cfg(feature = "cell-replay")]'
+    require('"trace_and_split/cell-replay"' in source("cpu_execution_prover/Cargo.toml"),
+            "cell replay test feature")
+    code = source(split + "src/lib.rs")
+    ordered(code, "memory replay feature", hook + " pub mod cell_replay;")
+    for name, origin in [("unrolled_nonmem_circuits", "NonMemory"),
+                         ("unrolled_mem_circuits", "Memory"),
+                         ("inits_and_teardowns", "Standalone"),
+                         ("delegation_circuit", "Delegation(u32::from(D::DELEGATION_TYPE))")]:
+        body = code.partition("pub fn commit_memory_tree_for_" + name + "<")[2].partition("pub fn ")[0]
+        require(body.count("cell_replay::observe(") == 1, "memory callback count " + name)
+        ordered(body, "memory-only input " + name, "let mem_inputs: Vec<_> =", hook,
+                "cell_replay::observe(", "cell_replay::Origin::" + origin, "&mem_inputs",
+                "let mem = commit_trace_part_for_config::<", "backend, &mem_inputs,")
+    ordered(source(split + "src/cell_replay.rs"), "column comparison",
+            "let slot = SLOT.take()", "Rc::ptr_eq(&self.0, &slot.token) && slot.job == job",
+            "assert_eq!(columns.len(), job.width);", "assert_eq!(original.len(), job.width);",
+            "original.iter().zip(columns).enumerate()", "assert_eq!(left.len(), job.rows);",
+            "assert_eq!(right.len(), job.rows);", "first_difference(left, right)",
+            "checked += left.len() as u64;", "fn first_difference", "assert_eq!(words.len(), values.len());",
+            ".zip(values)", ".position(|(a, b)| *a != b.as_u32_raw_repr())",
+            "fn observe", "slot.words.is_none()", "assert_eq!(slot.job.origin(), origin);",
+            "assert_eq!(c.len(), slot.job.rows);", "c.iter().map(|v| v.as_u32_raw_repr()).collect()")
+    ordered(source(jobs + "recommit.rs"), "original 1991 columns", "fn compare_file(",
+            "for k in 0..ROWS / HEIGHT", "chunk(&mut file, &mut buf, k * HEIGHT);",
+            "let col = i / HEIGHT;", "let row = k * HEIGHT + i % HEIGHT;",
+            "word < 2_013_265_921 && columns[col][row].0 == word",
+            "let cap = read::<128>(&mut file);", "assert_eq!(file.read(&mut [0]).unwrap(), 0);")
     require(f"theorem row_limit : rows (trace11 d) ≤ {total} :=" in replay,
             "Unrolled memory row bound")
     print("PASS 11 Unrolled layouts, tags, memory oracle widths and", total, "positions per side")

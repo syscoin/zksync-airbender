@@ -1,5 +1,7 @@
 #![feature(allocator_api)]
 
+#[cfg(feature = "cell-replay")]
+pub mod cell_replay;
 #[cfg(feature = "pow_audit")]
 pub mod memory_export;
 
@@ -88,6 +90,8 @@ pub fn commit_memory_tree_for_unrolled_nonmem_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(cell_replay::Origin::NonMemory, &mem_inputs);
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -157,6 +161,8 @@ pub fn commit_memory_tree_for_unrolled_mem_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(cell_replay::Origin::Memory, &mem_inputs);
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -210,6 +216,8 @@ pub fn commit_memory_tree_for_inits_and_teardowns<
         evaluate_init_and_teardown_memory_witness(inits_and_teardowns, circuit, Global, Global);
 
     let mem_inputs: Vec<_> = witness_inner.iter().map(|el| &el[..]).collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(cell_replay::Origin::Standalone, &mem_inputs);
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -381,6 +389,11 @@ pub fn commit_memory_tree_for_delegation_circuit<
         memory_export::Family::Blake2WithCompression,
         witness_chunk.len(),
         trace_len,
+        &mem_inputs,
+    );
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(
+        cell_replay::Origin::Delegation(u32::from(D::DELEGATION_TYPE)),
         &mem_inputs,
     );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(

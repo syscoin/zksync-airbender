@@ -39,7 +39,7 @@ pow_audit = ["trace_and_split/pow_audit", "execution_prover/pow_audit"]
 default = ["deterministic_pow"]
 deterministic_pow = ["prover/deterministic_pow"]
 test-support = []
-delivery-test = ["pow_audit", "verifiers", "execution_prover/delivery-test"]
+delivery-test = ["pow_audit", "verifiers", "execution_prover/delivery-test", "trace_and_split/cell-replay"]
 verifiers = ["full_statement_verifier/verifiers"]
 
 [[test]]
