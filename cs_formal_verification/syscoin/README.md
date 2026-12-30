@@ -4208,6 +4208,51 @@ the original reported outcomes. A missing cached certificate can be
 replaced by a bounded guest run on the corresponding inputs. Both results
 require faithful external records and counts for the residual events.
 
+[ConcreteGate](proofs/NativeWorkQuantumConcreteGate.lean) factors the
+Lean ten-round compression loop at its full sixteen-word state. It
+checks the counter, final flag, zero padding with the original byte
+count, both halves and the feed-forward order. On every eight- and
+ten-word work input the resulting operator agrees with the pinned
+Lean hash. This equality concerns deterministic evaluation.
+
+[DenseWorkGate](proofs/NativeWorkAppDenseWorkGate.lean) connects this
+evaluator to the issued lane of every validated probe, including
+discarded attempts, and to the full digest of the winning probe.
+Replacing the two work domains in the concrete table preserves every
+checked journal, including ordinary reads at the same addresses.
+
+For the ideal experiment, `worker_and_links` fixes the recorded jobs,
+controls, ten-word root and path length before sampling one Block*
+family. The worker reads ten-word keys. Every subsequent link reads
+eight words. The joint probability of any selected set of journal
+outcomes differs from its uniform-table path weight divided by the
+table count by at most 2⁻²⁵⁵. Answers elsewhere may depend arbitrarily
+on the sampled family. For callers that can read other inputs,
+`weighted` uses **independent uniform** answers at those other keys.
+Neither theorem supplies a fixed-hash comparison price, a distribution
+on the controls, or a bound on the full Fiat–Shamir transcript.
+
+[ReleaseIndependent](proofs/NativeWorkReleaseIndependent.lean) checks
+the original command position, input, budget and batch, preserving
+the slots of rejected commands. Under the selected assignment it
+relates the reported pair to the bounded guest result. The review
+count agrees with the accepted-class audit. The stronger test can
+charge all reports lacking full coverage at the same unit price.
+The population, provenance of the supplied records and other spending
+still need independent evidence.
+
+With the supplemental modules on `LEAN_PATH`, run these from this
+directory. The first check uses the standalone component and samples
+the first 8 KiB of its worker log. Use the full worker driver for
+the complete stream. The second check uses the registered sample
+twice unless an independently captured tape is supplied as the
+optional fourth argument. Its command labels are test inputs.
+
+```sh
+lean -j1 --run inspect_gate.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+lean -j1 --run inspect_release_independent.lean "$FF09_APP_GUEST/app.bin" "$FF09_APP_GUEST/app.text" "$FF09_FIELDS"
+```
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
