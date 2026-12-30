@@ -198,6 +198,7 @@ def check_draws(pinned):
             require(found, f"{label} missing or reordered {site}")
 
     check_cpu_pipeline(source, ordered)
+    check_registrations(source, ordered)
     check_search(source, ordered)
     ordered(source("transcript/src/pow/audit/packets.rs"), "physical verifier window",
             "pub fn verifier_suffix", "self.check_verifier_work(reads)?;",
@@ -494,7 +495,8 @@ def check_chain(source, ordered, pipeline):
     for package, features in (
             ("tools/cli", ["prover_pipeline/pow_audit"]),
             ("prover_pipeline", ["prover/pow_audit", "cpu_execution_prover/pow_audit"]),
-            ("cpu_execution_prover", ["trace_and_split/pow_audit"]),
+            ("cpu_execution_prover", ["trace_and_split/pow_audit", "execution_prover/pow_audit"]),
+            ("execution_prover", ["prover/pow_audit"]),
             ("circuit_defs/trace_and_split", []),
             ("prover", ["transcript/pow_audit"]), ("transcript", ["pow"])):
         ordered(source(package + "/Cargo.toml"), package + " audit feature",
@@ -581,6 +583,63 @@ def check_chain(source, ordered, pipeline):
             "assert!(n >= Self::programs(state) && n <= MAX_COMPONENTS); (state, n)")
 
 
+def check_registrations(source, ordered):
+    """Audit-only provenance sites. Their order alone cannot establish runtime custody."""
+    base = "execution_prover/src/prover/baby_bear/"
+    ordered(source("execution_prover/src/prover/mod.rs"), "private handle",
+            'pub fn audit_index(&self) -> u64 { self.0 as u64 }')
+    ordered(source(base + "pipeline.rs"), "producer reservation and pre-flattening keys",
+            'let producer = if proving { None } else { ownership::Producer::begin(',
+            "batch_id, binary_holder.execution_kind, self.configuration.soundness_mode,",
+            "self.backend.submit(work_batch);",
+            "let dense = producer.is_some() && ownership::dense(&acc.inits_and_teardowns_memory_caps)",
+            "acc .circuit_families_memory_caps .values() .all(ownership::dense)",
+            "acc .delegation_circuits_memory_caps .values() .all(ownership::dense)",
+            "let result = assemble_result(acc, proving, pow_challenge, binary_key, profile);",
+            "if let Some(pending) = producer", "pending.finish(&mut result, dense);")
+    ordered(source(base + "ownership.rs"), "producer at assembly and use",
+            "ticket: owners::reserve()?", "dense .then(|| snapshot(result, self.batch, self.kind, self.mode))",
+            "result.binding = self .ticket .seal(words.unwrap_or_default())",
+            "map.keys().copied().eq(0..map.len())",
+            "fn checked_owner(", "let b = self.binding.as_ref()?;",
+            "batch.is_some_and(|id| id != b.batch) || self.binary_handle.0 != binary",
+            "let words = snapshot(self, b.batch, kind, mode)?;",
+            "b.token.matches(&words).then_some(&b.token)",
+            "out.extend([x as u32, (x >> 32) as u32]);",
+            "out.push(sequences.len().try_into().ok()?);", "out.push(cosets.len().try_into().ok()?);",
+            "out.push(coset.cap.len().try_into().ok()?);", "out.extend(coset.cap.iter().flatten().copied());",
+            'let mut out = vec![u32::from_le_bytes(*b"F09C")];',
+            "wide(&mut out, batch); wide(&mut out, u64::try_from(r.binary_handle.0).ok()?);",
+            "ExecutionKind::Unified => 1,", "SoundnessMode::EthproofsSoundnessCalc => 1,",
+            "ProofProfile::Standard => 0,", "out.push(r.num_trivial_unified_circuits.try_into().ok()?);",
+            "for x in &r.final_register_values { out.push(x.value); wide(&mut out, x.last_access_timestamp); }",
+            "out.push(r.final_pc); wide(&mut out, r.final_timestamp);",
+            "for (&sequence, words) in &r.inits_and_teardowns_top_bits",
+            "caps(&mut out, &r.inits_and_teardowns_memory_caps)?;",
+            "for (&family, values) in &r.circuit_families_memory_caps", "caps(&mut out, values)?;",
+            "for (&family, values) in &r.delegation_circuits_memory_caps", "caps(&mut out, values)?;")
+    ordered(source("transcript/src/pow/audit/owners.rs"), "scoped registration",
+            "pub fn enable(", "log.owners.is_some() || !log.starts.is_empty()", "scope: Arc::new(())",
+            "let id = book.slots.len();", "if id == log.limit", "book.slots.push(None);",
+            "pub fn seal(self,", "!Arc::ptr_eq(&self.scope, &book.scope)",
+            "data.is_empty() || data.len() > book.remaining", "book.remaining -= data.len();",
+            "book.slots[self.id] = Some(data.clone());", "self.data.as_ref() == words",
+            "Source::Other => None", "Source::Memory(Some(owner)) if Arc::ptr_eq(&self.scope, &owner.reservation.scope)",
+            "Some(owner.reservation.id)", "Source::Memory(_) => { self.failed = true; None }",
+            "self.failed |= index != self.ids.len(); self.ids.push(id);",
+            "book.failed || book.ids.len() != self.starts.len()", "Err(Error::Invalid)")
+    ordered(source("prover_pipeline/src/work_dispatch.rs"), "dispatch and registration",
+            'header[0] != u32::from_le_bytes(*b"F09C")', "wide(header[1], header[2]) != call.input.batch",
+            "wide(header[3], header[4]) != call.binary", "header[5..8] != [kind, 1, 0]",
+            "words.get(9..108)", ".zip(call.exit.registers.as_chunks::<3>().0)",
+            "if time >= 1 << TOTAL_TIMESTAMP_BITS", "let (lo, hi) = split_timestamp(time);",
+            "*out == [raw[0], lo, hi]", "fn check_owners(", "trace .probes .log() .registrations()",
+            "records.upper() != calls.len() || records.starts().len() != launches.len()",
+            'if launch.role != "memory" { if reference.is_some()', "snapshots.next()",
+            "launch.program != next || *reference != Some(next) || id != next || !matches_owner(call, words)",
+            "next != calls.len() || snapshots.next().is_some()")
+
+
 def check_cpu_pipeline(source, ordered):
     """Check the standard program loop and the two paths into the CPU proof queue."""
     pipeline = source("prover_pipeline/src/lib.rs")
@@ -591,7 +650,7 @@ def check_cpu_pipeline(source, ordered):
             "RegisteredBinary { handle,", "input: work_dispatch::Registration { kind, machine,",
             "bin: images.0.clone(),", "text: images.1.clone(),",
             "work_dispatch::begin(&request);", "let registered = &self.handles[&handle_key(kind, machine, bin, text)];",
-            "let handle = registered.handle;", "work_dispatch::consume(batch_id, &registered.input, profile, &source);")
+            "let handle = registered.handle;", "work_dispatch::consume( batch_id, handle.audit_index(), &registered.input, profile, &source, );")
     ordered(source("riscv_transpiler/src/vm/mod.rs"), "flat CPU input",
             "pub struct FlatResponsesSource { pub oracle: Vec<u32>, }",
             "pub fn new_with_reads(reads: Vec<u32>) -> Self { Self { oracle: reads } }",
@@ -601,16 +660,20 @@ def check_cpu_pipeline(source, ordered):
             "work_dispatch::begin(&request);", "let ProveRequest {", "} = request;",
             "self.handles[&handle_key(kind, machine, bin, text)]",
             "let source = FlatResponsesSource::new_with_reads(nd_words);",
-            "work_dispatch::consume(batch_id, &registered.input, profile, &source);",
+            "work_dispatch::consume( batch_id, handle.audit_index(), &registered.input, profile, &source, );",
             ".commit_memory_and_prove(batch_id, &handle, source, profile);",
             "program_prover::assemble_program_proof(&artifacts, result);",
             "work_dispatch::finish(&proof, &setups, || {", "proof.riscv_proofs.values().map(Vec::len).sum(),",
             "proof.delegation_proofs.values().map(Vec::len).sum(),",
             "pub fn prove_words_with_dispatches(",
+            "pub fn prove_words_with_registrations(", "Some(owner_words),",
             "work_dispatch::capture(batch_id, quota.programs, max_words, || {",
-            "self.prove_words_with_transcript(batch_id, input_words, limits, quota)?;",
+            "if let Some(owner_limit) = owner_words {", "self.prove_recorded(",
+            "Some(limits.step_words), Some(owner_limit), quota,", "} else {",
+            "self.prove_words_with_transcript(batch_id, input_words, limits, quota)? };",
             "let frames = result.1.history.frames.len();", "Ok((result, frames))",
             "work_dispatch::check_artifact(&calls, &artifact)?;",
+            "if owner_words.is_some() { work_dispatch::check_owners(&calls, &trace)?; }",
             "Ok(work_dispatch::Evidence {", "config: self.config.clone(),", "artifact,", "trace,", "steps,", "calls,")
     ordered(source("full_statement_verifier/src/host_utils/mod.rs"), "FSV cap ordering",
             "proof.build_unified_stream(flattened_caps(setups), blake)", "pub fn fsv_stream(",
@@ -666,13 +729,13 @@ def check_cpu_pipeline(source, ordered):
             "output.write_all(&word.to_le_bytes())?;")
     ordered(dispatch, "private CPU dispatch consumption",
             "self.pending = Some(Pending::Requested(Input", "nd: req.nd_words.clone(),",
-            "let Pending::Compared(input) = self.pending.take()?", "fn record(",
+            "let Pending::Compared(input, binary) = self.pending.take()?", "fn record(",
             "if !s.failed && f(s).is_none() { s.failed = true;", "pub(super) fn consume(",
             "let Pending::Requested(input) = s.pending.take()? else { return None; };",
             "batch != input.batch", "profile != ProofProfile::Standard", "image.kind != input.kind",
             "image.machine != input.machine", "image.bin.as_ref() != input.bin.as_slice()",
             "image.text.as_ref() != input.text.as_slice()", "source.oracle != input.nd",
-            "return None;", "s.pending = Some(Pending::Compared(input));")
+            "return None;", "s.pending = Some(Pending::Compared(input, binary));")
     ordered(dispatch, "private CPU dispatch bounds",
             "pub fn header(", "i.batch as u32,", "(i.batch >> 32) as u32,", "tag,",
             "self.machines.try_into().ok()?,", "self.delegations.try_into().ok()?,",
@@ -681,7 +744,7 @@ def check_cpu_pipeline(source, ordered):
             "req.batch_id != self.batch", "req.profile != ProofProfile::Standard",
             "(req.kind, req.machine) != allowed", "self.remaining.checked_sub(len)?;",
             "bin: req.bin.to_vec(),", "text: req.text.to_vec(),", "nd: req.nd_words.clone(),",
-            "let Pending::Compared(input) = self.pending.take()? else { return None; };",
+            "let Pending::Compared(input, binary) = self.pending.take()? else { return None; };",
             ".checked_sub(exit.caps.len())?", ".checked_sub(99)?;",
             "self.calls.push(Call {", "exit,", "input,",
             "self.failed || self.pending.is_some() || frames < 4 || frames != self.calls.len()",
@@ -727,6 +790,7 @@ def check_cpu_pipeline(source, ordered):
             "if !matches!(self.backend, BackendImpl::Cpu(_))", "self.config.validate()?;",
             "work_history::capture(batch_id, || {",
             "audit::capture_probes(max_events, max_probes, || {",
+            "if let Some(limit) = owner_words { audit::owners::enable(limit)",
             "let artifact = self.prove_words(batch_id, input_words)?;",
             "let verify = || self.verify(&artifact);", "match words {",
             "Some(limit) => audit::capture_transcript(max_reads, limit, verify)",
@@ -853,7 +917,10 @@ def check_search(source, ordered):
             "use verifier_common::MEMORY_DELEGATION_POW_BITS;")
     artifacts = source("execution_prover/src/prover/baby_bear/proof_artifacts.rs")
     require(artifacts.count("Blake2sTranscript::search_pow_for_memory(") == 1, "memory search site count")
+    require(artifacts.count("Blake2sTranscript::search_pow_for_registered_memory(") == 1,
+            "audited memory search site count")
     ordered(artifacts, "execution memory work",
+            'self.derive_proof_artifacts( commitment.binary_handle.0, commitment, #[cfg(feature = "pow_audit")] None, )',
             "fn derive_proof_artifacts(", "let all_challenges_seed = match execution_kind {",
             "ExecutionKind::Unrolled => fs_transform_for_permutation_argument(",
             "inits_and_teardowns_memory_caps.is_empty()", "fs_transform_unified(",
@@ -864,11 +931,16 @@ def check_search(source, ordered):
             "bins.push((Family::Machine(u32::from(family)), sequences.len())); } "
             "for (&id, sequences) in delegation_circuits_memory_caps { "
             "bins.push((Family::Delegation(id), sequences.len())); } bins }); "
-            "Blake2sTranscript::search_pow_for_memory(",
-            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, || {",
+            "let components = || {",
             "circuit_families_memory_caps .values() .chain(delegation_circuits_memory_caps.values()) "
             ".try_fold(inits_and_teardowns_memory_caps.len(), |total, sequences| { "
-            "total.checked_add(sequences.len()) }) }, ) .1 };",
+            "total.checked_add(sequences.len()) }) };",
+            '#[cfg(feature = "pow_audit")] let search = Blake2sTranscript::search_pow_for_registered_memory(',
+            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, components,",
+            "memory_commitment.checked_owner( expected_batch, binary_key, execution_kind, "
+            "self.configuration.soundness_mode, ), );",
+            '#[cfg(not(feature = "pow_audit"))] let search = Blake2sTranscript::search_pow_for_memory(',
+            "&all_challenges_seed, MEMORY_DELEGATION_POW_BITS as u32, &self.worker, components, ); search.1 };",
             "GKRExternalChallenges::<BF, EF>::"
             "draw_from_blake_transcript_seed( all_challenges_seed, MEMORY_DELEGATION_POW_BITS, pow_challenge, );",
             "for (family_idx, per_seq) in circuit_families_memory_caps.iter()",
@@ -877,9 +949,9 @@ def check_search(source, ordered):
             "CircuitType::Unrolled(UnrolledCircuitType::InitsAndTeardowns), sequence_id,",
             "for (delegation_type, per_seq) in delegation_circuits_memory_caps.iter()",
             "for (sequence_id, caps) in per_seq.iter().enumerate()", "(CircuitType::Delegation(delegation_type), sequence_id)",
-            "fn prove(", "self.derive_proof_artifacts(binary_key, &commit_ticket);", "self.prove_inner(",
+            "fn prove(", 'self.derive_proof_artifacts( binary_key, &commit_ticket, #[cfg(feature = "pow_audit")] Some(batch_id), );', "self.prove_inner(",
             "fn commit_memory_and_prove(", "self.commit_memory_inner(", "nd_wrapper.into_replay_source();",
-            "self.derive_proof_artifacts(binary_key, &memory_commitment);",
+            'self.derive_proof_artifacts( binary_key, &memory_commitment, #[cfg(feature = "pow_audit")] Some(batch_id), );',
             "self.prove_inner(")
     gkr = source("prover/src/gkr/prover/mod.rs")
     require(gkr.count("::transcript::pow::lookup_scope()") == gkr.count("::transcript::pow::whir_scope()") == 1,
@@ -911,6 +983,7 @@ def check_search(source, ordered):
             "pub fn lookup_scope()", "ROLE.replace(Role::Lookup)",
             "pub fn whir_scope()", "ROLE.replace(Role::Whir)",
             "fn start(", "if index == log.limit { log.truncated = true; return; }",
+            "if let Some(book) = &mut log.owners { book.start(index, source); }",
             "rec.observations.push(Observation::Start(index));", "log.starts.push(Start {", "caller: std::thread::current().id(), job: chain::JOB.get(),",
             "workers: worker.num_cores,",
             "let role = role();", "starts[index].role = role;",
@@ -993,9 +1066,11 @@ def check_search(source, ordered):
             "fn verification<const REDUCED_ROUNDS: bool>", "if !REDUCED_ROUNDS",
             "increment(&VERIFICATIONS[pow_bits as usize]); "
             "return push(|| Event::Verification { seed: *seed, nonce, bits: pow_bits, });",
-            "fn search_pow(", "audit::start(seed, pow_bits, worker, || ROLE.get());",
+            "fn search_pow(", "audit::start(seed, pow_bits, worker, audit::owners::Source::Other, || { ROLE.get() });",
             "Self::run_pow(seed, pow_bits, worker)", "fn search_pow_for_memory(",
-            "audit::start(seed, pow_bits, worker, || Role::Memory(_components()));",
+            "Self::search_pow_for_registered_memory(seed, pow_bits, worker, _components, None)",
+            'Self::run_pow(seed, pow_bits, worker)', 'pub fn search_pow_for_registered_memory(',
+            'audit::start( seed, pow_bits, worker, audit::owners::Source::Memory(owner), || Role::Memory(components()), );',
             "Self::run_pow(seed, pow_bits, worker)", "fn run_pow(",
             "assert!(pow_bits <= 32);", "Self::prepare_pow_search(seed);",
             "if pow_bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros() { "

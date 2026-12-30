@@ -21,14 +21,20 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             self.host_pool_allocation.is_none() && self.pending_setup_initializations.is_empty(),
             "setup must be finalized before proving or reading artifacts"
         );
-        self.derive_proof_artifacts(commitment.binary_handle.0, commitment)
-            .1
+        self.derive_proof_artifacts(
+            commitment.binary_handle.0,
+            commitment,
+            #[cfg(feature = "pow_audit")]
+            None,
+        )
+        .1
     }
 
     fn derive_proof_artifacts(
         &self,
         binary_key: usize,
         memory_commitment: &CommitMemoryResult,
+        #[cfg(feature = "pow_audit")] expected_batch: Option<u64>,
     ) -> ProofArtifacts {
         let CommitMemoryResult {
             profile: _,
@@ -41,6 +47,8 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             num_trivial_unified_circuits,
             inits_and_teardowns_top_bits,
             binary_handle: _,
+            #[cfg(feature = "pow_audit")]
+                binding: _,
         } = memory_commitment;
         let execution_kind = self.binary_holders[&binary_key].execution_kind;
         let all_challenges_seed = match execution_kind {
@@ -124,22 +132,37 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                 }
                 bins
             });
-            Blake2sTranscript::search_pow_for_memory(
+            let components = || {
+                // Count committed sequences once, regardless of coset count.
+                // Unified teardown windows are part of the machine sequence.
+                circuit_families_memory_caps
+                    .values()
+                    .chain(delegation_circuits_memory_caps.values())
+                    .try_fold(inits_and_teardowns_memory_caps.len(), |total, sequences| {
+                        total.checked_add(sequences.len())
+                    })
+            };
+            #[cfg(feature = "pow_audit")]
+            let search = Blake2sTranscript::search_pow_for_registered_memory(
                 &all_challenges_seed,
                 MEMORY_DELEGATION_POW_BITS as u32,
                 &self.worker,
-                || {
-                    // Count committed sequences once, regardless of coset count.
-                    // Unified teardown windows are part of the machine sequence.
-                    circuit_families_memory_caps
-                        .values()
-                        .chain(delegation_circuits_memory_caps.values())
-                        .try_fold(inits_and_teardowns_memory_caps.len(), |total, sequences| {
-                            total.checked_add(sequences.len())
-                        })
-                },
-            )
-            .1
+                components,
+                memory_commitment.checked_owner(
+                    expected_batch,
+                    binary_key,
+                    execution_kind,
+                    self.configuration.soundness_mode,
+                ),
+            );
+            #[cfg(not(feature = "pow_audit"))]
+            let search = Blake2sTranscript::search_pow_for_memory(
+                &all_challenges_seed,
+                MEMORY_DELEGATION_POW_BITS as u32,
+                &self.worker,
+                components,
+            );
+            search.1
         };
         let external_challenges = GKRExternalChallenges::<BF, EF>::draw_from_blake_transcript_seed(
             all_challenges_seed,
@@ -223,8 +246,12 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             "setup must be finalized before proving or reading artifacts"
         );
         let binary_key = commit_ticket.binary_handle.0;
-        let (pow_challenge, external_challenges, proof_caps) =
-            self.derive_proof_artifacts(binary_key, &commit_ticket);
+        let (pow_challenge, external_challenges, proof_caps) = self.derive_proof_artifacts(
+            binary_key,
+            &commit_ticket,
+            #[cfg(feature = "pow_audit")]
+            Some(batch_id),
+        );
         let mut cache = None;
         self.prove_inner(
             &mut cache,
@@ -256,8 +283,12 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let (memory_commitment, nd_wrapper) =
             self.commit_memory_inner(&mut cache, batch_id, *handle, nd_wrapper, profile);
         let non_determinism_source = nd_wrapper.into_replay_source();
-        let (pow_challenge, external_challenges, proof_caps) =
-            self.derive_proof_artifacts(binary_key, &memory_commitment);
+        let (pow_challenge, external_challenges, proof_caps) = self.derive_proof_artifacts(
+            binary_key,
+            &memory_commitment,
+            #[cfg(feature = "pow_audit")]
+            Some(batch_id),
+        );
         let final_register_values = memory_commitment.final_register_values;
         let final_pc = memory_commitment.final_pc;
         let final_timestamp = memory_commitment.final_timestamp;
@@ -468,3 +499,7 @@ mod tests {
         assert_eq!(prover.free_allocators_sender.len(), free_buffers);
     }
 }
+
+#[cfg(all(test, feature = "pow_audit"))]
+#[path = "ownership_tests.rs"]
+mod ownership_tests;

@@ -118,6 +118,7 @@ pub struct Input {
 }
 
 pub struct Call {
+    pub binary: u64,
     pub exit: Exit,
     pub input: Input,
     pub machines: usize,
@@ -159,7 +160,7 @@ pub(super) struct Registration {
 // Do not infer it from a matching exit or a later use of the same key.
 enum Pending {
     Requested(Input),
-    Compared(Input),
+    Compared(Input, u64),
 }
 
 struct Session {
@@ -205,7 +206,7 @@ impl Session {
     }
 
     fn finish(&mut self, machines: usize, delegations: usize, exit: Exit) -> Option<()> {
-        let Pending::Compared(input) = self.pending.take()? else {
+        let Pending::Compared(input, binary) = self.pending.take()? else {
             return None;
         };
         self.remaining = self
@@ -213,6 +214,7 @@ impl Session {
             .checked_sub(exit.caps.len())?
             .checked_sub(99)?;
         self.calls.push(Call {
+            binary,
             exit,
             input,
             machines,
@@ -255,6 +257,7 @@ pub(super) fn begin(request: &ProveRequest<'_>) {
 
 pub(super) fn consume(
     batch: u64,
+    binary: u64,
     image: &Registration,
     profile: ProofProfile,
     source: &FlatResponsesSource,
@@ -273,7 +276,7 @@ pub(super) fn consume(
         {
             return None;
         }
-        s.pending = Some(Pending::Compared(input));
+        s.pending = Some(Pending::Compared(input, binary));
         Some(())
     });
 }
@@ -326,6 +329,84 @@ pub(super) fn capture<T>(
     Ok((value, calls))
 }
 
+// Compare the producer snapshot to the independently registered CPU call
+// and the assembled output. The raw endpoint timestamps use two u32 limbs
+// until this range check. The verifier's register prefix uses split_timestamp.
+fn matches_owner(call: &Call, words: &[u32]) -> bool {
+    let Some(header) = words.get(..9) else {
+        return false;
+    };
+    let wide = |lo: u32, hi: u32| u64::from(lo) | (u64::from(hi) << 32);
+    let kind = match call.input.kind {
+        ExecutionKind::Unrolled => 0,
+        ExecutionKind::Unified => 1,
+        _ => return false,
+    };
+    if header[0] != u32::from_le_bytes(*b"F09C")
+        || wide(header[1], header[2]) != call.input.batch
+        || wide(header[3], header[4]) != call.binary
+        || header[5..8] != [kind, 1, 0]
+    {
+        return false;
+    }
+    let Some(rows) = words.get(9..108) else {
+        return false;
+    };
+    rows.as_chunks::<3>()
+        .0
+        .iter()
+        .zip(call.exit.registers.as_chunks::<3>().0)
+        .all(|(raw, out)| {
+            let time = wide(raw[1], raw[2]);
+            if time >= 1 << TOTAL_TIMESTAMP_BITS {
+                return false;
+            }
+            let (lo, hi) = split_timestamp(time);
+            *out == [raw[0], lo, hi]
+        })
+}
+
+pub(super) fn check_owners(
+    calls: &[Call],
+    trace: &crate::work_history::Trace,
+) -> Result<(), String> {
+    let records = trace
+        .probes
+        .log()
+        .registrations()
+        .map_err(|_| "missing CPU commitment registrations")?;
+    let launches = &trace.inventory.searches;
+    if records.upper() != calls.len() || records.starts().len() != launches.len() {
+        return Err("wrong CPU registration count".into());
+    }
+    // The combined CPU path commits once per dispatch in program order.
+    // Generic captures can contain unused owners or repeated borrows.
+    let mut snapshots = records.snapshots();
+    let mut next = 0;
+    for (launch, reference) in launches.iter().zip(records.starts()) {
+        if launch.role != "memory" {
+            if reference.is_some() {
+                return Err("unexpected CPU owner".into());
+            }
+            continue;
+        }
+        let (id, words) = snapshots.next().ok_or("missing CPU commitment")?;
+        let call = calls.get(next).ok_or("extra CPU memory start")?;
+        if launch.program != next
+            || *reference != Some(next)
+            || id != next
+            || !matches_owner(call, words)
+        {
+            return Err("CPU commitment and dispatch differ".into());
+        }
+        next += 1;
+    }
+    if next != calls.len() || snapshots.next().is_some() {
+        return Err("unconsumed CPU registration".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,6 +417,51 @@ mod tests {
         rows[10] = (i as u32, 2_708_402);
         rows[32] = (1_165_380, 2_708_528);
         Exit::from_rows(rows, vec![i as u32, 8]).unwrap()
+    }
+
+    #[test]
+    fn producer_endpoints_and_handle() {
+        let call = Call {
+            binary: 1u64 << 40,
+            input: Input {
+                batch: BATCH,
+                kind: ExecutionKind::Unified,
+                machine: MachineType::Reduced,
+                bin: vec![],
+                text: vec![],
+                nd: vec![],
+            },
+            exit: sample_exit(1),
+            machines: 1,
+            delegations: 1,
+        };
+        let mut ws = vec![0u32; 108];
+        ws[..9].copy_from_slice(&[
+            u32::from_le_bytes(*b"F09C"),
+            BATCH as u32,
+            (BATCH >> 32) as u32,
+            0,
+            256,
+            1,
+            1,
+            0,
+            0,
+        ]);
+        ws[39..42].copy_from_slice(&[1, 2_708_402, 0]);
+        ws[105..].copy_from_slice(&[1_165_380, 2_708_528, 0]);
+        assert!(matches_owner(&call, &ws));
+        // Leading-trivial count belongs to cap geometry. It is checked at
+        // the borrow boundary and is not an exit or handle field.
+        for i in (0..8).chain(9..108) {
+            ws[i] ^= 1;
+            assert!(!matches_owner(&call, &ws), "word {i}");
+            ws[i] ^= 1;
+        }
+        for i in 0..108 {
+            assert!(!matches_owner(&call, &ws[..i]));
+        }
+        ws[107] = 64;
+        assert!(!matches_owner(&call, &ws));
     }
 
     fn child(i: usize) -> Vec<u32> {
@@ -384,6 +510,7 @@ mod tests {
         begin(&req);
         consume(
             batch_id,
+            7,
             &Registration {
                 kind: req.kind,
                 machine,
@@ -448,7 +575,7 @@ mod tests {
                     7 => src.oracle.push(0),
                     8 => profile = ProofProfile::L1Wrap,
                     9 => {
-                        consume(batch, &image, profile, &src);
+                        consume(batch, 7, &image, profile, &src);
                         assert!(!failed());
                     }
                     10 => batch ^= 1,
@@ -457,7 +584,7 @@ mod tests {
                     13 => src.oracle.swap(1, 2),
                     14 => src.oracle.truncate(2),
                     15 => {
-                        consume(batch, &image, profile, &src);
+                        consume(batch, 7, &image, profile, &src);
                         record(|s| s.finish(1, 1, sample_exit(0)));
                         assert!(!failed());
                         record(|s| s.finish(1, 1, sample_exit(0)));
@@ -466,7 +593,7 @@ mod tests {
                     _ => unreachable!(),
                 }
                 if case != 0 && case < 15 {
-                    consume(batch, &image, profile, &src);
+                    consume(batch, 7, &image, profile, &src);
                 }
                 assert!(failed(), "consumer mismatch {case}");
                 // Once failed, neither a correct consume nor a finish

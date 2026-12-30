@@ -4422,6 +4422,16 @@
     "occurrence",
     "Checked.prefix_bound"
   ],
+  "NativeWorkProducer": [
+    "readTime_iff",
+    "readTime_encode",
+    "readTime_reject",
+    "readTime_emit",
+    "endpoint_iff",
+    "decoded",
+    "agrees",
+    "reservation"
+  ],
   "NativeWorkPublicMass": [
     "Cell",
     "read",

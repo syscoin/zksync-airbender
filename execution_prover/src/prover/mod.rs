@@ -26,6 +26,14 @@ pub use proth120::{L1Proof, L1WrapResult};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BinaryHandle(usize);
 
+#[cfg(feature = "pow_audit")]
+impl BinaryHandle {
+    /// This index identifies a registration only inside one execution prover.
+    pub fn audit_index(&self) -> u64 {
+        self.0 as u64
+    }
+}
+
 use cache::{TraceCache, TraceCacheEntry};
 use config::BinaryHolder;
 use setup_init::{request_setup_initialization, PendingSetupInitialization};

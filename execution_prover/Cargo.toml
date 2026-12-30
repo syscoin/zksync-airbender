@@ -9,6 +9,9 @@ license.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+pow_audit = ["prover/pow_audit"]
+
 [dependencies]
 sha256_group4 = { workspace = true }
 common_constants = { workspace = true }

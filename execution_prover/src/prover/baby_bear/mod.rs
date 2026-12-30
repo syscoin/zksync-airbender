@@ -4,6 +4,8 @@
 //! program-level proof assembly reads.
 
 pub(super) mod artifacts;
+#[cfg(feature = "pow_audit")]
+mod ownership;
 mod pipeline;
 mod proof_artifacts;
 pub(super) mod result;

@@ -57,6 +57,7 @@ pub fn whir_scope() -> WorkScope {
 /// key freshness, test identity or a bound on other executions.
 #[cfg(feature = "pow_audit")]
 pub mod audit {
+    pub mod owners;
     pub(super) mod packets;
     pub(crate) mod reader;
     pub(crate) use packets::digest;
@@ -104,6 +105,7 @@ pub mod audit {
     }
 
     pub struct Capture {
+        owners: Option<owners::Book>,
         pub events: Vec<Event>,
         /// Counter deltas indexed by work width, checked against the events.
         pub counts: [Counts; 33],
@@ -120,6 +122,7 @@ pub mod audit {
     }
 
     struct Pending {
+        owners: Option<owners::Book>,
         recorder: Option<packets::Recorder>,
         events: Vec<Event>,
         starts: Vec<Start>,
@@ -144,7 +147,13 @@ pub mod audit {
 
     // Reserve the start before invoking caller code, outside the lock.
     // A caught panic leaves an unmatched start in the inventory.
-    pub(super) fn start(seed: &Seed, bits: u32, worker: &Worker, role: impl FnOnce() -> Role) {
+    pub(super) fn start(
+        seed: &Seed,
+        bits: u32,
+        worker: &Worker,
+        source: owners::Source<'_>,
+        role: impl FnOnce() -> Role,
+    ) {
         let index = {
             let mut slot = ACTIVE.lock().unwrap();
             let Some(log) = slot.as_mut() else { return };
@@ -152,6 +161,9 @@ pub mod audit {
             if index == log.limit {
                 log.truncated = true;
                 return;
+            }
+            if let Some(book) = &mut log.owners {
+                book.start(index, source);
             }
             if let Some(rec) = log.recorder.as_mut() {
                 rec.observations.push(Observation::Start(index));
@@ -265,6 +277,7 @@ pub mod audit {
         }
         let before = snapshots();
         *slot = Some(Pending {
+            owners: None,
             recorder: max_probes.map(|left| packets::Recorder {
                 observations: Vec::new(),
                 left,
@@ -290,6 +303,7 @@ pub mod audit {
         Ok((
             value,
             Capture {
+                owners: log.owners.take(),
                 events,
                 counts,
                 starts,
@@ -742,6 +756,7 @@ pub mod audit {
         // Exercise only the capture checker with synthetic, pre-paired entries.
         // The real searches run separately in the isolated pow_audit test.
         let mut log = Capture {
+            owners: None,
             starts: Vec::new(),
             events: Vec::new(),
             markers: Vec::new(),
@@ -924,7 +939,9 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
     pub fn search_pow(seed: &Seed, pow_bits: u32, worker: &Worker) -> (Seed, u64) {
         #[cfg(feature = "pow_audit")]
         if !REDUCED_ROUNDS {
-            audit::start(seed, pow_bits, worker, || ROLE.get());
+            audit::start(seed, pow_bits, worker, audit::owners::Source::Other, || {
+                ROLE.get()
+            });
         }
         Self::run_pow(seed, pow_bits, worker)
     }
@@ -938,8 +955,32 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         _components: impl FnOnce() -> Option<usize>,
     ) -> (Seed, u64) {
         #[cfg(feature = "pow_audit")]
+        {
+            Self::search_pow_for_registered_memory(seed, pow_bits, worker, _components, None)
+        }
+        #[cfg(not(feature = "pow_audit"))]
+        Self::run_pow(seed, pow_bits, worker)
+    }
+
+    /// An unowned memory launch still runs and is charged to the ordinary
+    /// capture. It cannot satisfy the optional producer-identity check.
+    #[cfg(feature = "pow_audit")]
+    #[inline(always)]
+    pub fn search_pow_for_registered_memory(
+        seed: &Seed,
+        pow_bits: u32,
+        worker: &Worker,
+        components: impl FnOnce() -> Option<usize>,
+        owner: Option<&audit::owners::Owner>,
+    ) -> (Seed, u64) {
         if !REDUCED_ROUNDS {
-            audit::start(seed, pow_bits, worker, || Role::Memory(_components()));
+            audit::start(
+                seed,
+                pow_bits,
+                worker,
+                audit::owners::Source::Memory(owner),
+                || Role::Memory(components()),
+            );
         }
         Self::run_pow(seed, pow_bits, worker)
     }

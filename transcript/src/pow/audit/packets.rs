@@ -803,6 +803,7 @@ mod tests {
         ]);
         let mut trace = ProbeCapture {
             log: Capture {
+                owners: None,
                 starts: vec![launch(2), launch(0)],
                 counts,
                 events,
@@ -863,6 +864,7 @@ mod tests {
         };
         let mut trace = ProbeCapture {
             log: Capture {
+                owners: None,
                 starts: vec![LaunchStart {
                     caller: std::thread::current().id(),
                     job: None,

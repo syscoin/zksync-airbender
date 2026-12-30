@@ -480,7 +480,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
         );
         let source = FlatResponsesSource::new_with_reads(nd_words);
         #[cfg(feature = "pow_audit")]
-        work_dispatch::consume(batch_id, &registered.input, profile, &source);
+        work_dispatch::consume(
+            batch_id,
+            handle.audit_index(),
+            &registered.input,
+            profile,
+            &source,
+        );
         let result = self
             .prover
             .commit_memory_and_prove(batch_id, &handle, source, profile);
@@ -1347,6 +1353,7 @@ impl ProgramProver {
             input_words,
             [max_events, max_probes, max_reads],
             None,
+            None,
             quota,
         )
         .map(|(artifact, trace, _)| (artifact, trace))
@@ -1367,6 +1374,7 @@ impl ProgramProver {
             input_words,
             [limits.events, limits.probes, limits.reads],
             Some(limits.step_words),
+            None,
             quota,
         )?;
         let log = steps
@@ -1388,14 +1396,71 @@ impl ProgramProver {
         quota: audit::Quota,
         max_words: usize,
     ) -> Result<work_dispatch::Evidence, String> {
+        self.record_dispatches(batch_id, input_words, limits, quota, max_words, None)
+    }
+
+    /// Capture the producer's private memory commitments under a separate
+    /// word limit. Includes cap material and registers. Use an isolated
+    /// process with a fresh reservation. Call registrations() on the
+    /// returned trace's probe log to borrow the owner records.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_registrations(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+        owner_words: usize,
+    ) -> Result<work_dispatch::Evidence, String> {
+        self.record_dispatches(
+            batch_id,
+            input_words,
+            limits,
+            quota,
+            max_words,
+            Some(owner_words),
+        )
+    }
+
+    #[cfg(feature = "pow_audit")]
+    fn record_dispatches(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+        owner_words: Option<usize>,
+    ) -> Result<work_dispatch::Evidence, String> {
         let ((artifact, trace, steps), calls) =
             work_dispatch::capture(batch_id, quota.programs, max_words, || {
-                let result =
-                    self.prove_words_with_transcript(batch_id, input_words, limits, quota)?;
+                let result = if let Some(owner_limit) = owner_words {
+                    let (artifact, trace, steps) = self.prove_recorded(
+                        batch_id,
+                        input_words,
+                        [limits.events, limits.probes, limits.reads],
+                        Some(limits.step_words),
+                        Some(owner_limit),
+                        quota,
+                    )?;
+                    (
+                        artifact,
+                        trace,
+                        steps
+                            .filter(|s| !s.words().is_empty())
+                            .ok_or("missing CPU transcript")?,
+                    )
+                } else {
+                    self.prove_words_with_transcript(batch_id, input_words, limits, quota)?
+                };
                 let frames = result.1.history.frames.len();
                 Ok((result, frames))
             })?;
         work_dispatch::check_artifact(&calls, &artifact)?;
+        if owner_words.is_some() {
+            work_dispatch::check_owners(&calls, &trace)?;
+        }
         Ok(work_dispatch::Evidence {
             config: self.config.clone(),
             artifact,
@@ -1412,6 +1477,7 @@ impl ProgramProver {
         input_words: Vec<u32>,
         [max_events, max_probes, max_reads]: [usize; 3],
         words: Option<usize>,
+        owner_words: Option<usize>,
         quota: audit::Quota,
     ) -> Result<
         (
@@ -1428,6 +1494,10 @@ impl ProgramProver {
         let ((artifact, probes, reader, steps), inventory, history) =
             work_history::capture(batch_id, || {
                 let (result, probes) = audit::capture_probes(max_events, max_probes, || {
+                    if let Some(limit) = owner_words {
+                        audit::owners::enable(limit)
+                            .map_err(|_| "cannot start commitment recorder".to_owned())?;
+                    }
                     let artifact = self.prove_words(batch_id, input_words)?;
                     let verify = || self.verify(&artifact);
                     let (output, reader, steps) = match words {

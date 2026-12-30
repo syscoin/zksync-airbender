@@ -582,9 +582,34 @@ duplicate owner registrations, out-of-range keys, unknown references
 and a vector of the wrong length. Repeated references are allowed.
 An explicit empty entry still occupies a position. With the commitment
 book, `Registration.delivery` relates that start to the delivery's
-original packet occurrence, tape and cosets. A production application
-still requires independent registration and reservation records from
-the same capture and equality with the contents borrowed at use time.
+original packet occurrence, tape and cosets.
+
+The optional CPU method `prove_words_with_registrations` reserves an
+owner before submitting the commitment batch. It checks sequence keys
+before flattening and stores the raw timestamps and caps at assembly.
+At use it compares the borrowed contents with that snapshot. The start
+log records the owner's index before the role callback runs. A stale
+owner, a missing memory reference or exhausted snapshot storage rejects
+the registration evidence. The complete-chain check also compares
+batch, handle, mode, profile and all 33 endpoints with dispatch data.
+Only a successful, isolated capture is eligible for this check.
+
+[Producer](proofs/NativeWorkProducer.lean) decodes the terminal Standard
+Unified snapshot with a single main sequence and one BLAKE delegation.
+It checks the canonical 390 words, including raw 38-bit timestamps.
+Given the checked book, owner references and matching delivered cosets,
+`Producer.reservation` identifies a unique start observation for that
+index with the reconstructed memory seed, work width and worker bound.
+
+To exercise the decoder, give the audited `execution_prover` library
+test `compare_at_borrow_and_before_start` a fresh absolute file path in
+`FF09_TEST_COMMITMENT_FILE`. With the checked modules on `LEAN_PATH`,
+run `lean --run inspect_owner.lean <path>` from this directory.
+The sample uses constructed caps and the Rust Unified transform and
+search. It contains no production witness. Physical callback and
+insertion identity, complete coverage of abandoned work, integrity
+of the isolated capture and deployment correspondence remain open.
+These diagnostics do not change the soundness budget or certify GPU runs.
 
 [ResidualCosts](proofs/NativeWorkResidualCosts.lean) bounds a pair of
 ideal events with a fixed source family and a checked set of positions.
