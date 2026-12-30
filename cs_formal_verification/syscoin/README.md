@@ -4644,6 +4644,15 @@ observes keys. A complete snapshot needs independent values, coherent
 point reads and iterator semantics. The adapter checks supplied
 observations. Deployment and binary correspondence are still external.
 
+[Dispatcher](proofs/NativeWorkAppDenseDispatcher.lean) derives
+the fifth worker selection from a fixed calendar of readiness,
+mutex availability and tie priority. Its ranks have no conversion to
+cycles or work credit. The `first` comparison corresponds to simultaneous
+readiness with priority for the spawned lane. Two legal operations can
+be enabled at once, so checking legality alone does not determine
+the next command. A recorded execution cannot establish prior choice
+of a calendar or its use on other tables.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
