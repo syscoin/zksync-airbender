@@ -45,6 +45,20 @@ def spans():
         "gate_multi_terms.rs": [(DGKR, 19257, 20781)],
         "gate_special.rs": [(DGKR, 20818, 20818)],
         "gate_special_terms.rs": [(DGKR, 20819, 20820)],
+        "app_permutation.rs": [
+            (f"verifier/src/generated/{kind}/native140/gkr.rs", start, stop)
+            for kind, start, stop in [
+                ("add_sub_lui_auipc_mop", 4200, 4576),
+                ("jump_branch_slt", 4100, 4476),
+                ("shift_binop", 4969, 5393),
+                ("unsigned_mul_div", 4760, 5136),
+                ("mem_word_only", 4471, 4887),
+                ("mem_subword_only", 5453, 5869),
+                ("keccak_theta_rho", 7183, 9275),
+                ("keccak_column_parity", 4275, 6103),
+                ("keccak_chi5", 4149, 5713),
+            ]
+        ],
         "gate_permutation.rs": [(DGKR, 20842, 25987)],
         "gate_timestamp.rs": [(DGKR, 15668, 15696)],
         "blake_setup.rs": [
@@ -158,6 +172,99 @@ def gates(dest, data):
     print("PASS four shared gate dispatch families")
 
 
+def app_rows(pinned):
+    """Translate the physical memory layouts independently of generated GKR code."""
+    modulus = 2013265921
+
+    def col(n=0, *terms):
+        def mont(x):
+            return (x << 32) % modulus
+
+        return [mont(n), len(terms)] + [v for k, i in terms for v in (mont(k), i)]
+
+    def direct(i):
+        return col(0, (1, i))
+
+    def word(data):
+        if "U16Limbs" in data:
+            a, b = data["U16Limbs"]
+            return [direct(a), direct(b)]
+        a, b, c, d = data["U8Limbs"]
+        return [col(0, (1, a), (256, b)), col(0, (1, c), (256, d))]
+
+    def address(data):
+        if "RegisterOnly" in data:
+            return [col(), direct(data["RegisterOnly"]["register_index"]), None]
+        if "ConstantRegister" in data:
+            return [col(), col(data["ConstantRegister"]), None]
+        if "RegisterOrRam" in data:
+            ref = data["RegisterOrRam"]
+            [(name, flag)] = ref["address_space"].items()
+            require(name in ("RegisterAddressSpace", "RamAddressSpace"), "mixed address flag")
+            space = col(1, (-1, flag)) if name == "RegisterAddressSpace" else direct(flag)
+            a, b = ref["address"]
+            return [space, direct(a), direct(b)]
+        x = data["IndirectRam"]
+        a, b = x["base_register_value"]
+        terms = [(1, a)]
+        if x["variable_offset"] is not None:
+            k, i = x["variable_offset"]
+            terms.append((k, i))
+        return [col(1), col(x["constant_offset"], *terms), direct(b)]
+
+    def stamp(ts, delta=0):
+        lo, hi = ts
+        return [col(delta, (1, lo)), direct(hi)]
+
+    def accesses(m, tag):
+        machine = m["machine_state"]
+        worker = m["delegation_state"]
+        if machine:
+            current = machine["initial_state"]["timestamp"]
+        elif worker:
+            current = worker["invocation_timestamp"]
+        else:
+            require(tag == 255 and not m["ram_access_sets"], "unexpected unmasked slot")
+            return
+        for query in m["ram_access_sets"]:
+            [(mode, data)] = query.items()
+            require(mode in ("Readonly", "Write"), "unknown RAM query")
+            addr = address(data["address"])
+            prior = word(data["read_value"])
+            after = prior if mode == "Readonly" else word(data["write_value"])
+            yield (addr + stamp(data["read_timestamp"]) + prior,
+                   addr + stamp(current, data["in_cycle_write_index"]) + after)
+        if machine:
+            def pc(s):
+                a, b = s["pc"]
+                return [col(2), col(), None] + stamp(s["timestamp"]) + [direct(a), direct(b)]
+
+            yield pc(machine["initial_state"]), pc(machine["final_state"])
+        else:
+            yield [col(), col(tag), None] + stamp(current), [col(), col(tag)]
+
+    slots = ["unrolled_circuits/" + name for name in (
+        "add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binary", "mul_div_unsigned",
+        "load_store_word_only", "load_store_subword_only", "inits_and_teardowns")]
+    slots += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
+    tags = [1, 2, 3, 4, 16, 17, 255, 1991, 1996, 1997, 1998]
+    for folder, tag in zip(slots, tags, strict=True):
+        m = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))["memory_layout"]
+        for lane, pair in enumerate(accesses(m, tag)):
+            for side, (space, *parts) in enumerate(pair):
+                row = [tag, lane, side] + space
+                for k, term in enumerate(parts):
+                    if term is not None:
+                        row.extend([k] + term)
+                yield row
+
+
+def app_layout(pinned, dest):
+    rows = list(app_rows(pinned))
+    require(len(rows) == 226, "ordinary read and write count")
+    (dest / "app_layout.txt").write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
+
+
 def extract(dest):
     pins = json.loads((ROOT / "source_hashes.json").read_text())
 
@@ -167,6 +274,7 @@ def extract(dest):
         return raw
 
     check_draws(pinned)
+    app_layout(pinned, dest)
     ranges = spans()
     names = {p for groups in ranges.values() for p, _, _ in groups}
     names.add("prover/src/definitions/mod.rs")

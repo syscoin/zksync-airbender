@@ -2494,6 +2494,23 @@
     "register_join_iff",
     "scalar_iff"
   ],
+  "NativeWorkAppFactors": [
+    "registered",
+    "coefficient",
+    "layout_match",
+    "captured",
+    "emitted",
+    "original_blake",
+    "generated",
+    "valid_form",
+    "lookup",
+    "unique",
+    "inventory",
+    "coordinates",
+    "legal",
+    "at_row",
+    "targets"
+  ],
   "NativeWorkAppMasks": [
     "registered",
     "fixture",

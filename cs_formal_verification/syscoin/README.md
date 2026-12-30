@@ -973,6 +973,45 @@ An actual adaptive scheduler needs separate correspondence evidence.
 This is a pre-proof CPU run. Keep the historical 320-transfer archive
 separate from this release evidence.
 
+#### Decoding the ordinary memory factors
+
+[AppFactors](proofs/NativeWorkAppFactors.lean) supplies the ordinary
+leaf decoder to the table above. It reads 138 more permutation cache
+equations from the six generated machine verifiers and three Keccak
+verifiers. The 88 BLAKE2s equations use the existing extraction.
+The second extraction builds read and write coefficients directly
+from physical memory layouts. The kernel checks equality of the
+resulting 226 records in access order. The test includes the two
+address flag polarities, paired bytes, low-limb offsets, variable
+offsets, clocks, PC and virtual ports. A trailing unpaired leaf uses
+a single read followed by its write.
+
+For every active row and arbitrary challenge words, `emitted` identifies
+the generated expression and proves its value equals the factor of the
+corresponding table entry. `coefficient` proves that each referenced
+physical column is present in the checked job. `original_blake` connects
+the new decoder to the separately verified packet decoder. `registered`
+uses the instantiated table with the same worker replay assumptions.
+
+After the column inspector above passes, run the independent multiset
+comparison on the same private host. Supply a fresh extraction directory.
+
+```sh
+mkdir "$FF09_EXTRACTS"
+python3 -IB native_spans.py "$FF09_EXTRACTS"
+python3 -IB check_app_balance.py "$FF09_EXTRACTS/app_layout.txt" "$FF09_ALL_CAPS" "$FF09_COLUMN_OUTPUT"
+```
+
+The [comparison](check_app_balance.py) counts full seven-field tuples
+with signs and multiplicity. It cancels a constant zero standalone
+block only when both sides have the same address and zero data.
+The registered run had zero unmatched positions. This is an executable
+check on private inputs. It does not prove multiset equality in Lean.
+Source extraction, parsing, the link from executed producer code to
+these leaves, multiplication and masking in the other circuits,
+committed evaluations and the proof openings remain distinct obligations.
+An equality at a physical row does not establish a polynomial opening.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
