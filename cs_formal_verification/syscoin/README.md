@@ -4685,9 +4685,8 @@ lean -j1 -s524288 --run inspect_prior_readback.lean "$FF09_APP_OUTPUT" "$FF09_PR
 The policy must be selected independently of the observed worker
 stream. Replacing `first` with `--files-only` skips the worker check
 and never returns success. Exit code 4 marks an unavailable channel.
-The saved standalone prefix matched all 68,798 words. The independent
-evaluation file was absent, so this run returned 4. The separate
-worker replay and producer provenance remain distinct obligations.
+The initial run without the evaluation file returned 4. The independent
+regeneration and separate physical checks are described below.
 
 [CompressionOrder](proofs/NativeWorkCompressionOrder.lean) reconstructs
 the interleaving of commitments, work checks, draws and Merkle openings
@@ -4727,6 +4726,37 @@ The active eleven-component case reserves 108,343,098,657,308,934,144
 CPU debit units under the checked layout. The remaining allowance depends
 on the earlier reservations. Durable records, worker order and binding to
 the actual engine and memory book remain external.
+
+[EvalPairs](proofs/NativeWorkAppDenseEvalPairs.lean) derives the
+660 extension values for the sixth message from the masked columns and
+earlier fold. The Rust test in that module used eight producer inputs
+and no submitted sixth coefficients. It checked 16,777,216 mixed rows
+and 8,388,608 folded entries, then emitted 15,840 bytes. The SHA-256 was
+`b7020b016d70bc9076d35083a339f14f377b1dbd79c3ad9f16f440c6222d0153`.
+The files-only inspector matched the 68,798-word prefix and all 18
+coefficients. Its exit code 5 means that both file comparisons matched
+with the worker stream unchecked. The separate schedule result below
+still applies. The formal bridge requires the genuine masked job, the
+earlier script and the association of the cap and branch records.
+
+[CausalSchedule](proofs/NativeWorkAppDenseCausalSchedule.lean) separates
+three comparisons. Command agreement suffices to reproduce delivery,
+ordered probe agreement identifies the journal, and equal per-lane counts
+can identify the exposed cells. These are separate hypotheses.
+On the saved stream the preselected `first` policy failed at tick 7,829.
+It chose poll 0 and the observed poll was 1. The reader finished with
+3,960,463 races and zero pending probes. Its schedule verdict was
+`MISMATCH` with exit code 1. The fifth search issued 1,048,576 and
+977,802 probes on its two lanes. Agreement with the preselected caller's
+counts remains unestablished. The physical bill and the comparison
+failure both remain in scope.
+
+[SourceDecision](proofs/NativeWorkSourceDecision.lean) distinguishes the
+transaction's parent snapshot from the selected provider block, handles
+negative callbacks and derives the registered receipt decision from the
+decoded index and recorded inputs. The compiled adapter, independent
+sender evidence, chain selection and coherent storage observations
+still require deployment evidence.
 
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
