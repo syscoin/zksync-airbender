@@ -584,10 +584,25 @@ def check_chain(source, ordered, pipeline):
 def check_cpu_pipeline(source, ordered):
     """Check the standard program loop and the two paths into the CPU proof queue."""
     pipeline = source("prover_pipeline/src/lib.rs")
+    ordered(pipeline, "CPU registration and selected handle",
+            ".add_binary_variants(bin.to_vec(), text.to_vec(), &kinds, cycles_bound);",
+            "std::sync::Arc::<[u32]>::from(bin)", "std::sync::Arc::<[u32]>::from(text)",
+            "variants.iter().zip(handles)", "handle_key(kind, machine, bin, text),",
+            "RegisteredBinary { handle,", "input: work_dispatch::Registration { kind, machine,",
+            "bin: images.0.clone(),", "text: images.1.clone(),",
+            "work_dispatch::begin(&request);", "let registered = &self.handles[&handle_key(kind, machine, bin, text)];",
+            "let handle = registered.handle;", "work_dispatch::consume(batch_id, &registered.input, profile, &source);")
+    ordered(source("riscv_transpiler/src/vm/mod.rs"), "flat CPU input",
+            "pub struct FlatResponsesSource { pub oracle: Vec<u32>, }",
+            "pub fn new_with_reads(reads: Vec<u32>) -> Self { Self { oracle: reads } }",
+            "impl NonDeterminismCSRSource for FlatResponsesSource",
+            "Some(self.oracle[..].as_ptr())", "fn flattened_words(&self)", "Some(&self.oracle)")
     ordered(pipeline, "CPU dispatch inputs and assembled counts",
             "work_dispatch::begin(&request);", "let ProveRequest {", "} = request;",
             "self.handles[&handle_key(kind, machine, bin, text)]",
-            "self.prover.commit_memory_and_prove(", "FlatResponsesSource::new_with_reads(nd_words),",
+            "let source = FlatResponsesSource::new_with_reads(nd_words);",
+            "work_dispatch::consume(batch_id, &registered.input, profile, &source);",
+            ".commit_memory_and_prove(batch_id, &handle, source, profile);",
             "program_prover::assemble_program_proof(&artifacts, result);",
             "work_dispatch::finish(&proof, &setups, || {", "proof.riscv_proofs.values().map(Vec::len).sum(),",
             "proof.delegation_proofs.values().map(Vec::len).sum(),",
@@ -649,6 +664,15 @@ def check_cpu_pipeline(source, ordered):
             ".map(|r| (r.value, r.timestamp))", ".chain([(state.pc, state.timestamp)])",
             "let (lo, hi) = split_timestamp(timestamp);", "for word in [value, lo, hi]",
             "output.write_all(&word.to_le_bytes())?;")
+    ordered(dispatch, "private CPU dispatch consumption",
+            "self.pending = Some(Pending::Requested(Input", "nd: req.nd_words.clone(),",
+            "let Pending::Compared(input) = self.pending.take()?", "fn record(",
+            "if !s.failed && f(s).is_none() { s.failed = true;", "pub(super) fn consume(",
+            "let Pending::Requested(input) = s.pending.take()? else { return None; };",
+            "batch != input.batch", "profile != ProofProfile::Standard", "image.kind != input.kind",
+            "image.machine != input.machine", "image.bin.as_ref() != input.bin.as_slice()",
+            "image.text.as_ref() != input.text.as_slice()", "source.oracle != input.nd",
+            "return None;", "s.pending = Some(Pending::Compared(input));")
     ordered(dispatch, "private CPU dispatch bounds",
             "pub fn header(", "i.batch as u32,", "(i.batch >> 32) as u32,", "tag,",
             "self.machines.try_into().ok()?,", "self.delegations.try_into().ok()?,",
@@ -657,7 +681,8 @@ def check_cpu_pipeline(source, ordered):
             "req.batch_id != self.batch", "req.profile != ProofProfile::Standard",
             "(req.kind, req.machine) != allowed", "self.remaining.checked_sub(len)?;",
             "bin: req.bin.to_vec(),", "text: req.text.to_vec(),", "nd: req.nd_words.clone(),",
-            "let input = self.pending.take()?;", ".checked_sub(exit.caps.len())?", ".checked_sub(99)?;",
+            "let Pending::Compared(input) = self.pending.take()? else { return None; };",
+            ".checked_sub(exit.caps.len())?", ".checked_sub(99)?;",
             "self.calls.push(Call {", "exit,", "input,",
             "self.failed || self.pending.is_some() || frames < 4 || frames != self.calls.len()",
             "for pair in self.calls.windows(2)", "!pair[0].exit.followed_by(&pair[1].input.nd)",
@@ -724,7 +749,8 @@ def check_cpu_pipeline(source, ordered):
     require(standard.count("backend.prove(ProveRequest {") == 3, "standard recursion proof sites")
     require(pipeline.count("work::begin(") == pipeline.count("record_work(&") == 4, "four Standard stage sites")
     ordered(pipeline, "standard program inventory",
-            "self.prover.commit_memory_and_prove(", "program_prover::assemble_program_proof(&artifacts, result);",
+            "let result = self .prover .commit_memory_and_prove(batch_id, &handle, source, profile);",
+            "program_prover::assemble_program_proof(&artifacts, result);",
             "state = advance_standard_stages(backend, fsv, state, target, batch_id);",
             "fn advance_standard_stages(", "if state.input_is_base {", "FsvProgram::UnrolledBaseLayer",
             "work::begin(work::Stage::Unrolled);", "backend.prove(ProveRequest {",

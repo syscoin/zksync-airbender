@@ -2,6 +2,9 @@
 //! Keep bytes off the public artifact and the default CLI audit path.
 use crate::{ExecutionKind, MachineType, ProofProfile, ProveRequest};
 use std::cell::RefCell;
+use std::sync::Arc;
+
+use riscv_transpiler::vm::FlatResponsesSource;
 
 use prover::common_constants::{INITIAL_TIMESTAMP, TIMESTAMP_STEP, TOTAL_TIMESTAMP_BITS};
 use verifier_common::cs::utils::split_timestamp;
@@ -145,11 +148,25 @@ impl Call {
     }
 }
 
+pub(super) struct Registration {
+    pub kind: ExecutionKind,
+    pub machine: MachineType,
+    pub bin: Arc<[u32]>,
+    pub text: Arc<[u32]>,
+}
+
+// A completed call requires the comparison at the consumption site.
+// Do not infer it from a matching exit or a later use of the same key.
+enum Pending {
+    Requested(Input),
+    Compared(Input),
+}
+
 struct Session {
     batch: u64,
     max_calls: usize,
     remaining: usize,
-    pending: Option<Input>,
+    pending: Option<Pending>,
     calls: Vec<Call>,
     failed: bool,
 }
@@ -176,19 +193,21 @@ impl Session {
         for len in [req.bin.len(), req.text.len(), req.nd_words.len()] {
             self.remaining = self.remaining.checked_sub(len)?;
         }
-        self.pending = Some(Input {
+        self.pending = Some(Pending::Requested(Input {
             batch: req.batch_id,
             kind: req.kind,
             machine: req.machine,
             bin: req.bin.to_vec(),
             text: req.text.to_vec(),
             nd: req.nd_words.clone(),
-        });
+        }));
         Some(())
     }
 
     fn finish(&mut self, machines: usize, delegations: usize, exit: Exit) -> Option<()> {
-        let input = self.pending.take()?;
+        let Pending::Compared(input) = self.pending.take()? else {
+            return None;
+        };
         self.remaining = self
             .remaining
             .checked_sub(exit.caps.len())?
@@ -232,6 +251,31 @@ fn record(f: impl FnOnce(&mut Session) -> Option<()>) {
 
 pub(super) fn begin(request: &ProveRequest<'_>) {
     record(|s| s.begin(request));
+}
+
+pub(super) fn consume(
+    batch: u64,
+    image: &Registration,
+    profile: ProofProfile,
+    source: &FlatResponsesSource,
+) {
+    record(|s| {
+        let Pending::Requested(input) = s.pending.take()? else {
+            return None;
+        };
+        if batch != input.batch
+            || profile != ProofProfile::Standard
+            || image.kind != input.kind
+            || image.machine != input.machine
+            || image.bin.as_ref() != input.bin.as_slice()
+            || image.text.as_ref() != input.text.as_slice()
+            || source.oracle != input.nd
+        {
+            return None;
+        }
+        s.pending = Some(Pending::Compared(input));
+        Some(())
+    });
 }
 
 pub(super) fn finish(
@@ -338,7 +382,17 @@ mod tests {
             profile: ProofProfile::Standard,
         };
         begin(&req);
-        drop(req);
+        consume(
+            batch_id,
+            &Registration {
+                kind: req.kind,
+                machine,
+                bin: req.bin.into(),
+                text: req.text.into(),
+            },
+            req.profile,
+            &FlatResponsesSource::new_with_reads(req.nd_words),
+        );
         record(|s| s.finish(shape.0, shape.1, sample_exit(i)));
     }
     fn run() -> Result<((), usize), String> {
@@ -356,6 +410,76 @@ mod tests {
         }
         Ok(((), 5))
     }
+    #[test]
+    fn check_consumption_before_return() {
+        // Assert failure at the exact observation that disagrees. An
+        // unfinished five-call run would also fail the outer capture.
+        for case in 0..=16 {
+            let result = capture(BATCH, 1, FUEL, || {
+                let req = ProveRequest {
+                    batch_id: BATCH,
+                    kind: ExecutionKind::Unrolled,
+                    machine: MachineType::FullUnsigned,
+                    bin: &[0x11112222, 0x33334444],
+                    text: &[0x55556666],
+                    nd_words: vec![0, 9, 8],
+                    profile: ProofProfile::Standard,
+                };
+                let mut image = Registration {
+                    kind: req.kind,
+                    machine: req.machine,
+                    bin: req.bin.into(),
+                    text: req.text.into(),
+                };
+                let mut src = FlatResponsesSource::new_with_reads(req.nd_words.clone());
+                begin(&req);
+                let failed = || CURRENT.with_borrow(|s| s.as_ref().unwrap().failed);
+                let mut batch = req.batch_id;
+                let mut profile = req.profile;
+                assert!(!failed());
+                match case {
+                    0 => record(|s| s.finish(1, 1, sample_exit(0))),
+                    1 => batch ^= 1 << 40,
+                    2 => image.machine = MachineType::Reduced,
+                    3 => image.kind = ExecutionKind::Unified,
+                    4 => Arc::make_mut(&mut image.bin)[1] ^= 1,
+                    5 => Arc::make_mut(&mut image.text)[0] ^= 1,
+                    6 => src.oracle[1] ^= 1,
+                    7 => src.oracle.push(0),
+                    8 => profile = ProofProfile::L1Wrap,
+                    9 => {
+                        consume(batch, &image, profile, &src);
+                        assert!(!failed());
+                    }
+                    10 => batch ^= 1,
+                    11 => image.bin = [0x11112222, 0x33334444, 0].into(),
+                    12 => image.text = [0x55556666, 0].into(),
+                    13 => src.oracle.swap(1, 2),
+                    14 => src.oracle.truncate(2),
+                    15 => {
+                        consume(batch, &image, profile, &src);
+                        record(|s| s.finish(1, 1, sample_exit(0)));
+                        assert!(!failed());
+                        record(|s| s.finish(1, 1, sample_exit(0)));
+                    }
+                    16 => begin(&req),
+                    _ => unreachable!(),
+                }
+                if case != 0 && case < 15 {
+                    consume(batch, &image, profile, &src);
+                }
+                assert!(failed(), "consumer mismatch {case}");
+                // Once failed, neither a correct consume nor a finish
+                // may convert the request into successful evidence.
+                record(|_| panic!("observed work after failed dispatch"));
+                Err::<((), usize), _>("stop before backend".to_owned())
+            });
+            assert!(result.is_err());
+            assert!(CURRENT.with_borrow(Option::is_none));
+        }
+        assert!(capture(BATCH, 5, FUEL, run).is_ok());
+    }
+
     #[test]
     fn ordered_private_calls() {
         let (_, calls) = capture(BATCH, 5, FUEL, || {

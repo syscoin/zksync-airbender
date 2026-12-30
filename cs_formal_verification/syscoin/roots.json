@@ -2823,6 +2823,15 @@
     "ordered",
     "actual"
   ],
+  "NativeWorkDispatchPrefix": [
+    "exact_input",
+    "split_block",
+    "dispatch_prefix",
+    "active_request",
+    "active_cut",
+    "load_self",
+    "selected"
+  ],
   "NativeWorkDispatchRecord": [
     "first",
     "published_calls",
@@ -3377,6 +3386,15 @@
     "opened",
     "main",
     "main_or_column"
+  ],
+  "NativeWorkGkrPorts": [
+    "preFrame_spec",
+    "prefixFrames_eq",
+    "same_prefix",
+    "Main.port_at",
+    "Main.sample_at",
+    "Main.journal_case",
+    "recorded_ports"
   ],
   "NativeWorkGkrReads": [
     "count",
@@ -5042,6 +5060,16 @@
     "covered_return",
     "correspondence_of_records"
   ],
+  "NativeWorkReturnClasses": [
+    "population",
+    "count",
+    "stable",
+    "covered",
+    "exception_count",
+    "path_mass",
+    "boundaries",
+    "receipt_140"
+  ],
   "NativeWorkRoundCases": [
     "used_port",
     "used_slots",
@@ -5749,6 +5777,14 @@
     "Residual.full",
     "Complete.bind",
     "firstShift"
+  ],
+  "NativeWorkWhirPositions": [
+    "backing",
+    "Complete.original_query",
+    "issued_position",
+    "prequery_prefix",
+    "prequery_source",
+    "prequery_observed"
   ],
   "NativeWorkWhirSampling": [
     "at_field",

@@ -558,6 +558,19 @@ obligations for a production application.
 Unified main layers to recorded command inputs across 96 rounds.
 [WhirPaths](proofs/NativeWorkWhirPaths.lean) tracks opening positions,
 retained siblings and cap words in the first shift.
+[GkrPorts](proofs/NativeWorkGkrPorts.lean) constructs each frame from
+earlier steps and the current message. The physical port supplies the
+six challenge limbs. A matched journal window suffices for the local
+main case with the selected terms, incorrect request and matching
+regular opening. This does not establish freshness on other tables.
+[WhirPositions](proofs/NativeWorkWhirPositions.lean) connects suffix
+verification 4 to its first raw block and each of the 201 original
+query positions. It identifies the two backing words, sorted opening,
+three paths and cap words. The pre-query frame only needs the decoded
+prefix. The evidence still has to identify the keys available before
+the first reserved query. Reference oracles and proximity lists remain
+separate obligations.
+
 [CommitmentBook](proofs/NativeWorkCommitmentBook.lean) checks the
 ordered memory commitment records. These results require evidence that
 the records came from the same execution. Event coverage, numerical
@@ -657,6 +670,22 @@ at the stated exception rate. The example with S = 0 gives about
 139.98345 bits before whole-count rounding. These calculations retain
 the premises of `wrong_count`. They supply neither the comparison
 costs nor a production exception bound. The target remains 140 bits.
+
+#### Counting branches with missing evidence
+
+[ReturnClasses](proofs/NativeWorkReturnClasses.lean) specializes the
+whole-count calculation to a uniform external bit tape. A binary tree
+can stop after any prefix. A certified return needs the same scenario,
+plan, log and result on every completion, plus the existing capture
+evidence. A certified rejection needs no return on any completion.
+An unresolved branch with n bits left costs all 2ⁿ completions.
+The theorem counts the unresolved population exactly and bounds the
+exceptional returns by that count. All tapes remain in the denominator.
+
+This is a conditional method of proving an exception bound. One replay
+cannot show that every completion of a prefix has the same outcome.
+There is no supplied tree for production. The ideal-table audit and
+comparison still apply to the full experiment.
 
 ### Constructing the release certificate
 
@@ -1146,6 +1175,23 @@ next input against the previous proof's caps and exit. The terminal proof
 must match the artifact, including its cycle count. The initial exit must
 match `program_cycles`. Treat these records as private witness material.
 They are returned in memory and are never written by the CLI.
+
+In builds with the `pow_audit` feature, the backend keeps one extra
+copy of each unpadded registration's binary and text, shared across its
+variants. This storage is separate from the per-capture word limit.
+During private capture each request must match the selected registration
+and the actual `FlatResponsesSource` immediately before proving. The
+comparison includes the batch, kind, machine, standard profile and all
+input words. An absent, repeated or mismatched comparison invalidates
+the evidence. This check does not change proof acceptance.
+
+[DispatchPrefix](proofs/NativeWorkDispatchPrefix.lean) checks the initial
+request and the consumer buffers against the loaded App and decoded CLI
+tape. It separates the state at a backend invocation from a stop during
+active work. Neither result requires proof completion. The private Rust
+API returns completed histories only. Capturing abandoned work, proving
+correspondence with compiled execution and authenticating the deployment
+remain separate tasks.
 
 [DispatchRecord](proofs/NativeWorkDispatchRecord.lean) checks the
 [dispatch header](../../prover_pipeline/src/work_dispatch.rs) and

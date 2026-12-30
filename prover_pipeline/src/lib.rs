@@ -359,6 +359,8 @@ fn handle_key(kind: ExecutionKind, machine: MachineType, bin: &[u32], text: &[u3
 struct RegisteredBinary {
     handle: BinaryHandle,
     role: String,
+    #[cfg(feature = "pow_audit")]
+    input: work_dispatch::Registration,
 }
 
 struct PipelineBackend<B: execution_prover::backend::ExecutionBackend> {
@@ -422,6 +424,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
         let handles =
             self.prover
                 .add_binary_variants(bin.to_vec(), text.to_vec(), &kinds, cycles_bound);
+        // Share the unpadded registration buffers across variants. The audit
+        // must compare the selected handle's own inputs at dispatch.
+        #[cfg(feature = "pow_audit")]
+        let images = (
+            std::sync::Arc::<[u32]>::from(bin),
+            std::sync::Arc::<[u32]>::from(text),
+        );
         for (&(kind, machine, _, role), handle) in variants.iter().zip(handles) {
             log::info!("registered {role} with key {handle:?}");
             assert!(
@@ -431,6 +440,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
                         RegisteredBinary {
                             handle,
                             role: role.to_owned(),
+                            #[cfg(feature = "pow_audit")]
+                            input: work_dispatch::Registration {
+                                kind,
+                                machine,
+                                bin: images.0.clone(),
+                                text: images.1.clone(),
+                            },
                         },
                     )
                     .is_none(),
@@ -462,12 +478,12 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
             "producing proof for {} with key {handle:?}",
             registered.role
         );
-        let result = self.prover.commit_memory_and_prove(
-            batch_id,
-            &handle,
-            FlatResponsesSource::new_with_reads(nd_words),
-            profile,
-        );
+        let source = FlatResponsesSource::new_with_reads(nd_words);
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::consume(batch_id, &registered.input, profile, &source);
+        let result = self
+            .prover
+            .commit_memory_and_prove(batch_id, &handle, source, profile);
         let artifacts = self.prover.program_artifacts(&handle, profile);
         let (proof, setups) = program_prover::assemble_program_proof(&artifacts, result);
         #[cfg(feature = "pow_audit")]
