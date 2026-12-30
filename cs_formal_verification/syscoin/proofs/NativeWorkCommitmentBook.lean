@@ -512,7 +512,7 @@ theorem resolved (ok : s.standard = true) (ord : ordered t = true)
   subst a'
   have vb := (chosen hp).2.2.1
   have zero := (of_decide_eq_true (Bool.and_eq_true_iff.mp vb).1).1
-  have fo : (frame b p).ok = true :=
+  have frameOK : (frame b p).ok = true :=
     (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hj).1).1
   refine ⟨rfl,rfl,bindLaunch_iff.mpr ⟨load_iff.mpr ⟨a,ha,zero,?_,hj⟩,?_,anchored ord hr req s⟩⟩
   · change Job.mk (frame b p) _ _ = (anchor s t b p i).job a
@@ -521,7 +521,7 @@ theorem resolved (ok : s.standard = true) (ord : ordered t = true)
   · change InvocationJoin.linked (frame b p) (launch b p r) = true
     rw [request,decide_eq_true_eq] at req
     rw [InvocationJoin.linked,Bool.and_eq_true,Bool.and_eq_true,ProbePacket.header_iff]
-    refine ⟨⟨fo,⟨req.2.2,rfl,by change 19 ≤ 32; decide,rfl⟩⟩,?_⟩
+    refine ⟨⟨frameOK,⟨req.2.2,rfl,by change 19 ≤ 32; decide,rfl⟩⟩,?_⟩
     exact decide_eq_true ⟨rfl,projection _ (terminal_length vb),rfl,rfl⟩
 
 def indices (os : Roles) :=
