@@ -79,20 +79,47 @@ def search(stream, pos, index, seed, bits, records, winner):
     return pos, sum(counts), sum(p is not None for p in passed)
 
 
-def checks(stream):
-    while True:
-        tag = stream.read(WORD.size)
-        if not tag:
-            return
-        if tag == WORD.pack(0):
-            yield tag + exact(stream, VERIFY.size - WORD.size + 32)
-        else:
-            require(tag == WORD.pack(1), "Unexpected standalone reader tag")
-            block, count, digest = read(stream, RAW)
-            require(block == 0 and count > 0, "Draw start")
-            for i in range(1, count):
-                digest = blake2s(digest).digest()
-                expect(stream, WORD.pack(1) + RAW.pack(i, count, digest))
+# The first block at each gate reuses its checked winner digest.
+BLOCKS = (2, 1, 1, 1, 31, *([1] * 6), 12, *([1] * 6), 4, *([1] * 6), 3,
+          *([1] * 5), 2, *([1] * 3), 2)
+FRESH = {4, 11, 18, 25, 31}
+GKR = (4, *([2] * 20), 1, 1, 1)
+
+
+def draw(stream, blocks, initial, links):
+    expect(stream, WORD.pack(1))
+    index, count, digest = read(stream, RAW)
+    require(index == 0 and count == blocks, "Draw start")
+    if initial is not None:
+        require(digest == initial, "First block mismatch")
+    for i in range(1, blocks):
+        links.append(digest)
+        digest = blake2s(digest).digest()
+        expect(stream, WORD.pack(1) + RAW.pack(i, blocks, digest))
+    return digest
+
+
+def draws(stream):
+    """The Lean verifier separately binds the 24 absorbed GKR starting states."""
+    records, gated, separate = [], [], []
+    require(len(BLOCKS) == len(WIDTHS) == 36 and sum(BLOCKS) == 85, "Gate layout")
+    for i, (bits, count) in enumerate(zip(WIDTHS, BLOCKS)):
+        record = exact(stream, VERIFY.size)
+        tag, seed, winner, width = VERIFY.unpack(record)
+        require(tag == 0 and width == bits, "Work occurrence")
+        digest = blake2s(seed + NONCE.pack(winner)).digest()
+        expect(stream, digest)
+        records.append(record + digest)
+        last = draw(stream, count, digest, gated)
+        if i == 0:
+            for n in GKR:
+                draw(stream, n, None, separate)
+        if i in FRESH:
+            separate.append(last)
+            draw(stream, 1, blake2s(last).digest(), separate)
+    require(not stream.read(1), "Additional draw or verification")
+    require(len(gated) == 49 and len(separate) == 28, "Link count")
+    return records, gated, separate
 
 
 def include_prefixes(prefixes, seed, records):
@@ -112,7 +139,8 @@ def replay(directory):
             (directory / "reads.le32").open("rb") as reads:
         pos = total = successes = 0
         prefixes, winners = {}, set()
-        verifications = checks(reads)
+        verified, gated, separate = draws(reads)
+        verifications = iter(verified)
         for i, bits in enumerate(WIDTHS):
             idx, seed, width, cores, check, report = read(starts, START)
             require((idx, width, cores, check, report) == (i, bits, 2, 2*i, 2*i+1), "Start")
@@ -141,6 +169,10 @@ def replay(directory):
     words = partial + 7 * len(winners)
     require(words <= total + 7 * len(WIDTHS), "Work word count")
     print(f"PASS {partial} distinct probe keys, {len(winners)} full keys, {words} distinct work words")
+    combined = words + 8 * len(set(gated))
+    require(combined <= total + 644, "Gated word count")
+    print(f"PASS {len(gated)} gated links, {len(set(gated))} distinct, {combined} work and gated words")
+    print(f"PASS {len(separate)} additional links, {len(set(gated + separate))} distinct links overall")
     print(f"PASS {len(WIDTHS)} searches and verifier work checks, {pos} observations")
     print(f"PASS {total} candidate hashes, {total-len(WIDTHS)} discarded, {successes} passing")
 

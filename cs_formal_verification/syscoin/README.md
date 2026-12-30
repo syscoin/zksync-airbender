@@ -1497,6 +1497,53 @@ cursor and the actual terminal indices. The registered component
 has 23 distinct terminal evaluation points in this capture.
 That observation does not constrain other executions.
 
+#### Counting shared work and gated draw words
+
+[Domain](proofs/NativeWorkAppDenseDomain.lean) moves the worker count to
+the original finite table of bounded word lists. It proves that all
+worker probes and verifications have inputs of exactly ten words, even
+when execution stops, rejects or takes an invalid command. An arbitrary
+oracle restricts to a table with the same worker run. No oversized input
+can invoke the default table answer on this path.
+
+[Links](proofs/NativeWorkAppDenseLinks.lean) relates each physical draw to
+the original table stream and to the concrete verifier. The first block
+reuses the work digest, then each additional input consists of the eight
+words of the preceding digest. [Joint](proofs/NativeWorkAppDenseJoint.lean)
+counts the tables that preserve both the worker run and the gated draws.
+Length distinguishes the two kinds of inputs. Repeated eight-word inputs
+are counted only once even if they belong to different draws.
+
+[Grouped](proofs/NativeWorkAppDenseGrouped.lean) applies the result to a
+completed standalone stream, including all words of the lookup and the
+35 later gated draws. For these 85 blocks, 36 reuse the checked work
+digest and 49 follow the chain. Let U count distinct probes, W distinct
+winner keys and C distinct continuation inputs. The number of distinct
+32-bit coordinates observed is
+
+`D = U + 7 W + 8 C ≤ issued + 644`.
+
+For fixed commands, launch inputs and the recorded gated draw plan,
+the matching table count times `(2^32)^D` equals the cardinality of
+the entire table space. The count preserves the private reads as well
+as the outputs. It is not a bound on an adversary's success probability.
+
+The [independent reader](check_standalone_work.py) checks the gated
+blocks in sequence, five separate draws after query groups, and 23
+continuations of GKR draws. The GKR starting states still need the
+Lean absorption checks. Run the mutation tests on the same private
+capture from the Lean directory.
+
+```sh
+python3 -B ../syscoin/check_standalone_draws.py "$FF09_STANDALONE"
+```
+
+The five separate draws and GKR links are outside D. This calculation
+does not include all transcript or opening calls. Transferring the count
+to a production caller still requires causal control of later inputs,
+including on tables that would cause this recorded plan to diverge.
+There is no change to the security budget or the caller modes.
+
 #### What the standalone worker commands determine
 
 [Dispatch](proofs/NativeWorkAppDenseDispatch.lean) recomputes the next
