@@ -5060,6 +5060,30 @@ for aligned visits retains the prior-visit term. Unbound visits remain
 outside that estimate. The dense ordinary table and seeded vector results
 use different experiments and do not establish a fixed-hash comparison.
 
+[ReducedLimits](proofs/NativeWorkReducedLimits.lean) accounts for
+probe issues and completions, markers, digest rechecks, verification
+reads and transcript words separately. The storage limit controls
+capture. It does not stop the underlying work. A legal extreme in the
+two-worker ideal model already exceeds 26 GiB of observation memory and
+80 GiB of wire storage for the first memory search. This is a worst-case
+result with no frequency estimate. It does not predict typical usage.
+
+For one diagnostic envelope with 2^26 observation slots, the maximum
+probe limit in this calculation is 33,324,802. Its observation wire and
+parent binary ceilings sum to 1,692,056,304 bytes. This excludes JSON,
+witness columns, the running prover, other captures and allocator costs.
+The executable path, source widths and memory behavior require their
+own checks. The parent export alone does not supply the terminal reader
+and step buffers. An exhausted recording still counts as an attempt.
+
+[AppDenseAfterSix](proofs/NativeWorkAppDenseAfterSix.lean) relates
+the next two WHIR messages under the registered capture, base and
+scheduling premises. Given the sixth message agreement it derives the
+3,960-word row file length and compares the next message on the proof
+and action tapes. The conclusion retains either a discrepancy or a
+matching next step. It does not resolve the worker mismatch, charge
+all discrepancies or show that every submission has such a capture.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
