@@ -1579,6 +1579,55 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### First query linked to the worker capture
+
+[DenseFrameReport.complete](proofs/NativeWorkAppDenseFrameReport.lean)
+takes a successful standalone replay, the worker inputs for its final
+state, a segmented observation stream, end of input and worker completion.
+It links the submitted query to one passing issue at its absolute
+ticket and retains the set of discarded tickets for all 36 searches.
+
+[DenseFrameSlot.fifth](proofs/NativeWorkAppDenseFrameSlot.lean)
+locates the query at work index 4, after the header, batch, fold and
+outside checks. The seed follows from the first 9,452 proof words.
+The nonce is in the next two words. The launch, verification event 8
+and search report 9 are matched by position, even for repeated keys.
+The recorded two-lane report may include another passing candidate.
+
+The verifier has consumed 56 read records before this gate. Record 56
+checks the winning digest. Record 57 repeats it as draw block zero.
+The 30 continuation digests occupy records 58 through 87. The
+correction reply at record 88 uses the entire preceding digest as
+input. Its first six words determine the sample and all eight words
+carry into the next seed. Record numbers are zero-based.
+
+[DenseFrameJoined.combined](proofs/NativeWorkAppDenseFrameJoined.lean)
+gives an equivalence for any ordinary hash table. Matching the
+worker controller, 31 query blocks and full correction reply is
+equivalent to satisfying the combined list of partial and full
+observations. The two lists impose simultaneous conditions. Their
+concatenation does not assert the order of production calls.
+
+[DenseFrameRate.price](proofs/NativeWorkAppDenseFrameRate.lean)
+and [DenseFrameWitness](proofs/NativeWorkAppDenseFrameWitness.lean)
+count the tables matching the fixed worker execution and 31 blocks
+before requiring the correction reply. The table population is
+nonempty and includes the ordinary hash restricted to that domain.
+For the fixed 729-element upper bound from the submitted prefix, at
+most a fraction 729 / 2^192 of that population hits the exceptional
+set unless the correction key already occurs among these 30 links.
+All worker keys here have ten words and the correction key has eight.
+
+The [inspector](inspect_app_standalone_whir.lean) checks these exact
+positions and the full reply. The separate worker replay verifies
+all issued candidates. The repeat test here concerns only the listed
+observations. Other verifier paths, memory commitments, alternative
+attempts and discarded sessions can add observations. The full set
+of worker controls includes later searches. Holding it fixed cannot
+establish causal selection of that set, the submitted prefix or the
+request. No production probability or fixed-hash comparison follows.
+The parameters and security budget are unchanged.
+
 #### Submitted proof prefixes through the first correction
 
 [DensePrefixReport.registered](proofs/NativeWorkAppDensePrefixReport.lean)

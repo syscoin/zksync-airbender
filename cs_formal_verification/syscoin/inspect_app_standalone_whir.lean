@@ -3,6 +3,7 @@ import NativeWorkAppDenseTapeCut
 import NativeWorkAppDenseRateEnd
 import NativeWorkAppDensePrefixProject
 import NativeWorkAppDensePrefixCuts
+import NativeWorkAppDenseFrameRate
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -105,6 +106,42 @@ private def checkPreQuery (v : App.View) (e tape : Words) (cur : App.DenseWhir.F
       key (alterWord tape 9453) == key pre && key (pre ++ [42]) == key pre do
     throw (IO.userError "query cut boundary controls")
   IO.println "PASS proof-only batch, quadratic, cap, outside and query seed through 9452, 31 query blocks and cut controls"
+
+private def checkRecordedSite (v : App.View) (e tape reads : Words)
+    (s : App.DenseWhir.State) (st ev : List NC4.Sparse.Byte) : IO Unit := do
+  let some jobs := App.DenseWorkers.inputs s st ev | throw (IO.userError "search records")
+  let some j := jobs[4]? | throw (IO.userError "missing fifth search")
+  let w := App.DenseFrameSlot.item v e tape
+  let k := App.DenseFramePath.request v e tape
+  let H := App.DenseDispatch.concrete
+  let n := SuffixWire.nonce w.lo w.hi
+  let some (rs,es) := CPU.Bridge.Sequence.EventWire.checkPair st ev
+    | throw (IO.userError "event decoding")
+  unless s.history.reverse[4]? == some w && j.key == w && w.bits == 21 &&
+      j.lengths.length == 2 && j.passing.contains (some n.toNat) &&
+      rs[4]? == some ⟨w.pre,21,2,some 8,some 9⟩ &&
+      es[8]? == some (.verification w.pre n 21) &&
+      es[9]? == some (.search w.pre 21 j.lengths j.passing n) &&
+      k == w.pre ++ [w.lo,w.hi] && j.digest == List.ofFn (H k) &&
+      (reads.drop 652).take 20 == [0] ++ k ++ [21] ++ j.digest do
+    throw (IO.userError "fifth search or winning digest")
+  for p in [9452,9453] do
+    if App.DenseFrameSlot.item v e (alterWord tape p) == j.key then
+      throw (IO.userError "changed nonce limb")
+  let mut address := k
+  for i in [:32] do
+    let off := 672 + 11*i
+    let tag : Words := if i == 31 then [1,0,1] else [1,BitVec.ofNat 32 i,31]
+    let answer := List.ofFn (H address)
+    unless address == App.DenseLinks.path H k i &&
+        (reads.drop off).take 11 == tag ++ answer do
+      throw (IO.userError s!"query record {i}")
+    if i == 31 then
+      unless !(App.DenseLinks.links H k 30).contains address &&
+          App.DenseFrameRate.samples H k == (answer.take 6).map BitVec.toNat do
+        throw (IO.userError "separate correction read")
+    address := answer
+  IO.println "PASS fifth search, events 8 and 9, both nonce limbs, 31 blocks and full correction reply"
 
 private def querySource (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
     Option (Words × App.DenseWhir.State) := do
@@ -506,6 +543,7 @@ def main (args : List String) : IO Unit := do
   unless finished cur.s do throw (IO.userError "trailing data")
   let starts := NC4.Sparse.bytesOf (← readWords (dir/"starts.le32") 468)
   let events := NC4.Sparse.bytesOf (← readWords (dir/"events.le32") 1220)
+  checkRecordedSite v e tape reads cur.s starts events
   unless matchEvents cur.s starts events do throw (IO.userError "prover work events")
   if matchEvents cur.s (NC4.Sparse.bytesOf (alterWord (← readWords (dir/"starts.le32") 468) 1)) events ||
       matchEvents cur.s starts (events.drop 4) || matchEvents cur.s starts (events ++ events) then

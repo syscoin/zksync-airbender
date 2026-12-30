@@ -3077,6 +3077,64 @@
     "accepted",
     "combined"
   ],
+  "NativeWorkAppDenseFrameFits": [
+    "iff_blocks",
+    "exact_reply",
+    "matches_iff",
+    "preserves"
+  ],
+  "NativeWorkAppDenseFrameIndex": [
+    "gate",
+    "commit",
+    "fold",
+    "before",
+    "after"
+  ],
+  "NativeWorkAppDenseFrameJoined": [
+    "combined",
+    "winner"
+  ],
+  "NativeWorkAppDenseFrameJournal": [
+    "bounded",
+    "checked",
+    "width"
+  ],
+  "NativeWorkAppDenseFramePath": [
+    "last",
+    "full",
+    "words",
+    "key",
+    "sample"
+  ],
+  "NativeWorkAppDenseFramePause": [
+    "length",
+    "prior",
+    "fresh",
+    "equivalence"
+  ],
+  "NativeWorkAppDenseFrameRate": [
+    "test",
+    "live",
+    "path_eq",
+    "price"
+  ],
+  "NativeWorkAppDenseFrameRecord": [
+    "record",
+    "fifth"
+  ],
+  "NativeWorkAppDenseFrameReport": [
+    "complete"
+  ],
+  "NativeWorkAppDenseFrameSlot": [
+    "added",
+    "fifth"
+  ],
+  "NativeWorkAppDenseFrameWitness": [
+    "included",
+    "iff_hit",
+    "account",
+    "actual"
+  ],
   "NativeWorkAppDenseFreshMass": [
     "in_support",
     "classify",
