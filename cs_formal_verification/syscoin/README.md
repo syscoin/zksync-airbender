@@ -4807,6 +4807,34 @@ and a fresh reserved scope. No historical parent is reconstructed.
 Independent evaluation tables, verifier logs and actual job provenance
 are still needed for production correspondence.
 
+[FirstExternal](proofs/NativeWorkFirstExternal.lean) separates the
+commitment message and worker choice from the final check and draw.
+The [application inspector](inspect_first_external.lean) decodes the
+5757 owner and worker observations, joins the finished worker state,
+checks every recorded probe and computes the challenges before reading
+the saved answer. Run it on the server with the same Lean path as the
+other application inspectors.
+
+```sh
+lean -j1 -M 6500 -s524288 --run inspect_first_external.lean "$FF09_APP_OUTPUT"
+```
+
+The captured run had 1,952,929 observations, 1,952,923 worker inputs
+and joined nonce 910916. All 42 words matched. The distinct historical
+320-transfer fixture uses a 400-word message and nonce 327954. Its
+42 words matched a separate reconstruction using Python's BLAKE2s.
+The inspector uses recorded worker transitions. These checks neither
+register a scheduler in advance nor establish a rate over all tables.
+
+[AppDenseFoldStops](proofs/NativeWorkAppDenseFoldStops.lean) locates the
+first failing fold and excludes a successful receipt on the same bound
+inputs. Unknown or malformed evidence remains unresolved. The population
+and pending charges are unchanged. [SourceWire](proofs/NativeWorkSourceWire.lean)
+connects the envelope codec and typed commitment order to the modeled
+header, history and callback checks. Its executable examples include
+ordinary and typed entries and guarded parent selection. This projection
+does not supply the deployed sender, chain history or EVM execution.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
