@@ -317,6 +317,88 @@ def window_gate(block, j):
     return (4, k, 1 - j % 2)
 
 
+def check_forward(pinned):
+    """Bind the Ext6 CPU selection and the scalar adjacent-pair model."""
+    job = "cpu_execution_prover/src/jobs/baby_bear/"
+    base = "prover/src/gkr/prover/"
+    config = "prover/src/gkr/prover_config/"
+
+    def check(file, *parts):
+        body = " ".join(pinned(file).decode().split())
+        for snippet in parts:
+            require(body.count(" ".join(snippet.split())) == 1, "memory reduction source " + file)
+
+    check("cpu_execution_prover/src/upstream.rs", "ext6::BabyBearExt6 as EF;",
+          "NaiveGKRBackend as DefaultBabyBearGKRBackend,")
+    check(job + "mod.rs", "gkr_backend: DefaultBabyBearGKRBackend,")
+    check(job + "proof.rs", "prove_configured_with_gkr_with_storage_and_backend::< BF, EF,",
+          "precomputations.trace_len, &jobs.backend, &jobs.gkr_backend, worker,")
+    check(config + "native140.rs", "let mut config = example_configs::standard_config(")
+    check(config + "example_configs/mod.rs",
+          "sumcheck_explicit_output_size_log_2: DEFAULT_PLAIN_TEXT_POLY_SIZE_LOG2,")
+    check("prover/src/definitions/mod.rs", "pub const DEFAULT_PLAIN_TEXT_POLY_SIZE_LOG2: usize = 4;")
+    check(base + "mod.rs", "let final_trace_size_log_2 = prover_config.sumcheck_explicit_output_size_log_2;",
+          """gkr_backend .dimension_reduction_forward( &mut gkr_storage, compiled_circuit,
+             trace_len.trailing_zeros() as usize, final_trace_size_log_2, pool, worker, );""",
+          """for (i, addr) in v.output.iter().enumerate() {
+             let poly = gkr_storage.get_ext_poly(*addr);
+             assert_eq!(poly.len(), 1 << final_trace_size_log_2);
+             evals_flattened.extend_from_slice(poly);
+             final_evals[i] = poly.to_vec(); }""")
+    check(base + "gkr_backend/naive.rs",
+          """super::super::dimension_reduction::forward::evaluate_dimension_reduction_forward_with(
+             storage, compiled_circuit, initial_trace_log_2, final_trace_log_2, pool, worker,
+             super::super::dimension_reduction::forward::forward_pairwise_specialized,""")
+    check(base + "dimension_reduction/forward.rs",
+          "for input_size_log_2 in ((final_trace_log_2 + 1)..=initial_trace_log_2).rev() {",
+          "let [read_set, write_set] = inputs;",
+          "for (i, set) in [read_set, write_set].into_iter().enumerate() {",
+          "pairwise( gkr_storage, set, output, current_layer_idx + 1, input_trace_len, pool, worker, );",
+          """for i in chunk_start..(chunk_start + chunk_size) {
+             let mut v = *sp.add(2 * i);
+             v.mul_assign(&*sp.add(2 * i + 1));
+             *dp.add(i) = v; }""")
+    check("field/src/baby_bear/ext6.rs",
+          "impl FieldExtension<BabyBearField> for BabyBearExt6 { const DEGREE: usize = 6;")
+    check(COMMON, "pub const EXT_DEGREE: usize = <BabyBearExt6 as FieldExtension<BabyBearField>>::DEGREE;",
+          """let value = unsafe { *values.get_unchecked(i) };
+             let weight = unsafe { *eq.get_unchecked(i) };
+             field_ops::add_assign_product(&mut result, &value, &weight);""",
+          """let mut right = prev; field_ops::mul_assign(&mut right, &c);
+             let mut left = prev; field_ops::sub_assign(&mut left, &right);
+             unsafe { buf.set_unchecked(i, left); buf.set_unchecked(i + half, right); }""")
+    print("PASS CPU Ext6 scalar dispatch, adjacent pairs, explicit output ordering and LSB weights")
+
+
+def check_frame(src, size):
+    n = 16 * size
+    body = "".join(src.split())
+    words = f"""let evals_data_words = {n}usize * EXT_DEGREE;
+        {{
+            let mut i = 0;
+            while i < evals_data_words {{
+                evals_commit_buf.data_write(i, read_reduced_field_el::<I>(nd_source).as_u32_raw_repr());
+                i += 1;
+            }}
+        }}
+        ts.commit(&mut evals_commit_buf, evals_data_words);
+        let evals_slice: &[BabyBearExt6] = unsafe {{ evals_commit_buf.data_as({n}usize) }};
+        let mut all_challenges = LazyVec::<BabyBearExt6, {{ CLAIM_POINT_CAPACITY + 1 }}>::new();
+        draw_field_els_into_uninit::<DRAW_BUF_CAPACITY>(
+            ts, &mut all_challenges.spare_capacity_mut()[..5usize],
+        );
+        unsafe {{ all_challenges.set_len(5usize); }}
+        let batching_challenge = *all_challenges.get(5usize - 1);
+        let mut eq_buf = LazyVec::<BabyBearExt6, 16usize>::new();
+        let eq_challenges: &[BabyBearExt6; 4usize] = all_challenges.as_slice()[..4usize]
+            .try_into().unwrap_unchecked();
+        make_eq_poly(eq_challenges, &mut eq_buf);
+        let prev_claims = base_layer_claims;
+        prev_claims.clear();"""
+    require(body.count("".join(words.split())) == 1, "memory frame extent or first challenge")
+
+
+
 def product_ports(src, size):
     """Read the two reduction indices in claim order, checking both consumers of the 16-tuples."""
     def norm(s):
@@ -383,6 +465,7 @@ def app_products(pinned, dest):
         size = stages[0][1]
         details = []
         profile.main_schedule(root, size, details=details)
+        check_frame(src, size)
         ports = product_ports(src, size)
         rows.append([i, len(ports), *(n for row in ports for n in row), len(stages)])
         for step, part in zip(stages, details, strict=True):
@@ -422,6 +505,7 @@ def extract(dest):
 
     check_draws(pinned)
     app_layout(pinned, dest)
+    check_forward(pinned)
     app_products(pinned, dest)
     ranges = spans()
     names = {p for groups in ranges.values() for p, _, _ in groups}

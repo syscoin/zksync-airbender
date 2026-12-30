@@ -1045,6 +1045,62 @@ its sixteen values per side. The proof does not yet establish the values
 returned by an executed prover, their authentication or the full GKR
 and opening arguments.
 
+#### Forward reduction and the sixteen explicit evaluations
+
+The CPU jobs use the Ext6 alias of `NaiveGKRBackend`. The source check
+follows that selection to `forward_pairwise_specialized` and checks
+the generated initial buffer sizes, the four-coordinate point, the
+common weight updates and the product order. See
+[NativeWorkAppReduction](proofs/NativeWorkAppReduction.lean).
+
+* `heights`, `interval` and `reduce_total` prove the ordered halving
+  identity. After the 16 to 20 steps in a family's schedule, entry
+  `j` covers exactly the consecutive interval of length `2^depth`
+  starting at `j * 2^depth`. The sixteen intervals cover the row domain.
+* `boundary` and `order` locate the six limbs of each value. Reads
+  start at word 0 and writes at word 96 of the explicit evaluations.
+  `least_first` relates the successive high-half expansions to the
+  low-bit-first coefficient list. `initial_claim` and `reported` give
+  the separate dot and product interpretations of that same list.
+* `consume_trace` requires full frames, ordered checks and source
+  columns that match the row semantics. `transport` holds for every
+  safe choice of challenges, including table-dependent draws, with
+  absent draws unchanged. It does not establish the caller or prove
+  that the observed scheduling policy applies on every table.
+
+To check the production scalar kernel in isolation, first run the
+worker, column and multiset checks described above. Keep all paths
+absolute on the private host. Use a new output path for the 8,448-byte
+diagnostic. Run from the repository root with the checked Lean modules
+on `LEAN_PATH`.
+
+```sh
+export FF09_LAYOUT="$FF09_EXTRACTS/app_layout.txt"
+export FF09_PRODUCTS="$FF09_COLUMN_OUTPUT/products.le32"
+cargo test --locked -p prover --lib app_reduction::ordered_intervals
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::app_memory -- --exact --ignored --nocapture --test-threads=1
+cd cs_formal_verification/lean
+lean --run ../syscoin/inspect_app_reduction.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS"
+```
+
+The [test](../../prover/src/gkr/prover/dimension_reduction/app_reduction.rs)
+reconstructs row factors from the eleven jobs, the exported layout and
+the recorded worker challenge. It runs the production adjacent-pair
+routine and checks every output against its two inputs. It also checks
+each final entry against a sequential product of its original interval.
+The recorded run checked 245,366,432 adjacent products and 352 intervals.
+Both computations use the field library. The test checks values, not
+the number of physical writes to each address.
+
+The [Lean inspector](inspect_app_reduction.lean) checks the two totals
+using only those reconstructed slices, the challenges and the registered
+terminal terms. It tests the full-frame checker on synthetic inputs
+separately, including swaps that preserve the products.
+The executable checks do not discharge `RowsMatch` or the
+`matching_intervals` premise in the kernel. There is no recorded
+5757 receipt here. The proof producer, serialized claims, intermediate
+sumcheck identities and authenticated openings still need correspondence.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
