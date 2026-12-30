@@ -1579,6 +1579,86 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Adaptive callers and the first correction
+
+[Visit](proofs/NativeWorkAppDenseVisit.lean) models a deterministic caller
+with fixed external coins on one ordinary table. After every observed
+answer the caller can stop, probe word zero of a ten-word work input
+or make a full in-domain read. Its next action depends only on the
+ordered prior observations. Stopping fixes the history. Neither
+accepted receipts nor later worker controls enter the partition.
+
+[VisitFirst](proofs/NativeWorkAppDenseVisitFirst.lean) identifies the
+unique first full read of an eight-word input. All earlier partial work
+reads are retained. [VisitLabels](proofs/NativeWorkAppDenseVisitLabels.lean)
+combines every offer for that address made from the earlier history.
+The charge is the cardinality of the union of their projected
+exceptional sets. It is at most 729 times the number of offers.
+Duplicate predictions cost nothing extra. A later offer cannot
+change the forecast at the first read.
+
+[VisitPrice](proofs/NativeWorkAppDenseVisitPrice.lean) partitions
+the original tables by the observations preceding each read.
+[VisitTotal.stopped](proofs/NativeWorkAppDenseVisitTotal.lean)
+bounds the number of tables with a hit times 2^192 by the sum of
+these charges over the actual visits on each table. This permits
+different stopping times and counts discarded hits. The proof
+does not condition on the eventual submission.
+
+[VisitChain](proofs/NativeWorkAppDenseVisitChain.lean) follows a
+submission chosen after the earlier history. The verifier reads a
+ten-word input and then 31 eight-word inputs on the same table,
+including the correction. If the final address was absent from the
+earlier history, charge its first occurrence within the chain.
+[VisitFresh.later_bound](proofs/NativeWorkAppDenseVisitFresh.lean)
+therefore gives an upper bound of 31 × 729 / 2^192 for this case,
+including internal repeats. The union bound may charge positions
+that do not become the final address.
+
+For addresses previously read by the caller,
+[VisitSelect](proofs/NativeWorkAppDenseVisitSelect.lean) requires
+the forecast at the first read to contain the final exceptional set.
+[VisitReport.charge](proofs/NativeWorkAppDenseVisitReport.lean)
+retains compatible cancellations that fail that check as a separate
+term. The exact upper bound in units of 2^(-209), summed across
+all original tables, is
+
+```
+2^17 × (sum of prior charges + 22599 × number of tables)
++ 2^209 × number of uncovered compatible cancellations.
+```
+
+[VisitFixed.single](proofs/NativeWorkAppDenseVisitFixed.lean) needs
+no forecast coverage premise for one fixed reference, view, external
+input and 9,452-word prefix. The caller may choose the two nonce
+words and the entire suffix from the observed history. Each table
+pays at most 729 times its number of distinct earlier eight-word
+addresses, plus 22,599. A family announced in advance can use the
+union of its exceptional sets. This is a result for the projected
+first correction. Applying it to a prefix chosen after observing a
+reply requires the earlier forecast coverage or the separate term.
+
+[VisitReceipt](proofs/NativeWorkAppDenseVisitReceipt.lean) ties the
+count to a verified session matching the chosen first 9,454 words and
+the 32 ordinary query responses. It retains cap mismatch and
+authentication conflict separately. The restriction of the concrete
+function to the table domain reproduces a checked caller and those
+query responses. The projector still uses the pinned hash to compute
+the submitted prefix values and query root. Compatibility on other
+tables does not establish a verifier simulation on those tables.
+This count does not give a probability for the particular concrete
+function. Production chronology, exposure coverage, choice of
+forecasts, their total cost and the uncovered count remain open.
+No part of this calculation reallocates the release budget.
+
+The [standalone inspector](inspect_app_standalone_whir.lean) replays
+the 54 recorded eight-word inputs, appends the correction and a
+repeated read, and checks stopping. This is the verifier projection
+only. A separate exhaustive 16-table control exercises duplicate
+offers, selection after the answers, omitted offers and repeated
+addresses. Ten tables have an earlier hit, including two discarded
+first hits. Six halt without selecting either hit.
+
 #### First query linked to the worker capture
 
 [DenseFrameReport.complete](proofs/NativeWorkAppDenseFrameReport.lean)

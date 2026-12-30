@@ -4,6 +4,7 @@ import NativeWorkAppDenseRateEnd
 import NativeWorkAppDensePrefixProject
 import NativeWorkAppDensePrefixCuts
 import NativeWorkAppDenseFrameRate
+import NativeWorkAppDenseVisitReport
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -298,6 +299,98 @@ private def smallJournal : IO Unit := do
     throw (IO.userError "completion counts and prior full reply")
   IO.println "PASS toy journal, 32768 binary completions, 64 prefixes at 512 and 256 replies at 128"
 
+/-- Replay the eight-word projection independently of the full worker
+log. A duplicate request must remain in the list but cannot receive
+a second first-visit charge. -/
+private def checkVisits (xs : App.DensePrior.Log) (last : Words) : IO Unit := do
+  let h := App.DenseDispatch.concrete
+  let ks := App.DenseEightKeys.keys xs
+  let agenda := ks ++ [last,last]
+  let a : App.DenseVisit.Policy 0 := fun pre =>
+    match agenda[pre.length]? with
+    | some k => if w : k.length ≤ 10 then .read k w else .stop
+    | none => .stop
+  let prior := App.DenseVisit.history a h ks.length
+  let once := App.DenseVisit.history a h (ks.length+1)
+  let after := App.DenseVisit.history a h (ks.length+3)
+  let reply := App.DenseDriver.Exposure.full last (h last)
+  unless observe prior == observe xs && observe once == observe (xs ++ [reply]) &&
+      observe after == observe (xs ++ [reply,reply]) &&
+      App.DenseVisitFirst.first a prior == some last &&
+      App.DenseVisitFirst.first a once == none &&
+      App.DenseVisitFirst.first a after == none do
+    throw (IO.userError "projected visits or duplicate")
+  let moved := reply :: prior
+  if App.DenseVisitFirst.first a moved == some last then
+    throw (IO.userError "previous reply was charged twice")
+  IO.println "PASS 54 projected input occurrences, first correction, repeated read and stop"
+
+/-- An exhaustive two-address control. The second forecast is chosen
+after reading the first answer. The later selection can discard a hit.
+Only lane zero at these two addresses varies. -/
+private def postSelection : IO Unit := do
+  let p : Words := [0,1,2,3,4,5,6,7]
+  let q : Words := [1,1,2,3,4,5,6,7]
+  let probe := p ++ [0,0]
+  let a : App.DenseVisit.Policy 0 := fun xs =>
+    match xs.length with
+    | 0 => .probe probe (by decide)
+    | 1 => .read p (by decide)
+    | 2 => .read q (by decide)
+    | 3 => .read p (by decide)
+    | _ => .stop
+  let mut counts := Array.replicate 14 0
+  for i in [:16] do
+    let x := i / 4
+    let y := i % 4
+    let h : App.DenseDispatch.Oracle := fun k j =>
+      if j.val != 0 then 0
+      else if k == p then BitVec.ofNat 32 x
+      else if k == q then BitVec.ofNat 32 y
+      else 0
+    let seq := App.DenseVisit.history a h
+    let some k := App.DenseVisitFirst.first a (seq 1) | throw (IO.userError "A missing")
+    let some l := App.DenseVisitFirst.first a (seq 2) | throw (IO.userError "B missing")
+    let some (App.DenseDriver.Exposure.full _ d) := (seq 2)[1]? | throw (IO.userError "A reply missing")
+    let aa := (d 0).toNat
+    let prefix6 := fun n : Nat => [n,0,0,0,0,0]
+    let va := App.DenseSixCells.value h k
+    let vb := App.DenseSixCells.value h l
+    let bad := [prefix6 0,prefix6 1,prefix6 0]
+    let one := bad.contains va
+    let two := vb == prefix6 aa
+    let retry := App.DenseDriver.Exposure.full p (fun _ => 9)
+    unless k == p && l == q && va == prefix6 x && vb == prefix6 y &&
+        App.DenseVisitFirst.first a (seq 0) == none &&
+        App.DenseVisitFirst.first a (seq 3) == none &&
+        observe (seq 5) == observe (seq 4) &&
+        App.DenseEightKeys.keys (seq 4) == [p,q,p] &&
+        agrees (seq 4) h && !agrees (seq 3 ++ [retry]) h &&
+        one == (bad.take 2).contains va do
+      throw (IO.userError "first exposure or retry consistency")
+    let pick := if two then 2 else if one then 1 else 0
+    let chooseAgain := if pick == 1 then 3 else pick
+    let offers := fun (pos : Nat) => if pos == 1 then bad else if pos == 2 then [prefix6 aa] else []
+    let timely := fun (pos : Nat) => Id.run do
+      let some addr := App.DenseVisitFirst.first a (seq pos) | return false
+      return (offers pos).contains (App.DenseSixCells.value h addr)
+    let late := fun (pos : Nat) => if pos == 3 then offers 2 else if pos == 2 then [] else offers pos
+    let lateB := pick == 2 && !(late pick).contains vb
+    let movedA := chooseAgain == 3 && !timely chooseAgain
+    unless pick == 0 || timely pick do
+      throw (IO.userError "selected hit not covered")
+    let facts := [one,two,one && two,one || two,pick == 2,pick == 1,one && pick != 1,
+      pick == 0,(seq 4).length == 4,va == prefix6 1 || two,lateB,movedA,
+      (seq 4).filterMap (fun x => match x with
+        | .full _ _ => some true
+        | _ => none) == [true,true,true],
+      (App.DenseEightKeys.keys (seq 4)).eraseDups.length == 2]
+    for j in [:facts.length] do
+      if facts[j]! then counts := counts.modify j (· + 1)
+  unless counts == #[8,4,2,10,4,6,2,6,16,7,4,6,16,16] do
+    throw (IO.userError "small exhaustive counts")
+  IO.println "PASS 16 tables, 10 hits, 4 selected B, 6 selected A, 2 discarded A hits, 6 halts"
+
 private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   let cut := reads.take 1013
   let some (xs,last) := chains cut | throw (IO.userError "prior chains")
@@ -305,6 +398,7 @@ private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   unless s.c.prior == 88 && reads == cut ++ s.c.reads && keys.length == 54 &&
       last == List.ofFn s.seed && !keys.contains last do
     throw (IO.userError "eight-word visits")
+  checkVisits xs last
   workKeys reads keys
   for k in keys do
     unless App.DenseFill.restore xs k == App.DenseDispatch.concrete k do
@@ -522,6 +616,7 @@ def main (args : List String) : IO Unit := do
     | throw (IO.userError "base draw")
   checkPreQuery v e tape f
   smallJournal
+  postSelection
   readKeys reads cutState
   let mut cur := f
   for k in App.DenseWhir.schedule do

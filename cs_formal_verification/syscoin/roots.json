@@ -4366,6 +4366,78 @@
     "ordered",
     "all_points"
   ],
+  "NativeWorkAppDenseVisit": [
+    "faithful",
+    "equal",
+    "limited",
+    "checked",
+    "stopped"
+  ],
+  "NativeWorkAppDenseVisitChain": [
+    "width",
+    "equal",
+    "checked",
+    "key_size",
+    "earlier",
+    "start"
+  ],
+  "NativeWorkAppDenseVisitFirst": [
+    "iff_first",
+    "empty",
+    "step",
+    "exists_before",
+    "once"
+  ],
+  "NativeWorkAppDenseVisitFixed": [
+    "exact_bill",
+    "covers",
+    "none_missed",
+    "total",
+    "single"
+  ],
+  "NativeWorkAppDenseVisitFresh": [
+    "cost",
+    "price",
+    "later_bound"
+  ],
+  "NativeWorkAppDenseVisitLabels": [
+    "members",
+    "size",
+    "same_prefix",
+    "bound"
+  ],
+  "NativeWorkAppDenseVisitPrice": [
+    "bound",
+    "position"
+  ],
+  "NativeWorkAppDenseVisitReceipt": [
+    "project",
+    "loss",
+    "retained",
+    "concrete_chain",
+    "actual"
+  ],
+  "NativeWorkAppDenseVisitReport": [
+    "counted",
+    "charge",
+    "single",
+    "received"
+  ],
+  "NativeWorkAppDenseVisitSelect": [
+    "checked",
+    "split",
+    "total",
+    "exact_split"
+  ],
+  "NativeWorkAppDenseVisitSplit": [
+    "partition"
+  ],
+  "NativeWorkAppDenseVisitTotal": [
+    "finite",
+    "aggregate",
+    "flat",
+    "stopped"
+  ],
   "NativeWorkAppDenseWeave": [
     "quotient",
     "remainder",
