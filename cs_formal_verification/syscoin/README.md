@@ -4515,6 +4515,31 @@ The rounded charge needs at most 4,095 resolved entries. The component
 quota alone does not supply this bound, the predeclared menu or the
 rates for the remaining cases.
 
+[ActionReadback](proofs/NativeWorkActionReadback.lean) connects the
+registered application replay, the 747 action frames, worker byte
+stream and all 77 timed advances. It uses absolute worker positions
+and keeps losing probes. The driver folds the same streaming step
+over chunks and checks the final carry and worker state at EOF.
+
+```sh
+lean -j1 -s524288 --run inspect_action_readback.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+The files must be stable throughout the read. The compression rows
+are reconstructed. The separate `checkBoundary` interface requires a
+capture of compression calls that the standalone fixture does not
+include. The driver does not claim to verify this additional channel.
+
+[MemoryOccurrence](proofs/NativeWorkMemoryOccurrence.lean) ties a
+completed search to its worker start, winning issue, completion and
+journal position. With `r` reported rounds, successful checking of
+the consecutive search profile gives `r + 3` host draws, then one
+terminal verifier draw. Only the last draw can lack an earlier
+matching issue. Both verification and full reads count `r + 4` times.
+Unowned probes remain charged separately. The distinct-name bound
+does not replace these occurrence counts. Other schedules, missing
+records and stopped executions retain their existing obligations.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
