@@ -1,0 +1,492 @@
+diff --git a/prover_pipeline/src/ff09_parent.rs b/prover_pipeline/src/ff09_parent.rs
+--- a/prover_pipeline/src/ff09_parent.rs
++++ b/prover_pipeline/src/ff09_parent.rs
+@@ -78,7 +78,31 @@
+ #[path = "ff09_terminal.rs"]
+ pub(super) mod terminal;
+
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++enum Request {
++    Diagnostic,
++    First,
++}
++
++impl Request {
++    fn id(self) -> u64 {
++        match self {
++            Self::Diagnostic => BATCH,
++            Self::First => 1,
++        }
++    }
++
++    fn matches(self, raw: &[u8]) -> bool {
++        raw == self.id().to_le_bytes()
++    }
++
++    fn dispatch(self, batch: u64, frame: &[u8]) -> bool {
++        batch == self.id() && frame.starts_with(&self.id().to_le_bytes())
++    }
++}
++
+ struct Tap {
++    request: Request,
+     terminal: terminal::Phase,
+     #[cfg(feature = "ff09-it-test")]
+     armed: bool,
+@@ -94,9 +118,12 @@
+ pub(super) fn arm(i: usize, batch: u64, binary: u64) -> Option<cpu_execution_prover::ff09_it::Scope> {
+     ACTIVE.with_borrow_mut(|slot| {
+         let tap = slot.as_mut()?;
+-        assert!(!tap.armed && tap.result.is_none() && i == 1 && batch == BATCH);
++        assert!(!tap.armed && tap.result.is_none() && i == 1 && batch == tap.request.id());
+         tap.armed = true;
+-        Some(cpu_execution_prover::ff09_it::enter(&tap.dir, i, batch, binary))
++        Some(match tap.request {
++            Request::Diagnostic => cpu_execution_prover::ff09_it::enter(&tap.dir, i, batch, binary),
++            Request::First => cpu_execution_prover::ff09_it::enter_first(&tap.dir, i, batch, binary),
++        })
+     })
+ }
+
+@@ -152,7 +179,7 @@
+         if let Some(tap) = state {
+             #[cfg(feature = "ff09-it-test")]
+             assert!(tap.armed, "reduced CPU dispatch was absent");
+-            tap.result = Some(if tap.result.is_some() || batch != BATCH {
++            tap.result = Some(if tap.result.is_some() || batch != tap.request.id() {
+                 Err("foreign or repeated producer".into())
+             } else {
+                 project(&tap.dir, p, setups, mode)
+@@ -192,7 +219,7 @@
+     Ok(data)
+ }
+
+-fn export(dir: &Path, e: &Evidence, parent: &Parent) -> Result<()> {
++fn export(dir: &Path, e: &Evidence, parent: &Parent, request: Request, nd: &[u32]) -> Result<()> {
+     let tr = &e.trace;
+     let calls = &e.calls;
+     let launches = &tr.inventory.searches;
+@@ -201,7 +228,9 @@
+     let refs = owners.starts();
+     let rows = tr.probes.start_rows().map_err(|_| "unavailable start rows")?;
+     let frames = &tr.history.frames;
+-    if e.artifact.batch_id != BATCH || frames.len() != calls.len()
++    if e.artifact.batch_id != request.id() || frames.len() != calls.len()
++        || calls.first().map(|c| c.input.nd.as_slice()) != Some(nd)
++        || !calls.iter().zip(frames).all(|(c, f)| request.dispatch(c.input.batch, f))
+         || owners.upper() != calls.len() || launches.len() != refs.len()
+         || rows.len() != refs.len()
+     {
+@@ -286,9 +315,50 @@
+ #[test]
+ #[ignore = "one fresh reserved 5757 CPU invocation with private input and large audit storage"]
+ fn real_parent() -> Result<()> {
++    acquire(Request::Diagnostic)
++}
++
++#[test]
++#[ignore = "one fresh, separately authorized first-batch CPU attempt with private storage"]
++fn first_parent() -> Result<()> {
++    acquire(Request::First)
++}
++
++fn reserve(scope: &Path, request: Request) -> Result<(PathBuf, PathBuf)> {
++    let root = File::open(scope)?;
++    let marker = scope.join("ff09-attempt");
++    fs::create_dir(&marker)?;
++    root.sync_all()?;
++    let pending = marker.join("pending");
++    fs::create_dir(&pending)?;
++    File::open(&marker)?.sync_all()?;
++    // Failed reads and malformed requests consume this same scope. Retain
++    // the observed bytes before deciding whether to enter the prover.
++    if request == Request::First {
++        let raw = fs::read(scope.join("request-id.le64"))?;
++        fresh(&pending.join("request-id.le64"), |w| {
++            w.write_all(&raw)?;
++            Ok(())
++        })?;
++        File::open(&pending)?.sync_all()?;
++        if !request.matches(&raw) {
++            return Err("expected the independently assigned first request".into());
++        }
++    }
++    Ok((marker, pending))
++}
++
++fn acquire(request: Request) -> Result<()> {
+     let scope = env_path("FF09_PARENT_SCOPE")?;
++    let (marker, pending) = reserve(&scope, request)?;
+     let app = env_path("FF09_APP_GUEST")?;
+-    let nd = words(&fs::read(env_path("FF09_APP_WORDS")?)?)?;
++    let tape = fs::read(env_path("FF09_APP_WORDS")?)?;
++    fresh(&pending.join("request-words.le32"), |w| {
++        w.write_all(&tape)?;
++        Ok(())
++    })?;
++    File::open(&pending)?.sync_all()?;
++    let nd = words(&tape)?;
+     if nd.len() != 3886 {
+         return Err("wrong application input width".into());
+     }
+@@ -307,16 +377,9 @@
+     };
+     config.validate()?;
+     let source = ProgramSource::legacy_binaries(app.join("app.bin"), app.join("app.text"));
+-    let root = File::open(&scope)?;
+-    let marker = scope.join("ff09-attempt");
+-    fs::create_dir(&marker)?;
+-    root.sync_all()?;
+-    let pending = marker.join("pending");
+-    fs::create_dir(&pending)?;
+-    File::open(&marker)?.sync_all()?;
+     fresh(&pending.join("reservation.json"), |w| {
+         serde_json::to_writer(w, &serde_json::json!({
+-            "schema": "F9PC-1", "batch": BATCH, "workers": 2,
++            "schema": "F9PC-1", "batch": request.id(), "workers": 2,
+             "programs": QUOTA.programs, "components": QUOTA.components,
+             "lookups": QUOTA.lookups, "events": limits.events, "probes": limits.probes,
+             "reads": limits.reads, "step_words": limits.step_words,
+@@ -330,6 +393,7 @@
+         return Err("nested parent tap".into());
+     }
+     ACTIVE.set(Some(Tap {
++        request,
+         #[cfg(feature = "ff09-it-test")]
+         armed: false,
+         dir: pending.clone(), result: None,
+@@ -337,13 +401,13 @@
+     }));
+     let _reset = Reset;
+     let evidence = prover.prove_words_with_registrations(
+-        BATCH, nd, limits, QUOTA, max_words, owner_words,
++        request.id(), nd.clone(), limits, QUOTA, max_words, owner_words,
+     )?;
+     let tap = ACTIVE.take().ok_or("missing parent attempt")?;
+     let parent = tap.result.ok_or("missing producer")??;
+     let terminal = tap.terminal.take()?;
+     terminal.export(&pending, &evidence)?;
+-    export(&pending, &evidence, &parent)?;
++    export(&pending, &evidence, &parent, request, &nd)?;
+     File::open(&pending)?.sync_all()?;
+     fs::rename(&pending, marker.join("complete"))?;
+     File::open(&marker)?.sync_all()?;
+@@ -404,3 +468,62 @@
+     assert!(regions(1, &[0, 0], &[0]).is_err());
+     Ok(())
+ }
++
++#[test]
++fn request_binding() -> Result<()> {
++    let first = Request::First;
++    let diagnostic = Request::Diagnostic;
++    for request in [first, diagnostic] {
++        let id = request.id();
++        let mut frame = id.to_le_bytes().to_vec();
++        assert!(request.matches(&frame));
++        assert!(request.dispatch(id, &frame));
++        frame.extend_from_slice(&[11, 12, 13, 14]);
++        assert!(!request.matches(&frame));
++        assert!(request.dispatch(id, &frame));
++        for wrong in [0, 1, 2, BATCH, u64::MAX].into_iter().filter(|n| *n != id) {
++            assert!(!request.dispatch(wrong, &frame));
++            assert!(!request.dispatch(id, &wrong.to_le_bytes()));
++            assert!(!request.matches(&wrong.to_le_bytes()));
++        }
++        for n in 0..8 {
++            assert!(!request.dispatch(id, &frame[..n]));
++            assert!(!request.matches(&frame[..n]));
++        }
++    }
++    Ok(())
++}
++
++#[test]
++fn first_reservation_is_single_use() -> Result<()> {
++    let base = env::temp_dir().join(format!("ff09-scope-control-{}", std::process::id()));
++    fs::create_dir(&base)?;
++    for (i, bytes) in [
++        None,
++        Some(vec![]),
++        Some(vec![1; 7]),
++        Some(vec![1; 9]),
++        Some(BATCH.to_le_bytes().to_vec()),
++        Some(1u64.to_be_bytes().to_vec()),
++        Some(1u64.to_le_bytes().to_vec()),
++    ].into_iter().enumerate() {
++        let dir = base.join(i.to_string());
++        fs::create_dir(&dir)?;
++        let file = dir.join("request-id.le64");
++        if let Some(raw) = &bytes {
++            fs::write(&file, raw)?;
++        }
++        let result = reserve(&dir, Request::First);
++        assert_eq!(result.is_ok(), bytes.as_deref() == Some(&1u64.to_le_bytes()[..]));
++        let marker = dir.join("ff09-attempt");
++        let observed = marker.join("pending/request-id.le64");
++        match bytes {
++            None => assert!(!observed.exists()),
++            Some(raw) => assert_eq!(fs::read(observed)?, raw),
++        }
++        assert!(!marker.join("complete").exists());
++        assert!(reserve(&dir, Request::First).is_err());
++        assert!(reserve(&dir, Request::Diagnostic).is_err());
++    }
++    Ok(())
++}
+diff --git a/prover_pipeline/src/ff09_terminal.rs b/prover_pipeline/src/ff09_terminal.rs
+--- a/prover_pipeline/src/ff09_terminal.rs
++++ b/prover_pipeline/src/ff09_terminal.rs
+@@ -1,11 +1,12 @@
+ //! Exact terminal call and return from the registered parent attempt.
+ //! Direct replay of the archive is only a control for this file format.
+-use super::{fresh, put, Result, ACTIVE, BATCH};
++use super::{fresh, put, Request, Result, ACTIVE, BATCH};
+ use crate::{ProofTarget, SoundnessMode};
+ use prover::transcript::pow::audit::{encode_reader, Read, TranscriptLog};
+ use std::{io::Write, path::Path};
+
+ pub(super) struct Terminal {
++    batch: u64,
+     words: Vec<u32>,
+     output: [u32; 16],
+     meter: [u32; 4],
+@@ -15,29 +16,37 @@
+ pub(super) enum Phase {
+     #[default]
+     Empty,
+-    Started(Vec<u32>),
++    Started(u64, Vec<u32>),
+     Complete(Terminal),
+     Invalid,
+ }
+
+ impl Phase {
+-    fn begin(&mut self, batch: u64, base: bool, mode: SoundnessMode, input: &[u32]) {
++    fn begin(
++        &mut self,
++        request: Request,
++        batch: u64,
++        base: bool,
++        mode: SoundnessMode,
++        input: &[u32],
++    ) {
+         *self = if matches!(self, Self::Empty)
+-            && batch == BATCH
++            && batch == request.id()
+             && !base
+             && mode == SoundnessMode::EthproofsSoundnessCalc
+             && !input.is_empty()
+         {
+-            Self::Started(input.to_vec())
++            Self::Started(batch, input.to_vec())
+         } else {
+             Self::Invalid
+         };
+     }
+
+     fn finish(&mut self, batch: u64, output: &[u32; 16], meter: &[u32; 4]) {
+-        if let Self::Started(words) = std::mem::replace(self, Self::Invalid) {
+-            if batch == BATCH {
++        if let Self::Started(requested, words) = std::mem::replace(self, Self::Invalid) {
++            if batch == requested {
+                 *self = Self::Complete(Terminal {
++                    batch,
+                     words,
+                     output: *output,
+                     meter: *meter,
+@@ -57,7 +66,7 @@
+ pub(crate) fn begin(batch: u64, base: bool, mode: SoundnessMode, input: &[u32]) {
+     ACTIVE.with_borrow_mut(|slot| {
+         if let Some(tap) = slot {
+-            tap.terminal.begin(batch, base, mode, input);
++            tap.terminal.begin(tap.request, batch, base, mode, input);
+         }
+     });
+ }
+@@ -97,7 +106,7 @@
+     }
+
+     pub(super) fn export(&self, dir: &Path, e: &super::Evidence) -> Result<()> {
+-        if e.artifact.batch_id != BATCH || e.artifact.target != ProofTarget::RecursionUnified {
++        if e.artifact.batch_id != self.batch || e.artifact.target != ProofTarget::RecursionUnified {
+             return Err("unexpected terminal artifact".into());
+         }
+         self.write(dir, &e.trace.reader, &e.steps, &e.trace.history.meter)
+@@ -109,7 +118,7 @@
+     let mode = SoundnessMode::EthproofsSoundnessCalc;
+     let mut s = Phase::default();
+     s.finish(BATCH, &[0; 16], &[0; 4]);
+-    s.begin(BATCH, false, mode, &[1]);
++    s.begin(Request::Diagnostic, BATCH, false, mode, &[1]);
+     s.finish(BATCH, &[0; 16], &[0; 4]);
+     assert!(s.take().is_err());
+     for (batch, base, m, words) in [
+@@ -119,13 +128,13 @@
+         (BATCH, false, mode, &[][..]),
+     ] {
+         let mut s = Phase::default();
+-        s.begin(batch, base, m, words);
++        s.begin(Request::Diagnostic, batch, base, m, words);
+         s.finish(BATCH, &[0; 16], &[0; 4]);
+         assert!(s.take().is_err());
+     }
+     for variant in 0..4 {
+         let mut s = Phase::default();
+-        s.begin(BATCH, false, mode, &[1]);
++        s.begin(Request::Diagnostic, BATCH, false, mode, &[1]);
+         match variant {
+             0 => (),
+             1 => s.finish(BATCH + 1, &[0; 16], &[0; 4]),
+@@ -134,7 +143,7 @@
+                 s.finish(BATCH, &[0; 16], &[0; 4]);
+             }
+             _ => {
+-                s.begin(BATCH, false, mode, &[1]);
++                s.begin(Request::Diagnostic, BATCH, false, mode, &[1]);
+                 s.finish(BATCH, &[0; 16], &[0; 4]);
+             }
+         }
+@@ -151,6 +160,7 @@
+     let mode = SoundnessMode::EthproofsSoundnessCalc;
+     assert!(ACTIVE.with_borrow(Option::is_none));
+     ACTIVE.set(Some(super::Tap {
++        request: Request::Diagnostic,
+         terminal: Phase::default(),
+         #[cfg(feature = "ff09-it-test")]
+         armed: false,
+@@ -218,3 +228,27 @@
+     }
+     Ok(())
+ }
++
++#[test]
++fn selected_request_cannot_change() {
++    let mode = SoundnessMode::EthproofsSoundnessCalc;
++    for request in [Request::First, Request::Diagnostic] {
++        for entered in [0, 1, BATCH] {
++            for returned in [0, 1, BATCH] {
++                let mut phase = Phase::default();
++                phase.begin(request, entered, false, mode, &[17]);
++                phase.finish(returned, &[23; 16], &[31; 4]);
++                let terminal = phase.take();
++                if request.id() == entered && entered == returned {
++                    let t = terminal.unwrap();
++                    assert_eq!(t.batch, request.id());
++                    assert_eq!(t.words, vec![17]);
++                    assert_eq!(t.output, [23; 16]);
++                    assert_eq!(t.meter, [31; 4]);
++                } else {
++                    assert!(terminal.is_err());
++                }
++            }
++        }
++    }
++}
+diff --git a/cpu_execution_prover/src/ff09_it.rs b/cpu_execution_prover/src/ff09_it.rs
+--- a/cpu_execution_prover/src/ff09_it.rs
++++ b/cpu_execution_prover/src/ff09_it.rs
+@@ -31,6 +31,15 @@
+
+ pub fn enter(dir: &Path, call: usize, batch: u64, binary: u64) -> Scope {
+     assert_eq!((call, batch), (1, BATCH));
++    open_window(dir, call, batch, binary)
++}
++
++pub fn enter_first(dir: &Path, call: usize, batch: u64, binary: u64) -> Scope {
++    assert_eq!((call, batch), (1, 1));
++    open_window(dir, call, batch, binary)
++}
++
++fn open_window(dir: &Path, call: usize, batch: u64, binary: u64) -> Scope {
+     let mut active = ACTIVE.lock().unwrap();
+     assert!(active.is_none(), "overlapping reduced dispatch");
+     *active = Some(Window {
+@@ -62,9 +71,10 @@
+     w.write_all(&x.to_le_bytes())
+ }
+
+-fn validate(h: &[u32; 192]) -> io::Result<()> {
++fn validate(expected: u64, h: &[u32; 192]) -> io::Result<()> {
+     let bad = || io::Error::from(io::ErrorKind::InvalidData);
+-    if h[..5] != [MAGIC, 1, BATCH as u32, (BATCH >> 32) as u32, 1]
++    if !matches!(expected, 1 | BATCH)
++        || h[..5] != [MAGIC, 1, expected as u32, (expected >> 32) as u32, 1]
+         || h[7] != 255 || h[8] >= 8
+         || h[9..14] != [ROWS as u32, COLS as u32, TILE as u32, 8, 42]
+         || h[14..22].iter().any(|&v| v >= 64)
+@@ -118,7 +128,7 @@
+     challenges.flatten_into_fixed_size_buffer_dst(&mut raw);
+     h[22..64].copy_from_slice(&raw);
+     h[64..].copy_from_slice(caps.as_flattened());
+-    validate(&h).unwrap();
++    validate(a.batch, &h).unwrap();
+     let file = OpenOptions::new().write(true).create_new(true)
+         .open(a.dir.join(format!("it-{seq}.le32"))).unwrap();
+     let mut w = BufWriter::with_capacity(65536, file);
+@@ -197,10 +207,10 @@
+         }
+     }
+
+-    fn evaluate(r: &mut impl Read) -> io::Result<[u32; 192]> {
++    fn evaluate(expected: u64, r: &mut impl Read) -> io::Result<[u32; 192]> {
+         let mut h = [0; 192];
+         for x in &mut h { *x = word(r)?; }
+-        validate(&h)?;
++        validate(expected, &h)?;
+         let e = std::array::from_fn(|i| EF::from_array_of_base(
+             std::array::from_fn(|k| BF::from_raw_u32(h[22+6*i+k]))
+         ));
+@@ -227,8 +237,18 @@
+     #[test]
+     #[ignore = "offline, one independently captured reduced source only"]
+     fn reference() -> io::Result<()> {
++        reference_for(BATCH)
++    }
++
++    #[test]
++    #[ignore = "offline, one independently captured first-batch source only"]
++    fn reference_first() -> io::Result<()> {
++        reference_for(1)
++    }
++
++    fn reference_for(expected: u64) -> io::Result<()> {
+         let file = File::open(std::env::var_os("FF09_IT_INPUT").expect("source file"))?;
+-        let result = evaluate(&mut BufReader::with_capacity(65536, file))?;
++        let result = evaluate(expected, &mut BufReader::with_capacity(65536, file))?;
+         let mut w = OpenOptions::new().write(true).create_new(true)
+             .open(std::env::var_os("FF09_IT_RESULT").expect("fresh result"))?;
+         for x in result { put(&mut w, x)?; }
+@@ -241,17 +261,28 @@
+         h[..14].copy_from_slice(&[MAGIC,1,0x50607080,0x10203040,1,22,0,255,0,
+                                   ROWS as u32,32,4096,8,42]);
+         h[14..22].copy_from_slice(&[0,1,2,3,4,5,6,63]);
+-        validate(&h)?;
++        validate(BATCH, &h)?;
++        assert!(validate(1, &h).is_err());
++        let mut first = h;
++        first[2..4].copy_from_slice(&[1, 0]);
++        validate(1, &first)?;
++        assert!(validate(BATCH, &first).is_err());
++        for (lo, hi) in [(0, 0), (1, 1), (2, 0), (1, 0x10203040), (0x50607080, 0)] {
++            first[2..4].copy_from_slice(&[lo, hi]);
++            assert!(validate(1, &first).is_err());
++            assert!(validate(BATCH, &first).is_err());
++            assert!(validate(u64::from(lo) | (u64::from(hi) << 32), &first).is_err());
++        }
+         for (i, v) in [(0,0),(1,2),(2,0),(4,0),(7,1),(8,8),(9,0),(10,31),
+                        (11,1),(12,7),(13,41),(15,0),(21,64),(22,P)] {
+             let mut bad = h;
+             bad[i] = v;
+-            assert!(validate(&bad).is_err());
++            assert!(validate(BATCH, &bad).is_err());
+         }
+         let mut buf = Vec::new();
+         for x in h { put(&mut buf, x)?; }
+-        assert!(evaluate(&mut &buf[..767]).is_err());
+-        assert!(evaluate(&mut &buf[..]).is_err());
++        assert!(evaluate(BATCH, &mut &buf[..767]).is_err());
++        assert!(evaluate(BATCH, &mut &buf[..]).is_err());
+         buf.clear();
+         let mut a = vec![BF::ZERO; TILE];
+         stripe(&mut buf, 0, &a)?;

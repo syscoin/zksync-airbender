@@ -5475,6 +5475,57 @@ The selected successor case still assumes authentic ordered observations,
 the provider, index history and finality records. Other provider heights,
 compiled execution and final inclusion require separate justification.
 
+### CPU demand and verifier handoff
+
+[ParentDemand](proofs/NativeWorkParentDemand.lean) derives counts by
+work width from the recorded schedule. For the checked five-program
+case with two rounds and 54 components, there are five memory searches,
+54 lookups and at most 1,943 total launches. At most 1,487 launches
+have widths above 16. The accounting separates completions, pending
+tickets, discarded probes and unreported work. The schedule conclusion
+requires the terminal and row checks. A reservation alone cannot bound
+abandoned jobs.
+
+For 2^26 slots and the stated event ceiling the refined calculation
+allows 33,485,667 probes for complete captures or 33,484,695 for
+interrupted prefixes. Even the former falls below the single-owner
+33,554,432-probe event in the diagnostic obstruction. These ceilings
+bound only the recorder. The joint high-work estimate for supported
+widths through 21 reuses the window event under its coverage premises.
+The full process memory requirements, physical ticket sequence and
+unmatched histories remain open.
+
+[CompressionGate](proofs/NativeWorkCompressionGate.lean) continues the
+slot-six caller through the supplied batch nonce, first quadratic fold,
+intermediate cap, outside evaluation, query chain and correction. The
+full segment adds 35 ordinary requests and 46 rows in the separate
+compression experiment. The successful cursor consumes 9,454 proof
+words, 4,802 request words, 1,024 read words and 17,148 action words.
+Stops charge the executed prefix. Prover search work is separate. The
+next step is the first of 328 authentication occurrences. This does
+not establish input provenance or a fixed-hash comparison rate.
+
+
+### First-batch capture controls
+
+In a disposable checkout apply [first_batch_capture_test.patch](first_batch_capture_test.patch)
+after the parent, reduced source and terminal capture patches in that
+order. The new ignored test `ff09_parent::first_parent` reserves the
+attempt before reading `request-id.le64` under `FF09_PARENT_SCOPE`.
+The file must contain the independently supplied eight-byte encoding
+of batch 1. The test records the request words before dispatch and
+checks the ID against the parent, reduced source and terminal records.
+The old diagnostic ID remains confined to its own capture path.
+
+The test-only build with `ff09-it-test` passed two CPU and seven
+parent tests. Two ignored tests per suite were excluded. Isolated
+preflight checks rejected missing, empty and diagnostic IDs. The
+correct ID reached the missing-guest check. All four scopes refused
+a second attempt. The diagnostic archive replay was byte identical.
+These checks do not establish fresh proving success, ownership of the
+scope or authenticity of the externally assigned request. The
+diagnostic Lean reader remains specific to that archive.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
