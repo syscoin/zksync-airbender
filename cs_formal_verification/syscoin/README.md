@@ -767,12 +767,42 @@ reduced challenge words. One run gave 1,952,929 observations, 976,453
 candidates and one pass. The losing work can depend on scheduling.
 These counts give no universal bound on discarded work.
 
+[AppReplay](proofs/NativeWorkAppReplay.lean) rehashes every issued nonce
+in Lean with ten-round BLAKE2s and checks its recorded pass flag. The
+worker inspector runs this check. It changes a losing word while keeping
+the work decision the same, confirms that the schedule still passes and
+requires the value replay to reject the change. The proof connects a
+successful replay to the fixed caller's entire history, including its
+final verification and host draw. In the recorded search the 976,453
+probe requests and two final reads account for 976,455 visits. Repeated
+reads remain separate visits even when their keys coincide.
+
+For a fixed scheduler the two-worker model also simulates every ideal
+table, including tables that follow a different path or stop early.
+The eleven-family layout gives an upper bound of 738,197,537 factor
+positions per side, including the eight standalone windows and 33
+boundary entries. The source check compares the family tags, rows,
+RAM counts, window counts and packed memory widths of all eleven
+generated layouts with the model and verifier constants. For 1991,
+225 input columns pack into 57 polynomials. The theorem takes a
+table of circuit rows of that shape as an input. The recording does
+not supply the full table.
+
+To use the result for real threads, fix the external scheduling choices
+and show that equal visible event histories always produce the same
+turn over all reachable scheduling points, including termination.
+`causal_iff` proves the exact condition for representing a turn choice
+by a function of this history. `hidden_choice` excludes a first turn
+depending on a hidden result. A saved list of worker indices defines one
+schedule for the model. It cannot establish this condition for Rust
+or the correspondence of thread transitions to model events.
+
 The kernel proofs relate successful checks to the modeled records.
 Running the inspectors supplies evidence for this fixture. Correspondence
 of the capture to every execution, computation of each cap from its
 columns, the other circuit rows, recursion, GPU execution and deployment
 remain separate obligations. This diagnostic does not discharge the
-all-table simulation, residual event coverage, concrete hash comparison
+whole-prover simulation, residual coverage, concrete hash comparison
 or numerical exception assumptions. Keep this evidence separate from
 the historical 320-transfer archive.
 

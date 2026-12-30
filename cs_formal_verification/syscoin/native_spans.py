@@ -399,6 +399,69 @@ def check_draws(pinned):
     print("PASS 16 lookup draws, both memory readers, nonce and work checks, digest chain and Ext6 lane order")
 
 
+def check_app_layouts(pinned, source, ordered, factors, base, delegations):
+    """Compare the registered Unrolled model with generated layouts and verifier constants."""
+    app = (ROOT / "proofs/NativeWorkAppCommitment.lean").read_text()
+    replay = (ROOT / "proofs/NativeWorkAppReplay.lean").read_text()
+    kinds = base + ["inits_and_teardowns"] + [delegations[i] for i in (1991, 1996, 1997, 1998)]
+    slots = re.findall(r"⟨\.(\w+),false⟩", replay.split("def layout :", 1)[1].split("variable (d :", 1)[0])
+    require(slots == kinds, "Unrolled memory layout order")
+    tags = [1, 2, 3, 4, 16, 17]
+    ordered(" ".join(app.split()), "Unrolled owner identifiers",
+            "def machines : Words := [1,2,3,4,16,17]", "def others : Words := [1996,1997,1998]",
+            "[4,1991,1,8]", "sectionWords machines x.main", "tagged 255 x.init",
+            "tagged 1991", "sectionWords others x.rest")
+    family_ids = source("common_constants/src/circuit_families.rs")
+    machines = ["add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binary", "mul_div_unsigned",
+                "load_store_word_only", "load_store_subword_only"]
+    for machine, tag in zip(machines, tags, strict=True):
+        symbol = machine.removesuffix("_unsigned").upper()
+        require(f"const {symbol}_CIRCUIT_FAMILY_IDX: u8 = {tag};" in family_ids,
+                "machine tag " + machine)
+    ordered(source("common_constants/src/lib.rs"), "CSR base",
+            "NON_DETERMINISM_CSR: u32 = 0x7c0;")
+    for symbol, code in zip(["BLAKE2S_DELEGATION", "KECCAK_THETA_RHO", "KECCAK_COLUMN_PARITY",
+                             "KECCAK_CHI5"], [1991, 1996, 1997, 1998], strict=True):
+        path = "blake2s_with_control" if code == 1991 else "keccak_f1600"
+        ordered(source(f"common_constants/src/delegation_types/{path}.rs"), "delegation tag " + symbol,
+                f"{symbol}_CSR_REGISTER: u32 = super::super::NON_DETERMINISM_CSR + {code - 0x7c0};")
+    ordered(source("prover/src/gkr/prover_config/pow_bits.rs"), "memory packing",
+            "fn physically_committed_polys(", "let pack = 1usize << pack_log2;",
+            "num_memory_columns.div_ceil(pack)")
+    files = ["unrolled_circuits/" + n for n in machines + ["inits_and_teardowns"]]
+    files += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
+    total = 33
+    for name, folder in zip(kinds, files, strict=True):
+        data = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))
+        layout = data["memory_layout"]
+        steps = data["trace_len"]
+        width = layout["total_width"]
+        ram = len(layout["ram_access_sets"])
+        sets = len(layout["teardown_sets"])
+        standalone = name == "inits_and_teardowns"
+        require((ram == 0 and sets == 8) if standalone else (ram > 0 and sets == 0),
+                "standalone windows " + name)
+        log, arity = factors[name]
+        require(steps == 1 << log and arity == (0 if standalone else ram + 1),
+                "physical factor count " + name)
+        total += (arity + sets) * steps
+        constants = source(f"verifier/src/generated/{name}/native140/constants.rs")
+        ordered(constants, "memory commitment " + name, "CAP_SIZE: usize = 16usize;",
+                "NUM_MEMORY_COMMITS: usize = 1usize;")
+        packing = re.findall(r"const PACK_LOG2: usize = (\d+)usize;", constants)
+        require(packing == (["2"] if folder == "blake2_with_compression" else []),
+                "memory packing factor " + name)
+        if packing:
+            require(f"PACKED_CLAIM_SET_LENS: [usize; 3] = [{width}usize," in constants,
+                    "unpacked claim width " + name)
+        pack = 1 << int(packing[0]) if packing else 1
+        cols = re.findall(r"const ORACLE_NUM_COLS: \[usize; \d+usize\] = \[(\d+)usize", constants)
+        require(cols == [str((width + pack - 1) // pack)], "memory oracle width " + name)
+    require(f"theorem row_limit : rows (trace11 d) ≤ {total} :=" in replay,
+            "Unrolled memory row bound")
+    print("PASS 11 Unrolled layouts, tags, memory oracle widths and", total, "positions per side")
+
+
 def check_geometry(pinned, source, ordered, shapes):
     """Compare the standard verifier's dimensions with the Lean position inventory."""
     proofs = ROOT / "proofs"
@@ -442,6 +505,7 @@ def check_geometry(pinned, source, ordered, shapes):
 
     base = ["add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binop", "unsigned_mul_div",
             "mem_word_only", "mem_subword_only"]
+    check_app_layouts(pinned, source, ordered, factors, base, delegations)
     recursion = base[:3] + ["mem_word_only"]
     require(all(factors[k][1] == 4 for k in base + ["unified_reduced_machine"]) and
             factors["inits_and_teardowns"] == (24, 0), "machine factors")

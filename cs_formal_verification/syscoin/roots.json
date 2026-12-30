@@ -2479,6 +2479,24 @@
     "flat_cap",
     "coordinate"
   ],
+  "NativeWorkAppReplay": [
+    "owner_replay",
+    "fixed_replay",
+    "finish_replay",
+    "genuine_probes",
+    "rechecks",
+    "nonce_key",
+    "first_lane",
+    "split_replay",
+    "owner_count",
+    "emitted11",
+    "row_limit",
+    "binding",
+    "all_tables",
+    "across_tables",
+    "causal_iff",
+    "hidden_choice"
+  ],
   "NativeWorkAppWorkers": [
     "exact_workers",
     "exact_observations",
