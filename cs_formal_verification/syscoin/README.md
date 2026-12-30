@@ -5243,6 +5243,56 @@ With a reference, missing data fails at 7,200 seconds. At 7,201 seconds
 it passes this presence check. The separate status and authentication
 checks still apply. No fresh release proof is supplied by this test.
 
+### First memory search and terminal evidence
+
+[MemoryTail](proofs/NativeWorkMemoryTail.lean) checks the initial
+19-bit memory search for two workers. The earlier diagnostic allowance
+of 33,324,802 probes cannot justify treating every missing recording as
+a paid rare outcome. For a fixed valid owner the omitted complete
+dispatches have probability at least 2^(-128) minus 2^(-255) on the
+original ideal population, under the size premise 1712 ≤ m + 10.
+That exceeds the maximum assigned first-selection allowance. This is
+a statement about a particular recording limit. It gives no lower
+bound on accepting a false proof or on a parent reaching the launch.
+
+A separate analytic threshold of 87,425,025 probes covers all legal
+interleavings of this launch outside a set of relative size at most
+2^(-223) per owner. The model includes pending and discarded probes.
+The final full read is separate. The tail across at most 4,096
+predeclared owners is at most 2^(-211). It fits with the fifth-search
+tail in the same rounding allowance. The registered and menu estimates
+are alternative applications. They preserve the two remaining first
+selection events and the need to justify physical response agreement.
+
+At this larger threshold one completed launch can require up to
+174,851,392 observations and 3,497,038,528 encoded bytes. This does
+not fit the earlier 2^26 observation slots. The analytical threshold
+does not change a runtime limit or establish a whole-process memory
+bound for overlapping launches, prover storage and pending files.
+
+[TerminalReturn](proofs/NativeWorkTerminalReturn.lean) checks the
+four terminal companions, reconstructs the 20 returned words and
+relates the common transcript to the parent, recorded occurrences,
+reservation history and authorization under its input checks.
+One fewer reader entry or step word is insufficient. Missing,
+discarded and unfinished attempts stay in the population.
+
+Run the [terminal control](inspect_terminal.lean) in the configured
+Lean workspace. The first directory is the archive export from the
+terminal test patch. The second contains the independently saved
+wire.nc4, registers.bin, counts.bin and computed-carrier.bin.
+
+```sh
+lean -M 6300 -j1 -DwarningAsError=true --run ../syscoin/inspect_terminal.lean "$TERMINAL" "$PROOF"
+```
+
+On the historical 320-transfer proof the reader accepts 1,894 actions
+and refuses the archive as a release. The diagnostic also checks a
+short and long return, repeated bundle, changed meter and changed
+receipt. The fixed certificate geometry covers 351,541 stream words.
+A genuine release execution, acquisition provenance and actual registry
+observations remain outstanding.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
