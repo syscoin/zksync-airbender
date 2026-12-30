@@ -5419,6 +5419,35 @@ changed locations are unobservable, or identify an installed binary.
 The accepted proof is historical. Release acceptance and execution
 correspondence remain open.
 
+### The first GKR packet and the joint charge
+
+[GkrEntry](proofs/NativeWorkGkrEntry.lean) constructs the sender for
+the first 330 tape words from the registered route, its memory delivery,
+the depot, the header and a prefix of the controller. The stream function
+sees the reached state. The comparison with a subsequently selected file
+uses the external words and the tape prefix, including both nonce words.
+Earlier work and interruptions remain in the experiment. The two cuts
+distinguish an earlier exposure from a consumed lookup.
+
+[EntryBudget](proofs/NativeWorkEntryBudget.lean) combines the first
+dispatch, memory and worker alarms, the independent history and the
+GKR entry event on the same population. It counts only additional
+GKR tables outside the first set. The single transfer reserves two
+numerator units at denominator 2^256. For one registered owner the
+exact comparison allows 70,360,154,241,300 further units at that
+denominator plus any unused portion of the first table estimate.
+This is a test for the stated accounting bound. It is not a measured
+probability of a false receipt.
+
+For the generated packet the additional GKR table set is empty.
+The joint bound thus needs no extra table estimate for this sender.
+A bad independently selected entry can still have no generated packet
+or fail the word comparison. The proof keeps those cases together with
+the prior receipt and independent-history residuals. For a general
+stream the additional estimate, earlier visits, seeded multiplicities
+and continuing product discrepancies remain open. Neither result
+establishes physical provenance or a transfer to a fixed hash.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
