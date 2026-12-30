@@ -5448,6 +5448,33 @@ stream the additional estimate, earlier visits, seeded multiplicities
 and continuing product discrepancies remain open. Neither result
 establishes physical provenance or a transfer to a fixed hash.
 
+### Linking the two settlement histories
+
+[SettlementLink](proofs/NativeWorkSettlementLink.lean) follows the
+direct first-batch transition through the checked parent lookup and a
+successor selected as the provider head. It derives the retained parent
+journal entry in the successor view. With the recorded epoch, ordered
+occurrences and archive checks it identifies a shared physical occurrence
+in both views. Matching tags can repeat. Transaction position, native
+ordinal and transaction ID still matter. A previous check can have a
+different witness. An authenticated prefix can cover an unchecked
+indexed carrier. Failed calls, rollbacks and missing evidence remain
+separate outcomes.
+
+There is a concrete limit on the current export. The diagnostic
+[terminal reader](proofs/NativeWorkTerminalReturn.lean) requires
+`0x1020304050607080` in its batch field. The linked direct first batch
+requires 1. The theorem `diagnostic_frames` proves that these successful
+reads cannot use the same frame list. Even a new successful run of the
+diagnostic capture would leave that obligation open. A first-batch
+comparison needs the real identifier at acquisition and independent
+evidence for that same run. Relabeling the saved file would not establish
+its origin.
+
+The selected successor case still assumes authentic ordered observations,
+the provider, index history and finality records. Other provider heights,
+compiled execution and final inclusion require separate justification.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
