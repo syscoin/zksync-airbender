@@ -61,7 +61,7 @@ pub(super) fn extend(
     mut seed: Seed,
     proof: &mut Vec<u32>,
     worker: &Worker,
-) -> Seed {
+) -> (Seed, Vec<E>, E) {
     assert_eq!(rows.len(), 1 << 24);
     assert_eq!(proof.len(), 9316);
     let poly = coefficients(rows, alpha, worker);
@@ -93,7 +93,7 @@ pub(super) fn extend(
     assert_eq!(proof.len(), 9452);
     save("outside.le32", proof);
     println!("PASS generated 16 digests, OOD nonce {nonce}, coefficient and evaluation agreement at word 9452");
-    seed
+    (seed, poly, point)
 }
 
 #[test]

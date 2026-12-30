@@ -49,6 +49,39 @@ fn pack(xs: &[F]) -> Vec<u32> {
         .collect()
 }
 
+fn expand(cols: &[Vec<Block<'_>>]) -> Vec<Vec<F>> {
+    cols.iter()
+        .map(|c| {
+            assert_eq!(c.len() * CHUNK, 1 << 24);
+            c.iter()
+                .flat_map(|b| (0..CHUNK).map(move |j| b.get(j)))
+                .collect()
+        })
+        .collect()
+}
+
+// Drop the temporary oracle before the product tables are built. The later
+// opening pass reconstructs both cosets and checks the cap again.
+pub(in super::super::super) fn initial_cap(cols: &[Vec<Block<'_>>], worker: &Worker) -> Vec<u32> {
+    let tw = Twiddles::<F, Global>::new(1 << 24, worker);
+    let expanded = expand(cols);
+    let refs: Vec<_> = expanded.iter().map(Vec::as_slice).collect();
+    let active = commit_trace_part::<F, E, Tree, _>(
+        &WorkStealingBackend,
+        &refs,
+        &tw,
+        2,
+        1,
+        16,
+        24,
+        &*crate::allocation_pool::default_proxy_pool_for(),
+        worker,
+    );
+    let mut cap = Vec::new();
+    active.get_cap().add_into_buffer(&mut cap);
+    cap
+}
+
 pub(super) fn extend(
     cols: &[Vec<Block<'_>>],
     indices: &[u32],
@@ -61,15 +94,7 @@ pub(super) fn extend(
     let tw = Twiddles::<F, Global>::new(1 << 24, worker);
     let positions: Vec<_> = indices.iter().map(|&i| i as usize).collect();
     let (memory_cap, memory_queries, oracle) = {
-        let expanded: Vec<Vec<F>> = cols
-            .iter()
-            .map(|c| {
-                assert_eq!(c.len() * CHUNK, 1 << 24);
-                c.iter()
-                    .flat_map(|b| (0..CHUNK).map(move |j| b.get(j)))
-                    .collect()
-            })
-            .collect();
+        let expanded = expand(cols);
         let refs: Vec<_> = expanded.iter().map(Vec::as_slice).collect();
         // Standard unpacked CPU jobs retain both cosets. Read this oracle
         // first and release it before constructing the lower-memory reference.

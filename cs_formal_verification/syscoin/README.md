@@ -4863,6 +4863,89 @@ at most 11,637,383,071,994,478,591 units of remaining spending. These are
 conditions on the original population. Neither the test nor the theorem
 measures production exception frequency.
 
+[MemoryAttribution](proofs/NativeWorkMemoryAttribution.lean) checks the
+owner, first delivery, challenge words, starts, reports and observed issues
+against the separately regenerated cap inventory. From this directory
+with the checked modules on `LEAN_PATH` run
+
+```sh
+lean -s524288 -j1 -M 6500 --run inspect_attribution.lean "$FF09_APP_OUTPUT" "$FF09_ALL_CAPS"
+```
+
+The isolated two-worker application search at 19 bits recorded 976,453
+issues (524,288 and 452,165). This checks the supplied records. Binding
+the real caller, stage, reservation and original messages to those records
+still requires independent evidence. The later fifth search is separate.
+
+[AppDensePriorSource](proofs/NativeWorkAppDensePriorSource.lean) derives
+the slot-6 prefix, ordered evaluation pairs and coefficient output under
+the checked execution and readback premises. The new ignored Rust test
+starts with the physical column body, eight address words and 42 external
+words. Both saved copies of the initial commitment are excluded. It
+regenerates that commitment before starting the transcript. Use fresh
+absolute input and output paths on a dedicated CPU host. From the repo root
+with the standalone captures available run
+
+```sh
+mkdir -m 700 "$FF09_INITIAL_INPUT"
+dd if="$FF09_COLUMN_OUTPUT/255.le32" bs=4 skip=149 of="$FF09_INITIAL_INPUT/body.le32"
+dd if="$FF09_APP_OUTPUT/owner.le32" bs=4 skip=111 count=8 of="$FF09_INITIAL_INPUT/top.le32"
+cp "$FF09_APP_OUTPUT/challenges.le32" "$FF09_INITIAL_INPUT/external.le32"
+export FF09_INITIAL_INPUT FF09_CAUSAL_DIR
+export CARGO_PROFILE_TEST_OPT_LEVEL=2 CARGO_PROFILE_TEST_DEBUG=0
+export RUST_MIN_STACK=67108864 RAYON_NUM_THREADS=2
+suite=gkr::prover::dimension_reduction::app_reduction::causal
+cargo test --locked --offline -p prover --lib "${suite}::" -- --test-threads=1
+cargo test --locked --offline -p prover --lib "${suite}::from_column_body" -- --exact --ignored --nocapture --test-threads=1
+cd cs_formal_verification/syscoin
+lean -j1 -s524288 --run inspect_prior_readback.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" --files-only "$FF09_CAUSAL_DIR" "$FF09_CAUSAL_DIR/eval-pairs.le32"
+```
+
+The regenerated initial cap matched both records. The run reproduced
+30 saved files and 68,798 submitted words. The 330 ordered evaluation
+pairs (SHA-256 `b7020b016d70bc9076d35083a339f14f377b1dbd79c3ad9f16f440c6222d0153`)
+gave the 18 recorded sixth coefficients. The readback kept exit 5 for
+file comparisons only. Reproducing the 21-bit nonce 1,960,841 does not
+reproduce the worker interleaving. The preselected first policy still
+disagrees at tick 7,829 (expected worker 0, observed worker 1).
+
+#### Historical Core boundary control
+
+[inspect_core_pin.rs](inspect_core_pin.rs) is a test suffix for the
+`verify` and `sysnat_verify` functions from Syscoin Core
+`6d0deb02a6d31c14c78779d4f00be7480ecb1747`. Run the following in Bash
+from each clean Airbender checkout with a separate empty absolute
+`CARGO_TARGET_DIR`, the Core checkout in `CORE`, and the absolute path of
+the suffix in `SUFFIX`. Use the repository toolchain and offline cache.
+
+```bash
+set -euo pipefail
+export CARGO_TARGET_DIR
+core=6d0deb02a6d31c14c78779d4f00be7480ecb1747
+cargo build --release --locked --offline -p full_statement_verifier --no-default-features --features unified_verifier_only
+out="$CARGO_TARGET_DIR/release"
+git -C "$CORE" show "$core:src/native/src/lib.rs" | sed -n '3,50p' > "$out/diagnostic.rs"
+cat "$SUFFIX" >> "$out/diagnostic.rs"
+dirs=()
+while IFS= read -r dir; do dirs+=("-L" "dependency=$dir"); done < <(find "$out/build" -type d -name out | LC_ALL=C sort)
+rustc "${dirs[@]}" --edition 2021 -C opt-level=3 -C lto=fat -Clinker-plugin-lto=no --extern full_statement_verifier="$out/libfull_statement_verifier.rlib" -L dependency="$out/deps" "$out/diagnostic.rs" -o "$out/diagnostic"
+"$out/diagnostic" "$out/control.nc4"
+sha256sum "$out/control.nc4"
+```
+
+Core's Airbender dependency `e39610a689442d72f86576f8684bf3753fe11019`
+and PR revision `31b0a5e9bc7bbee30471c99920ee6b36a929ab5b` each gave
+the same 1,272,278 bytes (SHA-256
+`889d31ae4e124deed1d80bb09963ee67e75d17a6f1255ad5f8aa172c06a9175b`)
+and identical 64-byte receipts on the historical 320-transfer fixture.
+Both wrappers rejected empty, nine-byte mock and truncated inputs without
+changing the output buffer. The mock triggered the worker assertion
+`num_unified_circuits > 0`. The wrapper handled the failed join.
+This tests selected Core source with unwinding enabled. The historical
+recursion identity begins with `ff09ebc1`. The release identity begins
+with `5a752aa7`. The test supplies no release acceptance, full node build
+or deployment correspondence.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in

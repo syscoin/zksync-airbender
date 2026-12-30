@@ -228,6 +228,7 @@ enum Through {
     Outside,
     Queries,
     Openings,
+    Pairs,
 }
 
 fn rebuild(end: Through) {
@@ -245,9 +246,6 @@ fn rebuild(end: Through) {
     let top = &owner[111..119];
     let external = read(app.join("challenges.le32"));
     assert_eq!(external.len(), 42);
-    let e = std::array::from_fn(|j| {
-        E::from_array_of_base(std::array::from_fn(|k| raw(external[6 * j + k])))
-    });
     let words = read(src.join("255.le32"));
     assert_eq!(
         &words[..13],
@@ -270,9 +268,45 @@ fn rebuild(end: Through) {
     assert_eq!(words[3..11], hdr[..8]);
     assert!(words[13..141] == hdr[8..] && words[141..149] == *top);
     let cols = columns(&words[149..], 1 << 24, 32);
-    let circuit = load_circuit(6, 1 << 24);
     let worker = Worker::new_with_num_threads(2);
-    let checked = batched::replay(&circuit, &cols, top, &e, dense(&cols, top, &e), &worker);
+    run_from_columns(end, &cols, top, &external, &hdr[8..], worker);
+}
+
+// The recorded column header includes the very cap being tested. Only the
+// encoded body, top and external words may be supplied to this entry point.
+#[test]
+#[ignore = "requires stripped standalone columns and a dedicated CPU host"]
+fn from_column_body() {
+    let dir = path("FF09_CAUSAL_DIR");
+    assert!(dir.is_absolute());
+    fs::create_dir(&dir).unwrap();
+    let src = path("FF09_INITIAL_INPUT");
+    let top = read(src.join("top.le32"));
+    let external = read(src.join("external.le32"));
+    assert_eq!(top.len(), 8);
+    assert_eq!(external.len(), 42);
+    let words = read(src.join("body.le32"));
+    let cols = columns(&words, 1 << 24, 32);
+    let worker = Worker::new_with_num_threads(2);
+    let cap = standard::initial_cap(&cols, &worker);
+    assert_eq!(cap.len(), 128);
+    save("initial-cap.le32", &cap);
+    run_from_columns(Through::Pairs, &cols, &top, &external, &cap, worker);
+}
+
+fn run_from_columns(
+    end: Through,
+    cols: &[Vec<Block<'_>>],
+    top: &[u32],
+    external: &[u32],
+    cap: &[u32],
+    worker: Worker,
+) {
+    let e = std::array::from_fn(|j| {
+        E::from_array_of_base(std::array::from_fn(|k| raw(external[6 * j + k])))
+    });
+    let circuit = load_circuit(6, 1 << 24);
+    let checked = batched::replay(&circuit, cols, top, &e, dense(cols, top, &e), &worker);
     let storage = build(checked, &worker);
     println!("PASS both standalone columns and 33554400 adjacent products");
     let side = |d: usize, s: usize| storage.get_ext_poly(index(25 - d, s));
@@ -281,10 +315,10 @@ fn rebuild(end: Through) {
         flatten_field_els_into::<F, E>(side(12, s), &mut checkpoint);
     }
     save("checkpoint.le32", &checkpoint);
-    let mut seed = Tr::commit_initial(&[top, &external, &hdr[8..]].concat());
+    let mut seed = Tr::commit_initial(&[top, external, cap].concat());
     let (nonce, _) = draw_random_field_els_with_pow::<F, E, Tr>(&mut seed, 2, 0, &worker);
     assert_eq!(nonce, 0);
-    let mut proof = [top, &hdr[8..], &[nonce as u32, (nonce >> 32) as u32]].concat();
+    let mut proof = [top, cap, &[nonce as u32, (nonce >> 32) as u32]].concat();
     let initial = [side(4, 0), side(4, 1)].concat();
     let [p, q, r, s, base] = emit(&mut seed, &mut proof, &initial);
     let point = vec![p, q, r, s];
@@ -324,7 +358,7 @@ fn rebuild(end: Through) {
     save("seed.le32", &a.seed.0);
     if !matches!(end, Through::Products) {
         drop(storage);
-        standard::extend(a, &mut proof, &cols, top, &e, &worker, end);
+        standard::extend(a, &mut proof, cols, top, &e, &worker, end);
     }
     save("complete", &[]);
 }

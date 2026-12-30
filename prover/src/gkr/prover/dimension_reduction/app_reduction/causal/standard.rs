@@ -2,6 +2,7 @@
 //! original child values, preserving each occurrence in compiler order.
 mod first_fold;
 use super::*;
+pub(super) use first_fold::base::initial_cap;
 
 type Windows = [E; 16];
 type Middle = [E; 8];
@@ -193,7 +194,7 @@ pub(super) fn extend(
     println!("PASS standard 8 to 34 at word 9294, batch nonce {nonce}");
     if matches!(
         end,
-        Through::Fold | Through::Outside | Through::Queries | Through::Openings
+        Through::Fold | Through::Outside | Through::Queries | Through::Openings | Through::Pairs
     ) {
         first_fold::extend(a, proof, cols, &packet, draw[0], worker, end);
     }

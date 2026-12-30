@@ -17,7 +17,7 @@ fn positions(raw: &[u32; 248]) -> Vec<u32> {
         .collect()
 }
 
-fn ordered(indices: &[u32]) -> Vec<u32> {
+pub(super) fn ordered(indices: &[u32]) -> Vec<u32> {
     let mut rows: Vec<_> = indices
         .iter()
         .enumerate()
