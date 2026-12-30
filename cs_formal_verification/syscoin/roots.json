@@ -2458,6 +2458,23 @@
     "projected",
     "checked_history"
   ],
+  "NativeWorkAppCommitment": [
+    "linked",
+    "measured_prefix",
+    "canonical_owner",
+    "packet_preimage",
+    "launch_words",
+    "tower_words",
+    "reencode",
+    "same_emit",
+    "register_join_iff",
+    "scalar_iff"
+  ],
+  "NativeWorkAppWorkers": [
+    "exact_workers",
+    "exact_observations",
+    "final_requests"
+  ],
   "NativeWorkArchiveReader": [
     "work_at",
     "memory_at",

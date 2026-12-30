@@ -1,4 +1,5 @@
 import NativeWorkConsecutive
+import NativeWorkAppCommitment
 open Ledger.NativeAdaptiveOracle.WorkStops.Emission
 open CommitmentBook CommitmentBook.Deliveries ChunkEvidence
 open Ledger.NativeAdaptiveOracle.Blocks.Concrete
@@ -6,9 +7,9 @@ open NC4.Sidecar (Word Words)
 open NC4.Sparse (wordsOf)
 open RetainedEpilogue.Unified
 
-/-! CPU test fixtures only. The two modes use an independent, small
+/-! CPU test fixtures only. The modes use an independent, small
 callback construction or the full recorded BLAKE2 delegation stream.
-Neither file contains a release proof. -/
+These captures have no release proof. -/
 
 def readWords (path : String) (size : Nat) : IO Words := do
   let b ← IO.FS.readBinFile path
@@ -69,7 +70,47 @@ def checkRounds (packets : List Packet) (ws : Words) : IO Unit := do
   IO.println "PASS ten invocations, control updates, 387 read-after-write links, 387 altered timestamps and four interval controls"
   (← IO.getStdout).flush
 
-def fullRun (dir : String) (active : Bool) : IO Unit := do
+def alter (xs : Words) (i : Nat) : Words := xs.set i ((xs[i]?.getD 0) ^^^ 1)
+
+def checkApp (dir : String) (ps : List Packet) (row : Words) : IO Unit := do
+  unless ← System.FilePath.pathExists (dir ++ "/complete") do
+    throw (IO.userError "incomplete capture")
+  let owner ← readWords (dir ++ "/owner.le32") 1589
+  let out ← readWords (dir ++ "/challenges.le32") 42
+  let starts ← readWords (dir ++ "/starts.le32") 13
+  let events ← readWords (dir ++ "/events.le32") 47
+  let check := fun snapshot st ev draws => App.verify ps row snapshot
+    (NC4.Sparse.bytesOf st) (NC4.Sparse.bytesOf ev) draws
+  let some (v,r) := check owner starts events out
+    | throw (IO.userError "application commitment or draw rejected")
+  unless (App.message v).length == 1712 do throw (IO.userError "wrong preimage length")
+  IO.println "PASS 1589 owner words, 33 register/PC triples, 11 caps, 1712 transcript words, two work checks and 42 coefficients"
+  IO.println s!"PASS {r.lengths.sum} reported candidate evaluations"
+  (← IO.getStdout).flush
+  for i in [:1589] do
+    if App.decode (alter owner i) == some v then
+      throw (IO.userError s!"unchanged owner at {i}")
+  for i in [0,5,9,10,11,105,106,107,109,111,122,252,256,389,522,655,788,921,
+      1051,1055,1072,1194,1327,1460,1588] do
+    if (check (alter owner i) starts events out).isSome then
+      throw (IO.userError s!"changed owner accepted at {i}")
+  let seed := App.seed v
+  let challenge := fun st ev draws => App.checkedDraw seed r
+    (NC4.Sparse.bytesOf st) (NC4.Sparse.bytesOf ev) draws
+  for i in [:42] do
+    if challenge starts events (alter out i) then throw (IO.userError "altered draw")
+  for i in [:13] do
+    if challenge (alter starts i) events out then throw (IO.userError "altered start")
+  for i in [:47] do
+    if challenge starts (alter events i) out then throw (IO.userError "altered event for fixed report")
+  if (App.decode (owner.drop 1)).isSome || (App.decode (owner ++ [0])).isSome ||
+      (Producer.decode 0 App.batch ⟨0,0⟩ owner).isSome then
+    throw (IO.userError "wrong size or execution family accepted")
+  IO.println "PASS 1589 one-word edits detected by decoder or changed view, 25 end-to-end edits rejected"
+  IO.println "PASS fixed report rejected 13 start, 47 event and 42 challenge edits"
+  (← IO.getStdout).flush
+
+def fullRun (dir : String) (expected : Nat) : IO Unit := do
   let ws ← readWords (dir ++ "/delivery.le32") 144
   let file ← IO.FS.Handle.mk (dir ++ "/packets.le32") .read
   let mut ps : Array Packet := #[]
@@ -87,10 +128,10 @@ def fullRun (dir : String) (active : Bool) : IO Unit := do
   unless !d.plan.unified && d.owner == 0 && d.plan.rows == 2^20 do
     throw (IO.userError "unexpected delivery")
   let some part := d.plan.read (project d.id packets) | throw (IO.userError "tape decode")
-  if active then
-    checkRounds packets ws
-  else
-    unless part.tape.used == 0 do throw (IO.userError "padding test contains active rows")
+  unless part.tape.used == expected do throw (IO.userError "wrong active row count")
+  IO.println s!"PASS {expected} active rows in the delivery"
+  if expected == 10 then checkRounds packets ws
+  if expected == 4090 then checkApp dir packets ws
   let start ← IO.monoMsNow
   for k in [:part.tape.chunks.size] do
     unless DelegationCells.scan false part.tape.used k (part.tape.chunk k) do
@@ -109,7 +150,8 @@ def fullRun (dir : String) (active : Bool) : IO Unit := do
 
 def main (args : List String) : IO Unit := do
   match args with
-  | ["--active",dir] => fullRun dir true
-  | ["--empty",dir] => fullRun dir false
+  | ["--active",dir] => fullRun dir 10
+  | ["--empty",dir] => fullRun dir 0
+  | ["--app",dir] => fullRun dir 4090
   | [path,owner] => boundedRun path owner
-  | _ => throw (IO.userError "expected deliveries and owner files or --empty/--active and a directory")
+  | _ => throw (IO.userError "expected deliveries and owner files or --empty/--active/--app and a directory")

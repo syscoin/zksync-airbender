@@ -715,6 +715,67 @@ ideal events with a fixed source family and a checked set of positions.
 A physical record can witness the corresponding comparison. The remaining
 histories still need their own bounds and a complete classification.
 
+### Registered 5757 application commitment
+
+The [CPU test](../../cpu_execution_prover/tests/registered_app.rs) runs
+the Unrolled FullUnsigned Standard guest through `commit_memory` and
+`external_challenges`. The prover builds its own simulation snapshots,
+issues memory work and consumes the results. The test opens an isolated
+dispatch for one application. It stops before `prove` and makes no
+reservation or security claim for a receipt.
+
+Use a private server directory, a fresh output path and the registered
+5757 single-block inputs. Keep those files immutable for the whole run.
+Set `FF09_APP_GUEST` to the directory containing `app.bin` and `app.text`,
+`FF09_APP_WORDS` to the 3,886-word LE32 tape and `FF09_APP_OUTPUT` to a
+new directory name. The Python check pins the three input hashes.
+The Rust test alone checks the input length. The reference run peaked
+near 41 GiB and wrote 938 MiB. Keep the witness and search records private.
+Discard the output on any failure, including a missing completion marker.
+
+```sh
+umask 077
+python3 -IB cs_formal_verification/syscoin/check_app_work.py "$FF09_APP_GUEST" "$FF09_APP_WORDS"
+RUST_MIN_STACK=1073741824 cargo test --locked -p cpu_execution_prover --features delivery-test --test registered_app -- --ignored --test-threads=1
+cd cs_formal_verification/syscoin
+python3 -IB check_app_work.py "$FF09_APP_GUEST" "$FF09_APP_WORDS" "$FF09_APP_OUTPUT"
+lean --run inspect_deliveries.lean --app "$FF09_APP_OUTPUT"
+lean -s524288 --run inspect_app_workers.lean "$FF09_APP_OUTPUT"
+```
+
+[AppCommitment](proofs/NativeWorkAppCommitment.lean) checks every word
+of the 1,589-word owner format for this shape. It compares all register
+and PC endpoints, including the two timestamp limbs, with the independent
+[guest measurement](proofs/NativeWorkRegisterTrace.lean). It reconstructs
+the 1,712-word transcript in Unrolled order. The six machine families
+come first after the register header. The standalone cap and its eight
+top words precede the four delegation families. The join for family 1991
+reorders the eight natural cosets into tree order. The other ten caps
+each have two cosets. The launch seed, winner, two work checks and all
+42 external coefficients must agree. The inspector also scans all
+1,048,576 rows of the recorded family 1991 memory columns, including
+4,090 active rows. For the remaining ten commitments it reads the
+returned caps only.
+
+[AppWorkers](proofs/NativeWorkAppWorkers.lean) projects the two workers'
+observation stream onto the scheduling model. It checks start, polls,
+absolute issue and completion tickets, publications, prefix lengths,
+winner, finalization and host draw. The saved work words are inputs to
+that replay. [Independent replay](check_app_work.py) recomputes each
+candidate with Python's BLAKE2s and compares both final digests and the
+reduced challenge words. One run gave 1,952,929 observations, 976,453
+candidates and one pass. The losing work can depend on scheduling.
+These counts give no universal bound on discarded work.
+
+The kernel proofs relate successful checks to the modeled records.
+Running the inspectors supplies evidence for this fixture. Correspondence
+of the capture to every execution, computation of each cap from its
+columns, the other circuit rows, recursion, GPU execution and deployment
+remain separate obligations. This diagnostic does not discharge the
+all-table simulation, residual event coverage, concrete hash comparison
+or numerical exception assumptions. Keep this evidence separate from
+the historical 320-transfer archive.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the

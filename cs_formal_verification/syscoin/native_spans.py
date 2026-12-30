@@ -587,6 +587,41 @@ def check_chain(source, ordered, pipeline):
 def check_deliveries(source, ordered):
     """Request, callback and receipt sites for the two exported Standard CPU families."""
     base = "execution_prover/src/prover/baby_bear/"
+    ordered(source("cpu_execution_prover/tests/registered_app.rs"), "isolated Unrolled application",
+            "fn registered_app()", "load_legacy_binaries(", "bytes.len(), 3886 * 4",
+            "std::fs::create_dir(&dir)", "SoundnessMode::EthproofsSoundnessCalc",
+            "max_thread_pool_threads = Some(2)", "let profile = ProofProfile::Standard;",
+            "prover.add_binary_variants(", "ExecutionKind::Unrolled, MachineType::FullUnsigned, &[profile]",
+            "prover.finalize_setup()", "delivery::capture(", ".write_record(&part,",
+            "audit::capture_probes(16, 1 << 24,", "owners::enable(65536)",
+            "delivery::dispatch(0, BATCH, handle.audit_index())", "prover.commit_memory(",
+            "BATCH, &handle, QuasiUARTSource::new_with_reads(input), profile,",
+            "prover.external_challenges(&result)", "delivery::finish_dispatch(0)",
+            "records.upper(), 1", "records.starts(), [Some(0)]", "records.snapshots().next()",
+            "assert_eq!(owner, 0)", '"owner.le32"', '"challenges.le32"',
+            ".permutation_argument_linearization_challenges", ".chain([challenges.permutation_argument_additive_part])",
+            ".flat_map(|x| [x.c0, x.c1, x.c2])", ".flat_map(|c| [c.c0.0, c.c1.0])",
+            "probes.start_rows()", ".write_records(&mut events, &mut observations)",
+            "deliveries.checked(probes.log())", '"delivery.le32"', 'dir.join("complete")')
+    ordered(source("execution_prover/src/upstream.rs"), "Unrolled transcript selection",
+            "fs_transform_unrolled_for_permutation_argument as fs_transform_for_permutation_argument")
+    ordered(source("common_constants/src/circuit_families.rs"), "standalone identifier",
+            "INITS_AND_TEARDOWNS_FORMAL_CIRCUIT_FAMILY_IDX: u8 = u8::MAX;")
+    ordered(source("circuit_defs/trace_and_split/src/lib.rs"), "Unrolled memory transcript",
+            "fn fs_transform_unrolled_for_permutation_argument<",
+            "register_values_and_timestamps.push(register.value);",
+            "split_timestamp(register.last_access_timestamp)", "register_values_and_timestamps.push(low);",
+            "register_values_and_timestamps.push(high);", "absorb(&register_values_and_timestamps)",
+            "split_timestamp(final_timestamp)", "final_pc_buffer[0] = final_pc;",
+            "final_pc_buffer[1] = ts_low;", "final_pc_buffer[2] = ts_high;", "absorb(&final_pc_buffer)",
+            "circuit_families_memory_caps.is_sorted_by(|a, b| a.0 < b.0)",
+            "buffer[0] = *family;", "absorb(&buffer)", "flatten_merkle_cap(caps)", "absorb(&caps)",
+            "INITS_AND_TEARDOWNS_FORMAL_CIRCUIT_FAMILY_IDX", "absorb(&buffer)",
+            "for (top_bits, caps) in inits_and_teardowns_memory_caps.iter()",
+            "flatten_merkle_cap(caps)", "absorb(&caps)", "copy_from_slice(top_bits)",
+            "absorb(&top_bits_buffer)", "delegation_circuits_memory_caps.is_sorted_by(|a, b| a.0 < b.0)",
+            "buffer[0] = *delegation_type;", "absorb(&buffer)", "flatten_merkle_cap(caps)",
+            "absorb(&caps)", "memory_trace_transcript.finalize()")
     ordered(source("prover_pipeline/src/lib.rs"), "joint CPU recorder",
             "pub fn prove_words_with_deliveries(", "execution_prover::delivery::capture(quota, handler, || {",
             "self.prove_words_with_registrations(", "let evidence = proof?;",
