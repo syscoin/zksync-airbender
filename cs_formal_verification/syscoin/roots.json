@@ -2960,6 +2960,12 @@
     "thirty",
     "header"
   ],
+  "NativeWorkAppDenseDrawChain": [
+    "reply",
+    "walk",
+    "ordered",
+    "online"
+  ],
   "NativeWorkAppDenseDrawClock": [
     "summary",
     "indexed",
@@ -3029,12 +3035,24 @@
     "resolve",
     "combined"
   ],
+  "NativeWorkAppDenseDrawQueries": [
+    "firstMark",
+    "identified",
+    "queryBlock",
+    "publicRequests"
+  ],
   "NativeWorkAppDenseDrawReceipt": [
     "first",
     "fifth",
     "earlier",
     "prefixKeys",
     "receipt"
+  ],
+  "NativeWorkAppDenseDrawSlices": [
+    "position",
+    "inRows",
+    "index",
+    "every"
   ],
   "NativeWorkAppDenseDrawTree": [
     "block_eval",
@@ -6078,6 +6096,24 @@
     "eligible_price",
     "residual_card",
     "certify_rows"
+  ],
+  "NativeWorkGuestCoverage": [
+    "Certified",
+    "certify",
+    "sameInput",
+    "binds",
+    "bytes_equal",
+    "binds_iff",
+    "execution_threshold",
+    "execution_at",
+    "selected_execution",
+    "selected_runs",
+    "guestLink",
+    "guestLink_of_execute",
+    "Covered",
+    "covered_all",
+    "population",
+    "receipt_140"
   ],
   "NativeWorkGuestCycles": [
     "scanned",

@@ -1579,6 +1579,22 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Checking the first 31 draws after the query work
+
+[DrawSlices](proofs/NativeWorkAppDenseDrawSlices.lean) locates the
+continuations in the recorded program by summing the earlier block
+counts. On a checked replay, [DrawQueries](proofs/NativeWorkAppDenseDrawQueries.lean)
+identifies ordinary draws 24 through 54, including the correction.
+It binds their eight-word inputs to the row data and the last reply
+to the correction value. Starting with the published work digest,
+[DrawChain](proofs/NativeWorkAppDenseDrawChain.lean) constructs the next
+request from the earlier replies for any answer table. Repeated
+addresses keep their occurrence order.
+
+This identifies a segment once its starting digest is available.
+It does not establish how a prover chose that work input before the
+later replies, or supply the complete adaptive program.
+
 #### Running the lookup and ordinary GKR draws from an empty caller
 
 For any fixed proof tape, starting seed and answer table,
@@ -3950,6 +3966,29 @@ and a limit of 677,130 failed. The general refinement proofs are checked
 by the kernel. The concrete run is an executable Lean evaluation.
 Application to a deployment requires the actual image, tape, batch
 and their authenticated relationship to the accepted proof.
+
+[GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
+guest premise of `LocalPrices.receipt_140` for each selected class covered
+by a successful cycle check. The image, text, raw tape, original scan limit
+and two batch encodings must match. The proof transports execution to the
+selected budget even when the first visit to the halt PC precedes the
+stationary instruction. Several external indices can use the same certificate.
+The original denominator and the residual and shared cost premises remain
+unchanged.
+
+[The independent batch check](inspect_guest_coverage.lean) combines the
+registered 5757 single-block replay with the typed `SampleCrosscheck.batch`.
+With the supplemental modules on `LEAN_PATH`, run it from this directory.
+
+```sh
+lean -j1 -s524288 -DwarningAsError=true --run inspect_guest_coverage.lean \
+  "$GUEST/app.bin" "$GUEST/app.text" "$SAMPLE"
+```
+
+It checks 677,131 cycles and rejects separate changes to the image, text,
+tape, scan limit and batch. This is one executable sample. Authentication
+of the selection, coverage of all relevant classes, agreement with actual
+returns and the numerical conditions are still required.
 
 [SampleCrosscheck](proofs/NativeWorkSampleCrosscheck.lean) compares
 the serialized fields, CLI log and registered image independently.
