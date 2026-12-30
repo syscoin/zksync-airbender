@@ -3698,9 +3698,36 @@
     "unchanged",
     "extract"
   ],
+  "NativeWorkAppDensePrefixCommon": [
+    "transfer",
+    "common"
+  ],
+  "NativeWorkAppDensePrefixCuts": [
+    "layer",
+    "previous",
+    "coefficients",
+    "alpha",
+    "cap",
+    "point",
+    "seed"
+  ],
   "NativeWorkAppDensePrefixError": [
     "through",
     "inclusion"
+  ],
+  "NativeWorkAppDensePrefixEvents": [
+    "split",
+    "mismatch"
+  ],
+  "NativeWorkAppDensePrefixFold": [
+    "batch_at",
+    "fold_at",
+    "folded"
+  ],
+  "NativeWorkAppDensePrefixForms": [
+    "first",
+    "second",
+    "third"
   ],
   "NativeWorkAppDensePrefixOnly": [
     "walk",
@@ -3711,6 +3738,32 @@
     "all",
     "reconstruct",
     "local_to_prefix"
+  ],
+  "NativeWorkAppDensePrefixQuery": [
+    "before",
+    "checked"
+  ],
+  "NativeWorkAppDensePrefixRead": [
+    "frame",
+    "draw",
+    "restrict_chunk",
+    "restrict_work",
+    "restrict_absorb"
+  ],
+  "NativeWorkAppDensePrefixReport": [
+    "fixed",
+    "registered"
+  ],
+  "NativeWorkAppDensePrefixSamples": [
+    "lanes"
+  ],
+  "NativeWorkAppDensePrefixSets": [
+    "card",
+    "member",
+    "sizes",
+    "at_batch",
+    "at_fold",
+    "at_query"
   ],
   "NativeWorkAppDensePrior": [
     "source",

@@ -1579,6 +1579,59 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Submitted proof prefixes through the first correction
+
+[DensePrefixReport.registered](proofs/NativeWorkAppDensePrefixReport.lean)
+starts with acceptance by the registered standalone reader for job 6.
+It obtains a single session, the owner, the checked external draw and
+the 42-word length. The proof, reference, calls, reads and actions
+can be supplied independently. No equality with a generated proof or
+a producer's logs is required.
+
+For fixed view, external words and comparison jobs, the following
+polynomials depend only on the indicated number of submitted words.
+Each sample column ends after that gate's two nonce words.
+
+| Comparison | Words fixing polynomial | Words fixing sample | Maximum raw six-word roots for a nonzero polynomial |
+| --- | ---: | ---: | ---: |
+| Physical batch | 9,294 | 9,296 | 22,599 |
+| Quadratic fold | 9,314 | 9,316 | 1,458 |
+| First affine correction | 9,452 | 9,454 | 729 |
+
+[DensePrefixForms](proofs/NativeWorkAppDensePrefixForms.lean)
+identifies all three polynomials. The
+[sample proof](proofs/NativeWorkAppDensePrefixSamples.lean) uses
+the work reply after skipping its first word for batch and fold.
+For the correction it uses the first six words of the ordinary
+reply following all 31 query blocks. Successful consumption supplies
+the length bound. The total projections do not validate a short tape.
+
+[DensePrefixCommon.common](proofs/NativeWorkAppDensePrefixCommon.lean)
+chooses one exceptional set before quantifying over all successful
+suffixes of a 9,452-word prefix. Outside a base cap mismatch or
+authentication conflict, the received polynomial equals the projected
+line, including repeated openings. Its value at the actual draw equals
+the next discrepancy. If a nonzero discrepancy disappears, the draw
+belongs to that common set.
+
+For a mismatched reference, [DensePrefixEvents](proofs/NativeWorkAppDensePrefixEvents.lean)
+preserves the earlier GKR cases, both authentication alternatives and
+the later WHIR event on this same session. The three initial challenge
+events can be read from 9,454 words without the openings or auxiliary
+logs. The [inspector](inspect_app_standalone_whir.lean) compares the
+projections to a separately stepped reader. It checks the query seed
+against the recorded request, truncation of the six-word value, edits
+on both sides of the cut and the entire 31-block query output.
+
+These are deterministic dependencies. They do not establish when an
+adaptive submitter chose the prefix or the comparison data. Using the
+counts in a probability bound still requires coverage of all eligible
+attempts, including earlier exposures, and the concrete hash comparison.
+The other components, residual events, execution and deployment
+correspondence, and numerical exceptions remain open. The separate
+generated-packet result below retains its own assumptions. No security
+parameter or budget changed.
+
 #### First correction from a matching proof prefix
 
 [DenseSameEnd.received](proofs/NativeWorkAppDenseSameEnd.lean)

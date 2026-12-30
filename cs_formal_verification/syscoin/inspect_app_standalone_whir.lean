@@ -2,6 +2,7 @@ import NativeWorkAppDenseWhir
 import NativeWorkAppDenseTapeCut
 import NativeWorkAppDenseRateEnd
 import NativeWorkAppDensePrefixProject
+import NativeWorkAppDensePrefixCuts
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -59,6 +60,51 @@ private def terminalIndices (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round)
       indices.eraseDups.length == points.length do
     throw (IO.userError "terminal ordering")
   IO.println s!"PASS 23 terminal indices, {points.length} distinct points, 576 entries"
+
+private def checkPreQuery (v : App.View) (e tape : Words) (cur : App.DenseWhir.Fold) : IO Unit := do
+  let some (folded,[alpha]) := foldOne 7 (cur,[])
+    | throw (IO.userError "base coefficient packet")
+  let some (cap,header) := App.DenseWhir.commit folded.s 128 false
+    | throw (IO.userError "base cap")
+  let some (out,point) := gate header 11 1
+    | throw (IO.userError "outside work")
+  let some (data,query) := App.DenseWhir.commit point 6 true
+    | throw (IO.userError "outside answer")
+  let key := fun xs => List.ofFn (App.DensePrefixQuery.querySeed v e xs)
+  let pre := tape.take 9452
+  let before := tape.take 9314
+  let coefficients := App.DensePrefixRead.chunk before 9296 18
+  let prior := App.DensePrefixFold.preFold v e before
+  let some (ys,t) := App.DenseWhir.commit cur.s 18 true
+    | throw (IO.userError "base fold commitment")
+  unless e.length == 42 && pre.length == 9452 && ys == coefficients &&
+      t.c.pos == 9314 && t.c.prior == 52 && List.ofFn prior == List.ofFn t.seed &&
+      List.ofFn (App.DensePrefixFold.batch v e pre) == List.ofFn cur.s.seed &&
+      List.ofFn (App.DensePrefixFold.foldKey v e pre) == List.ofFn folded.s.seed &&
+      Ext.equal alpha (field (List.ofFn folded.s.seed)) &&
+      Ext.equal folded.claim (Ext.horner (Ext.group 3 coefficients) alpha) do
+    throw (IO.userError "projected first fold")
+  unless folded.s.c.pos == 9316 && folded.s.c.prior == 54 &&
+      cap == App.DensePrefixRead.chunk pre 9316 128 &&
+      header.c.pos == 9444 && header.c.prior == 54 &&
+      out == List.ofFn (App.DensePrefixQuery.outside v e pre) &&
+      point.c.pos == 9446 && point.c.prior == 56 &&
+      data == App.DensePrefixRead.chunk pre 9446 6 &&
+      query.c.pos == 9452 && query.c.prior == 56 && query.c.tape == tape.drop 9452 &&
+      key pre == List.ofFn query.seed && query.c.reads.take 9 == 0 :: key pre do
+    throw (IO.userError "projected query cut")
+  let some (raw,next) := gate query 21 31 | throw (IO.userError "query gate")
+  let digest := App.DensePrefixRead.work query.seed tape 9452
+  let (projectedRaw,finalSeed) := Gkr.draw Blake.hashes digest 31
+  unless raw == projectedRaw && List.ofFn next.seed == List.ofFn finalSeed &&
+      next.c.tape == tape.drop 9454 && next.c.pos == 9454 && next.c.prior == 88 do
+    throw (IO.userError "projected query reply")
+  let short := {point with c := {point.c with tape := data.take 5}}
+  unless (App.DenseWhir.commit short 6 true).isNone &&
+      key (alterWord pre 9451) != key pre && key (alterWord tape 9452) == key pre &&
+      key (alterWord tape 9453) == key pre && key (pre ++ [42]) == key pre do
+    throw (IO.userError "query cut boundary controls")
+  IO.println "PASS proof-only batch, quadratic, cap, outside and query seed through 9452, 31 query blocks and cut controls"
 
 private def querySource (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
     Option (Words × App.DenseWhir.State) := do
@@ -437,6 +483,7 @@ def main (args : List String) : IO Unit := do
   IO.println "PASS three standard equations and two virtual setup values"
   let some (_,cutState) := querySource f App.DenseBoundary.base
     | throw (IO.userError "base draw")
+  checkPreQuery v e tape f
   smallJournal
   readKeys reads cutState
   let mut cur := f
