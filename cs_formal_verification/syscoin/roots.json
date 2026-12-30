@@ -2503,6 +2503,16 @@
     "ordered",
     "ports"
   ],
+  "NativeWorkAppDenseAbscissa": [
+    "cast",
+    "pow",
+    "radix",
+    "half",
+    "negative",
+    "opposite",
+    "product",
+    "square"
+  ],
   "NativeWorkAppDenseAbsorbs": [
     "sizes",
     "append",
@@ -2559,6 +2569,12 @@
     "extend",
     "roundtrip"
   ],
+  "NativeWorkAppDenseBalance": [
+    "back",
+    "initial",
+    "final_value",
+    "exact_value"
+  ],
   "NativeWorkAppDenseBaseArrival": [
     "resumed",
     "next_state",
@@ -2577,6 +2593,11 @@
     "initial",
     "length",
     "complete"
+  ],
+  "NativeWorkAppDenseBaseEval": [
+    "folded",
+    "zero",
+    "correction"
   ],
   "NativeWorkAppDenseBaseReady": [
     "limit",
@@ -2674,6 +2695,9 @@
     "bound",
     "committed"
   ],
+  "NativeWorkAppDenseCarry": [
+    "exact_update"
+  ],
   "NativeWorkAppDenseCascade": [
     "lanes",
     "ordinary_size",
@@ -2736,6 +2760,13 @@
     "returned",
     "actual"
   ],
+  "NativeWorkAppDenseContinuation": [
+    "head",
+    "guards",
+    "determined",
+    "preserves",
+    "step"
+  ],
   "NativeWorkAppDenseControl": [
     "admitted",
     "matched",
@@ -2755,6 +2786,9 @@
     "agreement",
     "stream",
     "counts"
+  ],
+  "NativeWorkAppDenseCosetChain": [
+    "generated"
   ],
   "NativeWorkAppDenseCubic": [
     "eq_iff",
@@ -2837,6 +2871,13 @@
     "invariant",
     "pending_enabled"
   ],
+  "NativeWorkAppDenseEncoded": [
+    "reverse",
+    "at_offset",
+    "first",
+    "second",
+    "mixed"
+  ],
   "NativeWorkAppDenseExposure": [
     "empty",
     "cons",
@@ -2857,6 +2898,11 @@
     "length",
     "linked",
     "stream"
+  ],
+  "NativeWorkAppDenseFive": [
+    "scheduled",
+    "accepted",
+    "combined"
   ],
   "NativeWorkAppDenseFrontier": [
     "clear",
@@ -2974,6 +3020,10 @@
     "packet4",
     "packet8",
     "packet34"
+  ],
+  "NativeWorkAppDenseHolds": [
+    "value",
+    "carried"
   ],
   "NativeWorkAppDenseInsertion": [
     "gate",
@@ -3225,6 +3275,11 @@
     "accepts",
     "carried"
   ],
+  "NativeWorkAppDenseParity": [
+    "equal",
+    "recover",
+    "correction"
+  ],
   "NativeWorkAppDensePassage": [
     "extend",
     "pass",
@@ -3331,6 +3386,15 @@
     "resumed",
     "decreases"
   ],
+  "NativeWorkAppDenseReference": [
+    "scalar",
+    "interp_value",
+    "powers_value",
+    "source",
+    "encoded",
+    "canonical",
+    "matches_job"
+  ],
   "NativeWorkAppDenseRegion": [
     "left_mem",
     "right_mem",
@@ -3390,6 +3454,12 @@
     "coefficient",
     "order_sum",
     "accounted"
+  ],
+  "NativeWorkAppDenseSequence": [
+    "first",
+    "relay_attach",
+    "accepted",
+    "shape"
   ],
   "NativeWorkAppDenseSerial": [
     "packed",
@@ -3475,6 +3545,11 @@
     "sorted",
     "distinct",
     "stable"
+  ],
+  "NativeWorkAppDenseSplice": [
+    "uniform",
+    "append",
+    "tape"
   ],
   "NativeWorkAppDenseSqueeze": [
     "certified",
@@ -3572,6 +3647,10 @@
     "all",
     "packet_order",
     "generated"
+  ],
+  "NativeWorkAppDenseUniform": [
+    "common",
+    "resumed"
   ],
   "NativeWorkAppDenseUnpack": [
     "paid",

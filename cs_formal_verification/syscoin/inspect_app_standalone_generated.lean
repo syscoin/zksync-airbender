@@ -1,4 +1,4 @@
-import NativeWorkAppDenseBaseComplete
+import NativeWorkAppDenseAbscissa
 
 /-! Check the generated standalone GKR body against the verifier and the
 recorded requests. Rebuild the first WHIR message from the exported
@@ -333,3 +333,44 @@ def main (args : List String) : IO Unit := do
       App.DenseGather.unpack interleaved == seq && App.DenseGather.pack (change seq 32) != interleaved do
     throw (IO.userError "column and offset order")
   IO.println "PASS 328 identical positions send one path, offset transpose and boundary edits"
+  let weights := Whir.powers (Ext.get gamma 0) 32
+  for i in [0,1,2,2^24-2,2^24-1] ++ packet.order.map (·.index) do
+    let x := App.DenseAbscissa.point i
+    let z := Ext.mul x x
+    let make := fun (p q : Ext.Elem) =>
+      [p.raw ⟨0,by decide⟩,q.raw ⟨0,by decide⟩] ++ List.replicate 62 (0 : Word)
+    let y := Ext.sub Ext.zero x
+    let s := Ext.mul x z
+    let t := Ext.mul y z
+    for r in [alpha,Ext.zero,Ext.one] do
+      let check := fun p q want => Ext.equal (App.DenseWhir.baseFold weights r i (make p q)) want
+      unless check Ext.one Ext.one Ext.one && check x y r && check y x (Ext.sub Ext.zero r) &&
+          check z z z && check s t (Ext.mul r z) &&
+          check (Ext.sub Ext.one x) (Ext.sub Ext.one y) (Ext.sub Ext.one r) do
+        throw (IO.userError s!"opposite points at {i}")
+  IO.println "PASS five basis polynomials, swapped offsets and three challenges on every draw and boundaries"
+  let messages := (saved.drop 68798).take 100
+  let gates := (reads.drop (entry.length+982)).take 155
+  let commits := (actions.drop 17148).take 145
+  let records := (calls.drop 4802).take 70
+  let scan := fun (tape rd act recs : Words) =>
+    let c := {direct.s.c with tape,reads := rd,actions := act,calls := recs}
+    let f := {direct with s := {direct.s with c}}
+    (List.range 5).foldlM (fun u _ => App.DenseWhir.foldOne 19 u) (f,[])
+  let some (done,alphas) := scan (messages ++ sentinel) (gates ++ sentinel)
+      (commits ++ sentinel) (records ++ sentinel)
+    | throw (IO.userError "second round recorded folds")
+  let endPos := done.s.c
+  unless endPos.pos == 68898 && endPos.prior == 99 &&
+      endPos.tape == sentinel && endPos.calls == sentinel && endPos.reads == sentinel &&
+      endPos.actions == sentinel && done.z.length == 18 && done.entries.length == 329 &&
+      done.cap == direct.cap && alphas.length == 5 &&
+      (done.s.history.take 5).map (·.bits) == List.replicate 5 19 do
+    throw (IO.userError "second round fold cursor")
+  for j in [:5] do
+    if (scan (change messages (20*j)) gates commits records).isSome ||
+        (scan messages (change gates (31*j+12)) commits records).isSome ||
+        (scan messages gates (change commits (29*j+11)) records).isSome ||
+        (scan messages gates commits (change records (14*j+2))).isSome then
+      throw (IO.userError s!"edited fold {j}")
+  IO.println s!"PASS five recorded folds through 68898 and twenty edits, claim {(Ext.toList done.claim).map BitVec.toNat}"

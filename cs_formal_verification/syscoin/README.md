@@ -1579,6 +1579,55 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### From reference coset evaluations to the next five folds
+
+`NativeWorkAppDenseCosetChain.generated` starts with the registered job, the
+earlier GKR return and successful batch, first fold, outside and base
+query searches. It constructs the initial commitment from the same job.
+There is no input column oracle, base opening payload, claimed equality
+for the updated fold or successful verifier run among its hypotheses.
+
+* `DenseReference` evaluates each of the 32 physical columns over the
+  base field. At row `x` of coset `c` the first coordinate is
+  `g^(2*(2*x+c))` where `g = Whir.generator`, the square of the
+  configured root. Subsequent coordinates are successive squares.
+  The output is one canonical Montgomery word per entry.
+* `DenseAbscissa`, `DenseParity`, `DenseEncoded` and `DenseBaseEval`
+  give the two points for index `i` as `z = g^(2*i)` and `-z`.
+  The two rows in coset `i%2` are `i/2` and `i/2+2^23`. The dot
+  products and the verifier's inverse and half constants recover the
+  bound table at the 23 coordinates starting at `z²`. Every opening
+  error vanishes individually, including repeats and zero challenges.
+* `DenseBalance`, `DenseCarry` and `DenseHolds` account for the outside
+  value and prove the updated claim equals the evaluation with the
+  329 accumulated terms. The six transmitted words are read back
+  through the verifier's field decoder.
+* `DenseContinuation` and `DenseSequence` generate the quadratic
+  messages in order and run a concrete 19-bit work search for each.
+  `DenseUniform` and `DenseSplice` show that appending the future
+  verifier streams preserves the computed base result. Given five
+  successful steps of this generator, `DenseFive` and `DenseCosetChain`
+  prove the verifier reads the base update and five folds in sequence.
+  It consumes 100 additional proof words, advances the prior count to
+  99 and retains 329 terms with 18 variables. The final claim is for
+  the table folded at those five derived challenges.
+
+The existing `--base-storage` inspection also checks constant, linear,
+quadratic, cubic and complementary linear inputs at every draw and five
+boundary indices. It checks swapped offsets, zero and unit challenges.
+It replays the next five **recorded** messages with matching transcript
+actions, reads and requests through word 68,898 and rejects twenty
+single-word edits. This extends the earlier 68,798 **generated** words
+on the same standalone job. The three recordings share one input.
+
+The reference calculation does not establish correspondence with every
+Rust FFT or worker execution. The five new recorded messages have not
+been regenerated from the full production tables here. Later openings,
+coverage for arbitrary verifier acceptances, all-table execution,
+concrete hash and Fiat–Shamir comparisons, deployment correspondence and
+exception rates remain separate obligations. These results give no new
+production security level or work credit.
+
 #### Total base openings and the two CPU storage paths
 
 [Frontier](proofs/NativeWorkAppDenseFrontier.lean) tracks each pending
