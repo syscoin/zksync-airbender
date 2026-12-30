@@ -5549,6 +5549,33 @@ posting still has to agree with the causal one. External and earlier
 full visits, unaccounted tuples and unsupported histories still require
 coverage and numerical bounds.
 
+### Variable terminal widths and native WHIR arithmetic
+
+[TerminalCoverage](proofs/NativeWorkTerminalCoverage.lean) recovers
+the terminal cursor from the two multiproofs. If the path counts are
+`i` and `j`, the stream has `158573 + 8 * (i + j)` words and the
+delegation count is at `81369 + 8 * i`. The historical width of
+351,541 words cannot be inferred from singleton convergence. The full
+check keeps the independent reader and action logs, compares the
+submitted receipt to the registered output, and requires agreement
+between the final product and the last reserved layer. The dispatch
+frame alone lacks the product counts. This is a remaining evidence
+requirement. No historical record is accepted as a release by this
+change.
+
+[WhirArithmetic](proofs/NativeWorkWhirArithmetic.lean) proves the
+eight-position radix-16 calculation for every unsigned 32-bit exponent.
+It relates the later WHIR reader's two paired Horner evaluations to
+four sequential scalar updates in the decoded BabyBear extension.
+The theorem uses the challenge length derived from the reader walk.
+
+The [host tests](../../verifier_common/tests/native_whir.rs) compare
+the actual query tables and batched folds with the field power and
+scalar operations. Run `cargo test --locked -p verifier_common --test native_whir`
+from the repository root. The correspondence between compiled code
+and Lean, the provenance of challenges and the remaining soundness
+terms still require independent justification.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
