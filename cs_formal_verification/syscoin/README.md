@@ -4689,6 +4689,45 @@ The saved standalone prefix matched all 68,798 words. The independent
 evaluation file was absent, so this run returned 4. The separate
 worker replay and producer provenance remain distinct obligations.
 
+[CompressionOrder](proofs/NativeWorkCompressionOrder.lean) reconstructs
+the interleaving of commitments, work checks, draws and Merkle openings
+on a successful registered verifier run. The saved component consumed
+1,035 turns, 747 frames, 2,227 read words, 36 jobs and 77 timed advances.
+With 594 openings and 469 stack pops this totals 13,697 compression rows
+including the incoming seed. The 5 fresh advances are counted once.
+
+```sh
+lean -j1 -s524288 --run inspect_compression_order.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+This driver checks reconstructed rows and synthetic comparison boundaries.
+The separate action reader completed 27,257,264 worker observations,
+including 13,628,385 discarded candidates and 36 passing candidates.
+Neither result establishes physical compression provenance, speculative
+execution or the Rust order on rejected prefixes.
+
+[ReducedBank](proofs/NativeWorkReducedBank.lean) binds the four pinned
+setup caps to the 512-word bank prefix. It distinguishes the parent
+reader from the isolated application recording. The application exits at
+PC 1,165,380 and its saved proof begins with 0. The reduced parent needs
+PC 3,858,172 and first cap word 2,446,911,309. The original unrolled
+producer registration, bridge input and physical delivery remain required.
+The fresh path does not establish resumed execution.
+
+[FirstAdmission](proofs/NativeWorkFirstAdmission.lean) bounds the
+preselected source count by 2,916 for an admitted queue with one optional
+opening per request. A matched ticket has at most one entry. Unreadable
+openings still incur the missed-source obligation. Arbitrary alternative
+lists, independent registration and complete production capture are not
+established by admission.
+
+[MemoryReservation](proofs/NativeWorkMemoryReservation.lean) accounts for
+interrupted searches, unfinished launch batches and rejected attempts.
+The active eleven-component case reserves 108,343,098,657,308,934,144
+CPU debit units under the checked layout. The remaining allowance depends
+on the earlier reservations. Durable records, worker order and binding to
+the actual engine and memory book remain external.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
