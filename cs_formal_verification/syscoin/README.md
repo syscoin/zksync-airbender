@@ -1579,6 +1579,58 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Public choices from boot through a serial retry loop
+
+[DrawPosted](proofs/NativeWorkAppDenseDrawPosted.lean) discharges
+the first six worker choices and 24 ordinary choices from the correct
+first job and prefix shape. Only the subsequent posting obligation
+remains for that trace. [MixedRetry](proofs/NativeWorkAppDenseMixedRetry.lean)
+uses the public completion flag to retry on lane zero. It accounts for
+each low word and the full winning digest in order, including repeated
+inputs. The stopping nonce is absent from the controller.
+
+[DrawRetry](proofs/NativeWorkAppDenseDrawRetry.lean) combines the two
+parts in one run starting at boot. The next job can depend on the
+public replies so far. Its work width must be positive and at most 16.
+The equation assumes a serial job with a winner before the nonce limit.
+It neither models every parallel schedule nor promises a winner.
+
+[MixVolume](proofs/NativeWorkAppDenseMixVolume.lean) charges weighted
+counts of distinct ordinary addresses reached before the cutoff,
+including on unfinished runs. Overlap with already counted failures
+is removed from the exhaustion charge. The schedule excess and
+cached residual each enter once. The probability interpretation needs
+equal positive total masses and the stated allowance on the full
+experiment. It cannot be estimated from successful runs alone.
+
+[DrawPrefix](proofs/NativeWorkAppDenseDrawPrefix.lean) gives a
+sufficient prefix of the proof words for each ordinary request.
+For the same public history, input 23 needs only the first 7,290
+words. The subsequent batching seed uses 9,294 words, the same lookup
+digest and the same ordered earlier replies. An adaptive provider may
+supply the prefix at each step. Agreement with the actual producer
+on that prefix is a separate requirement.
+
+[QueryForecast](proofs/NativeWorkAppDenseQueryForecast.lean) locates
+the first four published worker digests before the fifth launch on a
+checked and posted prefix. Given the public view, product frame, first
+9,446 words and an agreed six-word message from those digests, the query
+seed and offer are independent of the later suffix. This identifies
+the data needed before a launch. It does not provide the production
+message function or justify the full posting premise. The generated caller preserves this offer for arbitrary later words
+once the outside call reaches the query launch. The fifth search uses
+21 work bits and the parallel path. The earlier three positive searches
+use 11, 7 and 11 bits on the serial path.
+
+[The executable regression](inspect_app_draw_boot.lean) reconstructs
+the request order separately from the controller, using absolute tape
+offsets. With the supplemental modules on `LEAN_PATH`, run
+`lean -j1 -s524288 -DwarningAsError=true --run inspect_app_draw_boot.lean`.
+It checks 31 prefix lengths on each of eight synthetic tables, including
+repeated inputs and delayed disclosures. A deliberately premature read
+changes the observations on four of the eight tables. The tape and
+continuation here are independent test inputs.
+
 #### Checking the first 31 draws after the query work
 
 [DrawSlices](proofs/NativeWorkAppDenseDrawSlices.lean) locates the
@@ -3966,6 +4018,41 @@ and a limit of 677,130 failed. The general refinement proofs are checked
 by the kernel. The concrete run is an executable Lean evaluation.
 Application to a deployment requires the actual image, tape, batch
 and their authenticated relationship to the accepted proof.
+
+[ReceiptCoverage](proofs/NativeWorkReceiptCoverage.lean) combines
+checked guest executions with two sets of possible return errors. One
+set covers missing replays. The other covers differences from successful
+replays. Intersect both sets with the original population and the actual
+returns, then take their union. An index in both sets is charged once.
+Two indices returning the same bytes remain distinct.
+
+Let `N` be the size of the original nonempty population, including
+abandoned attempts. Let `E` bound the size of this union. For each of
+the three outside tag counts take a uniform upper bound, divide by
+32,768 and round up separately. Write `B` for the sum of these three
+integers. The sufficient test for the shared allowance is
+
+```text
+B * N + E * 2^209 ≤ 30084127145704030207 * N
+```
+
+With the actual maxima and actual mismatching return indices this
+test is exact. For one such index in 2^144 it fails even at zero
+outside cost. At 2^145 the largest outside cost for one is
+11,637,383,071,994,478,591. These are arithmetic boundaries.
+They supply neither the distribution nor a count for any release.
+
+The combined receipt theorem needs the guest certificates, joined
+execution evidence and a residual bound for every index. It also needs
+the two return coverage proofs and numerical estimates above.
+
+[HashComparison](proofs/NativeWorkHashComparison.lean) treats the
+separate general comparison in `Concrete.blake_units`. Its cut is a count
+of chronological digest requests. A repeat reuses the same table entry.
+The proof sums changes to the same final decision in both directions
+and rounds only after combining them. The resulting bound assumes
+`StepBounds` for each transition and a bound on the sum of the charges.
+It gives no concrete rate for BLAKE2s by itself.
 
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
