@@ -1,5 +1,6 @@
 //! Construct the standard layers without importing a proof. Fold the
 //! original child values, preserving each occurrence in compiler order.
+mod first_fold;
 use super::*;
 
 type Windows = [E; 16];
@@ -153,6 +154,7 @@ pub(super) fn extend(
     tops: &[u32],
     e: &[E; 7],
     worker: &Worker,
+    fold: bool,
 ) {
     assert_eq!(a.point.len(), 24);
     let bottom = windows(cols, tops, e);
@@ -173,6 +175,7 @@ pub(super) fn extend(
     for (target, col) in packet[..32].iter_mut().zip(cols) {
         *target = physical(col, &w);
     }
+    drop(w);
     packet[32] = linear(&a.point[..14], 2);
     packet[33] = linear(&a.point[14..], 0);
     assert_eq!(expanded(&packet, tops, e), factors);
@@ -188,6 +191,9 @@ pub(super) fn extend(
     flatten_field_els_into::<F, E>(&draw, &mut words);
     save("gamma.le32", &words);
     println!("PASS standard 8 to 34 at word 9294, batch nonce {nonce}");
+    if fold {
+        first_fold::extend(a, proof, cols, &packet, draw[0], worker);
+    }
 }
 
 #[test]

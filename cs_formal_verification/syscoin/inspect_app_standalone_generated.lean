@@ -1,7 +1,8 @@
-import NativeWorkAppDenseLaunch
+import NativeWorkAppDenseParabola
 
 /-! Check the generated standalone GKR body against the verifier and the
-recorded requests, then recover the batch work and challenge. -/
+recorded requests. Rebuild the first WHIR message from the exported
+suffix evaluations and compare the fold with the production kernel. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
 open Emission.CommitmentBook
 open Ledger.NativeAdaptiveOracle.Blocks.Concrete
@@ -29,7 +30,8 @@ private def winner (r : Result) : IO (Nat × Words) := do
   return (n,ds)
 
 def main (args : List String) : IO Unit := do
-  let [a,b,t,g] := args | throw (IO.userError "expected application, reduced products, component and generated prefix")
+  let checkFold := args.head? == some "--first-fold"
+  let [a,b,t,g] := (if checkFold then args.drop 1 else args) | throw (IO.userError "expected application, reduced products, component and generated prefix")
   let app : System.FilePath := a
   let generated : System.FilePath := g
   let dir : System.FilePath := t
@@ -84,3 +86,53 @@ def main (args : List String) : IO Unit := do
     if (verify (bodyWords.set i ((bodyWords[i]?.getD 0) ^^^ 1))).isSome then
       throw (IO.userError s!"accepted altered transcript at {i}")
   IO.println "PASS nine altered packets rejected under the fixed recorded requests and actions"
+
+  unless checkFold do return
+  let full ← readWords (generated/"folded.le32") 9316
+  let point ← readWords (generated/"fold-point.le32") 144
+  let input ← readWords (generated/"fold-input.le32") 36
+  let output ← readWords (generated/"fold-output.le32") 18
+  let mid ← readWords (generated/"fold-seed.le32") 8
+  let digest2 ← readWords (generated/"fold-digest.le32") 8
+  let z :: zs := w.z | throw (IO.userError "empty point")
+  let h := App.DenseParabola.coeff (Ext.get input 0) (Ext.get input 1) z w.scale
+  let msg := App.DenseParabola.packet h
+  unless full.take 9296 == sent && point == App.DensePackets.pack w.z &&
+      zs.length == 23 && w.entries.isEmpty && Ext.equal w.scale Ext.one &&
+      Ext.equal (Ext.get input 2) w.claim && (full.drop 9296).take 18 == msg do
+    throw (IO.userError "fold input, point or evaluated endpoints")
+  let seed := Blake.hashes.chain w.s.seed msg
+  unless List.ofFn seed == mid do throw (IO.userError "fold seed")
+  let work := App.DenseJournal.search ⟨seed,7⟩ concrete
+  let (k,dd) ← winner work.value
+  let lo := App.DenseDispatch.low k
+  let hi := App.DenseDispatch.high k
+  unless full == sent ++ msg ++ [lo,hi] && dd == digest2 && work.log.length == k+2 do
+    throw (IO.userError "fold work")
+  let words := full.drop 9296
+  let req := (calls.drop 4788).take 14
+  let rd := (reads.drop (entry.length+548)).take 31
+  let act := (actions.drop 16944).take 29
+  let run := fun xs cs rs acts => App.DenseWhir.foldOne 7
+    ({w with s := {w.s with c := {w.s.c with tape := xs,calls := cs,reads := rs,actions := acts}}},[])
+  let some (next,[alpha]) := run words req rd act | throw (IO.userError "fold verifier")
+  let cp := next.s.c
+  unless cp.pos == 9316 && cp.prior == 54 && cp.reads.isEmpty && cp.tape.isEmpty &&
+      cp.calls.isEmpty && cp.actions.isEmpty && next.z.length == 23 &&
+      List.ofFn next.s.seed == dd && Ext.equal alpha (Ext.get output 0) &&
+      Ext.equal next.claim (Ext.get output 1) && Ext.equal next.claim (Ext.mul next.scale (Ext.get output 2)) do
+    throw (IO.userError "fold result")
+  let half := Whir.half
+  unless Ext.equal (Ext.add half half) Ext.one do throw (IO.userError "midpoint encoding")
+  for (j,x) in [(3,Ext.zero),(4,Ext.one),(5,half)] do
+    unless Ext.equal (Ext.horner (Ext.group 3 msg) x) (Ext.get input j) do
+      throw (IO.userError s!"three-point CPU check {j}")
+  IO.println s!"PASS 9316 words, {k+1} fold probes, 23 coordinates remain, CPU values at zero, one and half"
+  for i in [0,6,12,17,18,19] do
+    if (run (words.set i ((words[i]?.getD 0) ^^^ 1)) req rd act).isSome then
+      throw (IO.userError "altered fold words")
+  if (run words (req.take 13) rd act).isSome || (run words req (rd.take 30) act).isSome ||
+      (run words req rd (act.take 28)).isSome || (run (words.take 19) req rd act).isSome then
+    throw (IO.userError "truncated fold stream")
+  IO.println "PASS six fold word changes and four truncated streams rejected under fixed records"
+  unless saved.take 9316 == full do throw (IO.userError "captured fold differs")

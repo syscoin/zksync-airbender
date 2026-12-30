@@ -2638,6 +2638,15 @@
     "width",
     "recover"
   ],
+  "NativeWorkAppDenseConnection": [
+    "from_worker",
+    "nonempty",
+    "exact_fold",
+    "inserted",
+    "cursor",
+    "complete",
+    "emitted"
+  ],
   "NativeWorkAppDenseControl": [
     "admitted",
     "matched",
@@ -2800,6 +2809,17 @@
     "draws",
     "stream"
   ],
+  "NativeWorkAppDenseHarvest": [
+    "prior",
+    "seed",
+    "result",
+    "computed",
+    "outcome",
+    "count",
+    "returned",
+    "exhausted",
+    "concrete_return"
+  ],
   "NativeWorkAppDenseHeader": [
     "decode",
     "read",
@@ -2822,6 +2842,16 @@
     "packet4",
     "packet8",
     "packet34"
+  ],
+  "NativeWorkAppDenseInsertion": [
+    "gate",
+    "absorb",
+    "record_size",
+    "recorded",
+    "read_back",
+    "read_fold",
+    "round_trip",
+    "carry"
   ],
   "NativeWorkAppDenseJoint": [
     "addresses",
@@ -2901,6 +2931,12 @@
     "occurrence",
     "joined"
   ],
+  "NativeWorkAppDenseMidpoint": [
+    "half",
+    "sample",
+    "recover",
+    "determined"
+  ],
   "NativeWorkAppDenseMinimum": [
     "bound",
     "monotone",
@@ -2919,6 +2955,13 @@
     "first",
     "unique",
     "policy_independent"
+  ],
+  "NativeWorkAppDenseMixing": [
+    "value",
+    "exchange",
+    "generated",
+    "truth",
+    "issued"
   ],
   "NativeWorkAppDenseMoments": [
     "mixed",
@@ -2945,6 +2988,13 @@
     "stream",
     "batch"
   ],
+  "NativeWorkAppDenseOpening": [
+    "from_signal",
+    "verify",
+    "suffix",
+    "valid",
+    "consistent"
+  ],
   "NativeWorkAppDenseOrdered": [
     "start",
     "only",
@@ -2970,6 +3020,21 @@
     "group",
     "offer",
     "opens"
+  ],
+  "NativeWorkAppDenseParabola": [
+    "packet_value",
+    "add",
+    "single",
+    "square_list",
+    "contributions",
+    "generated",
+    "folded",
+    "size",
+    "limbs",
+    "reduced",
+    "guard_iff",
+    "accepts",
+    "carried"
   ],
   "NativeWorkAppDensePassage": [
     "extend",
@@ -3012,6 +3077,15 @@
     "execution",
     "start_iff",
     "actual"
+  ],
+  "NativeWorkAppDenseProposal": [
+    "checked",
+    "all_tables",
+    "width",
+    "stopped",
+    "exhausted",
+    "issued",
+    "size"
   ],
   "NativeWorkAppDensePump": [
     "simulation",

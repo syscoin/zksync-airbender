@@ -188,16 +188,28 @@ fn controls() {
 #[test]
 #[ignore = "requires registered columns and a dedicated CPU host"]
 fn produce() {
-    rebuild(false)
+    rebuild(Through::Products)
 }
 
 #[test]
 #[ignore = "requires registered columns and a dedicated CPU host"]
 fn through_batch() {
-    rebuild(true)
+    rebuild(Through::Batch)
 }
 
-fn rebuild(standards: bool) {
+#[test]
+#[ignore = "requires registered columns and a dedicated CPU host"]
+fn through_first_fold() {
+    rebuild(Through::Fold)
+}
+
+enum Through {
+    Products,
+    Batch,
+    Fold,
+}
+
+fn rebuild(end: Through) {
     let dir = path("FF09_CAUSAL_DIR");
     assert!(dir.is_absolute());
     fs::create_dir(&dir).unwrap();
@@ -289,9 +301,17 @@ fn rebuild(standards: bool) {
     assert_eq!(proof.len(), 7290);
     save("prefix.le32", &proof);
     save("seed.le32", &a.seed.0);
-    if standards {
+    if !matches!(end, Through::Products) {
         drop(storage);
-        standard::extend(a, &mut proof, &cols, top, &e, &worker);
+        standard::extend(
+            a,
+            &mut proof,
+            &cols,
+            top,
+            &e,
+            &worker,
+            matches!(end, Through::Fold),
+        );
     }
     save("complete", &[]);
 }

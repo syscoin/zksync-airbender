@@ -1579,6 +1579,66 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Generating and reading the first WHIR fold
+
+[Mixing](proofs/NativeWorkAppDenseMixing.lean) distributes the weighted
+claim over the 32 physical columns, for any batch challenge.
+[Parabola](proofs/NativeWorkAppDenseParabola.lean) constructs the
+three constant-first coefficients from the two suffix interpolations.
+The same formula treats every additional point independently and
+retains duplicates. [Midpoint](proofs/NativeWorkAppDenseMidpoint.lean)
+proves the native Montgomery encoding of one half and recovers the
+quadratic from samples at zero, one and one half.
+
+[Harvest](proofs/NativeWorkAppDenseHarvest.lean) obtains the digest
+and winner from the serial worker's public signals. It counts the
+failed probes, winning probe and final digest read. Exhaustion has
+no winning digest. [Proposal](proofs/NativeWorkAppDenseProposal.lean)
+executes the GKR producer, batch and first fold search on one ordinary
+table with fixed seeded chaining. Its all-table conservation result
+includes early stops. After a batch win, the 18-word message is fixed
+before the 7-bit work search starts. An exhausted fold search leaves
+9,314 words and retains its observations.
+
+[Opening](proofs/NativeWorkAppDenseOpening.lean) starts from the
+generated GKR layer at word 9,294. [Insertion](proofs/NativeWorkAppDenseInsertion.lean)
+constructs the claim, commitment and work records with arbitrary
+suffixes. [Connection](proofs/NativeWorkAppDenseConnection.lean)
+proves that on the concrete hash path, for valid top words and lead
+length, a completed GKR run and both successful searches, the batch
+and fold readers accept the generated continuation. The resulting
+claim equals the interpolation on the folded table with its updated
+scale. The first fold leaves 23 coordinates, proof position 9,316
+and read count 54. The continuation theorem constructs its own
+records. The executable comparison below uses the recorded ones.
+
+Use the same registered inputs as the batch reconstruction and a
+fresh absolute `FF09_CAUSAL_DIR` on a CPU host. The test generates
+the prefix before comparing with the saved component.
+
+```sh
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::causal::through_first_fold -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 37264 "$FF09_CAUSAL_DIR/folded.le32" "$FF09_STANDALONE/proof.le32"
+cd cs_formal_verification/lean
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean --first-fold \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+For the registered family 255 run the CPU kernel agreed at all three
+samples and the regenerated fold nonce was 159. Lean used the Rust
+suffix evaluations, recovered the packet, ran the serial search and
+checked the emitted claim and folded evaluation. Six word changes and
+four truncated streams failed under the original records. Three
+recordings of this same input agreed through word 9,316.
+
+The physical job and external challenges remain inputs. These checks
+do not establish general Rust or GPU equivalence, generation of the
+next commitment or subsequent WHIR messages, or a bound on accepting
+a false statement. The all-table model fixes the seeded function.
+The remaining hash comparisons, deployment correspondence and
+quantitative exception accounting are separate obligations.
+
 #### Generating the standard layers and launching batching
 
 [Vectors](proofs/NativeWorkAppDenseVectors.lean) aggregates the two
