@@ -1,5 +1,6 @@
 //! Test-only replay of the Ext6 pairwise reduction. The inputs below
 //! are reconstructed rows, not polynomials taken from a proof.
+mod batched;
 use super::forward::forward_pairwise_specialized;
 use crate::allocation_pool::GenericAllocationPool;
 use crate::gkr::prover::{
@@ -372,6 +373,16 @@ fn ordered_intervals() {
 #[test]
 #[ignore = "requires the private column capture and checked layout"]
 fn app_memory() {
+    replay_capture(false)
+}
+
+#[test]
+#[ignore = "requires the private column capture and full-height storage"]
+fn app_columns() {
+    replay_capture(true)
+}
+
+fn replay_capture(batched: bool) {
     let worker = Worker::new_with_num_threads(2);
     let src = fs::read_to_string(path("FF09_LAYOUT")).unwrap();
     let mut lines = src.lines();
@@ -402,22 +413,35 @@ fn app_memory() {
         let circuit = load_circuit(i, height);
         assert_eq!(size, circuit.memory_layout.total_width);
         let queries = relations(&circuit, width);
+        let (tops, body) = if tag == 255 {
+            (&owner[111..119], &words[149..])
+        } else {
+            (&[][..], &words[141..])
+        };
+        let cols = columns(body, height, size);
         let sides = if tag == 255 {
             assert_eq!(&words[11..13], &[u32::MAX, 0]);
             assert_eq!(&words[141..149], &owner[111..119]);
-            dense(&columns(&words[149..], height, size), &owner[111..119], &e)
+            dense(&cols, tops, &e)
         } else {
             let forms: Vec<_> = (0..2 * width)
                 .map(|j| Form::read(lines.next().unwrap(), tag, j))
                 .collect();
             ordinary(
-                &columns(&words[141..], height, size),
+                &cols,
                 words[11] as usize,
                 words[12] as usize,
                 &forms,
                 &e,
                 &queries,
             )
+        };
+        let sides = if batched {
+            let result = batched::replay(&circuit, &cols, tops, &e, sides, &worker);
+            println!("PASS projected CPU columns family {tag}, {height} rows on each side");
+            result
+        } else {
+            sides
         };
         for rows in sides {
             for result in reduce(rows, &worker) {

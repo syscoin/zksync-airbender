@@ -78,7 +78,7 @@ theorem reduced_trace (ok : Masks.capture ws tops d = true)
   rw [(Products.correspondence ok e safe wr).2]
   simp only [table16,reduce_total]
 
-private theorem model_one : Host.Tower.decode Ext.one = 1 := by
+theorem model_one : Host.Tower.decode Ext.one = 1 := by
   have h : (Ext.R : F) = Native.R := (cast_limb (2^32)).trans (by rfl)
   unfold Host.Tower.decode Ext.fst2 Ext.snd2 Ext.trd2 Ext.one
   rw [Ext.packed_raw]
@@ -128,7 +128,7 @@ private theorem triple_sub (a b c d e f : K) :
   simp only [Native.triple_eq,map_sub]
   ring
 
-private theorem model_add (x y : Ext.Elem) : Host.Tower.decode (Ext.add x y) = Host.Tower.decode x + Host.Tower.decode y := by
+theorem model_add (x y : Ext.Elem) : Host.Tower.decode (Ext.add x y) = Host.Tower.decode x + Host.Tower.decode y := by
   unfold Host.Tower.decode Ext.fst2 Ext.snd2 Ext.trd2 Ext.add
   rw [Ext.packed_raw]
   simp only [Host.Tower.norm,Host.Tower.interp,Ext.limb_val,cast_limb,Nat.cast_add,add_mul,Host.Tower.pair_add,triple_add]
@@ -143,7 +143,7 @@ private theorem model_sub (x y : Ext.Elem) : Host.Tower.decode (Ext.sub x y) = H
   rw [Ext.packed_raw]
   simp only [Host.Tower.norm,Host.Tower.interp,Ext.limb_val,cast_limb,cast_diff,sub_mul,Host.Tower.pair_sub,triple_sub]
 
-private theorem model_zero : Host.Tower.decode Ext.zero = 0 := by
+theorem model_zero : Host.Tower.decode Ext.zero = 0 := by
   unfold Host.Tower.decode Ext.fst2 Ext.snd2 Ext.trd2 Ext.zero
   rw [Ext.packed_raw]
   simp [Host.Tower.norm,Host.Tower.interp,Native.triple_eq,Native.pair_eq]
@@ -412,6 +412,9 @@ end
 #print axioms total_value
 #print axioms terminal_value
 #print axioms transport
+#print axioms model_one
+#print axioms model_zero
+#print axioms model_add
 #print axioms consume_trace
 #print axioms consume
 #print axioms at_slot

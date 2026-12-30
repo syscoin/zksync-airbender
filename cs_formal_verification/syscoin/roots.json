@@ -2575,6 +2575,9 @@
     "total_value",
     "terminal_value",
     "transport",
+    "model_one",
+    "model_zero",
+    "model_add",
     "consume_trace",
     "consume",
     "at_slot",
@@ -2616,6 +2619,23 @@
     "across_tables",
     "causal_iff",
     "hidden_choice"
+  ],
+  "NativeWorkAppWeighted": [
+    "first_round",
+    "dense_pair",
+    "pair",
+    "combine",
+    "component",
+    "depths",
+    "weighted_step",
+    "basis_claim",
+    "select",
+    "positions",
+    "vertices",
+    "coefficients",
+    "pair_weights",
+    "finite",
+    "bound"
   ],
   "NativeWorkAppWitness": [
     "caller",

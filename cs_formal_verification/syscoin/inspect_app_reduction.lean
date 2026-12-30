@@ -1,4 +1,4 @@
-import NativeWorkAppReduction
+import NativeWorkAppWeighted
 
 /-! Consume the two memory slices only, in application family order.
 The controls use independent test frames for the full-width checker. -/
@@ -15,10 +15,16 @@ private def readWords (file : System.FilePath) (n : Nat) : IO Words := do
   let some ws := NC4.Sparse.wordsOf (ArchiveReader.bytes raw) | throw (IO.userError "alignment")
   return ws
 
+private def inspectBasis (v : Words) (wr : Bool) : IO Unit := do
+  for j in List.finRange 16 do
+    unless Ext.equal (claim v wr (App.Weighted.basis j)) (element v wr j) do
+      throw (IO.userError "incorrect basis selection")
+
 private def controls : IO Unit := do
   for i in List.finRange 11 do
     let v : Words := (List.range (96 * width i)).map fun k => BitVec.ofNat 32 (k+1)
     for wr in [false,true] do
+      inspectBasis v wr
       let j := if wr then 96 else 0
       let ref := fun q : Fin 16 => Ext.packed fun c => BitVec.ofNat 32 (j+6*q.val+c.val+1)
       unless check v i wr ref do throw (IO.userError "valid frame")
@@ -40,12 +46,16 @@ def main (args : List String) : IO Unit := do
   let e ← readWords (System.FilePath.mk dir / "challenges.le32") 42
   let all ← readWords prod (192*11)
   let blocks := fun i : App.Cells.Slot => (all.drop (192*i.val)).take 192
+  for i in List.finRange 11 do
+    for wr in [false,true] do
+      inspectBasis (blocks i) wr
+  IO.println "PASS all 352 basis selections on the supplied memory slices"
   unless balance e blocks do throw (IO.userError "unequal memory products")
-  IO.println "PASS 352 reconstructed inputs to two aggregate products including register and PC factors"
+  IO.println "PASS 352 memory inputs to two aggregate products including register and PC factors"
   for i in List.finRange 11 do
     for k in [0,96] do
       let edit := fun j => if j == i then
         (blocks j).set (k+95) (if (blocks j)[k+95]? == some 0 then 1 else 0)
         else blocks j
       if balance e edit then throw (IO.userError "accepted altered product")
-  IO.println "PASS rejected last-limb edits in each of 22 reconstructed slices"
+  IO.println "PASS rejected last-limb edits in each of 22 memory slices"

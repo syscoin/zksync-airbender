@@ -1133,6 +1133,61 @@ The production query functions receive individual rows in this test.
 This checks their values. It leaves full-column producer execution,
 memory placement, scheduling and linkage to a proof open.
 
+#### Full-height CPU memory columns and the initial weighted sum
+
+The [batched test](../../prover/src/gkr/prover/dimension_reduction/app_reduction/batched.rs)
+takes the backward dependencies of the two memory outputs, retaining
+original gates, operand order, cache addresses, masks and physical
+destinations. It checks that every required gate appears once and
+that retained descriptors occur in the original order. Standalone
+initializations and teardowns use the production virtual address
+columns. The test checks both limbs against the row number at every
+position. The compiler path check above independently follows ordered
+operand occurrences, including repeats.
+
+Run the projection controls without private data and then use the same
+environment as the scalar test above. Use a fresh output file for the
+full-height replay. The recorded run used about 8.7 GiB peak RSS.
+
+```sh
+cargo test --locked -p prover --lib app_reduction::batched::
+export FF09_PRODUCTS="$FF09_COLUMN_OUTPUT/batched.le32"
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::app_columns -- --exact --ignored --nocapture --test-threads=1
+cmp "$FF09_COLUMN_OUTPUT/products.le32" "$FF09_PRODUCTS"
+cd cs_formal_verification/lean
+lean --run ../syscoin/inspect_app_reduction.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS"
+```
+
+The replay calls the production CPU `evaluate_layer` at the original
+trace heights. On the registered capture, all 245,366,784 values of
+the two output columns across eleven families, including padding,
+matched the scalar reference. The reducer consumed copies of these
+physical outputs. The 352 resulting values were byte-identical to
+the previous run. Removing a producer, duplicating a destination and
+swapping unequal operand addresses were rejected by structural checks.
+
+[NativeWorkAppWeighted](proofs/NativeWorkAppWeighted.lean) connects
+the checked 16-entry dots to `NativeSampler.Layer.weighted` and the
+same `Local.correct` used in the GKR discrepancy proof.
+
+* `basis_claim` proves that each of the 16 Boolean points selects the
+  expected value in a slice. The inspector checks every selection. These
+  test points are separate from the actual Fiat–Shamir draws.
+* `weighted_step` interpolates the children separately and multiplies
+  them on Boolean vertices in the sum. `component` applies the identity
+  at the top of the reduction for every four-coordinate field point.
+* `pair` proves the memory contribution in read-then-write Horner order
+  for every batching scalar. This accounts for all explicit claims of
+  the standalone family, which has width two. Wider families also have
+  lookup claims. `first_round` supplies the reference cubic and its
+  evaluation after any first challenge, including a zero equality factor.
+
+The test omits unrelated gates and does not show that their execution
+preserves the observed storage. It exercises one capture. The Lean
+results still require matching rows and checked slices. They do not
+authenticate a proof, identify an actual challenge or establish that
+a transmitted polynomial agrees with the reference.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
