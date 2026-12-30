@@ -4946,6 +4946,74 @@ recursion identity begins with `ff09ebc1`. The release identity begins
 with `5a752aa7`. The test supplies no release acceptance, full node build
 or deployment correspondence.
 
+[ReducedSource](proofs/NativeWorkReducedSource.lean) reconstructs the 192
+evaluation words for an Unrolled Reduced initialization and teardown job
+from the independent column stream. It checks the registered binary,
+sequence, prior cap and external challenges before comparing the product
+words with the parent slice. The verifier logs remain separate inputs.
+The source format has 32 columns, 2^24 rows and 4096-row tiles. Each
+indexed stripe encodes one constant or exactly 4096 raw residues. A
+missing, misordered or incomplete file cannot count as success.
+
+In a disposable checkout, apply the [parent](parent_capture_test.patch)
+and [source](reduced_source_test.patch) test patches in that order. Run
+these commands from the repository root.
+
+```sh
+git apply --check cs_formal_verification/syscoin/parent_capture_test.patch
+git apply cs_formal_verification/syscoin/parent_capture_test.patch
+git apply --check cs_formal_verification/syscoin/reduced_source_test.patch
+git apply cs_formal_verification/syscoin/reduced_source_test.patch
+export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_OPT_LEVEL=2 CARGO_PROFILE_TEST_DEBUG=0
+cargo test --locked --offline -p cpu_execution_prover --features ff09-it-test --lib ff09_it::tests:: -- --test-threads=1
+cargo test --locked --offline -p prover_pipeline --features ff09-it-test --lib ff09_parent::framing_ -- --test-threads=1
+```
+
+The two source tests and both parent regressions passed. No fresh
+parent dispatch or offline reference run took place. A real capture
+requires the original 5757 input, an unused reserved scope and enough
+space for all audit records. The added source streams alone can take
+17,188,264,000 bytes for eight jobs. The recorder can affect worker
+timing. Keep unfinished attempts and their reservations. This does not
+prove the recorded columns generated the registered commitment.
+
+[AppDenseCallerCharge](proofs/NativeWorkAppDenseCallerCharge.lean)
+compares distinct exposed cells from the caller through the sixth launch
+with the worker and timed draw files. A repeated probe exposes only its
+observed word until the full read. Ordering and origin still need their
+own evidence. For n ≤ 2916 entries and N original tables, an additional
+K tables outside the charged union fit this allowance when
+K × 2^256 ≤ (2^47 − 1485n − 2) × N. The count of such tables is an open
+premise. Neither a successful replay nor the count of distinct cells
+supplies that bound.
+
+[check_release_profile.py](check_release_profile.py) checks the pinned
+Era deployment script and configuration against the qualification JSON,
+release guest binary and text, and the Lean recursion identity, adapter
+runtime digest and verification key. Use an Era source checkout at
+`03ddca0860f8f40ffb3d527ec829ecce1b23354f` and the guest directory
+containing `app.bin` and `app.text`.
+
+```sh
+python3 -IB cs_formal_verification/syscoin/check_release_profile.py "$ERA_ROOT" "$FF09_APP_GUEST"
+```
+
+The server checked the 15 fields with the fe795895 guest. An altered
+qualification file and a truncated guest text each failed. The release
+profile names Airbender e39610a6. These are offline source and file
+checks. Live deployment, the selected code and receipt still require
+separate observations.
+
+[FirstAdaptive](proofs/NativeWorkFirstAdaptive.lean) treats one registered
+application memory search followed by the public caller. For this route
+in the ideal table model, the union of tests over continuations agreeing
+on the exposed prefix has at most 729 elements. A stopped caller has no
+eligible continuation. The bound charges earlier exposures and keeps
+missed and remaining events explicit. The owner route needs the actual
+input width and an independently selected policy. The 7,829 poll
+disagreement remains. This gives no whole-protocol comparison rate for
+the fixed hash.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
