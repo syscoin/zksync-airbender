@@ -1257,6 +1257,73 @@ receipt checks, work histories, protocol soundness, and the concrete
 hash and Fiat–Shamir assumptions. This result does not establish
 a deployment security level.
 
+#### Standalone GKR terminal equations and WHIR replay
+
+[NativeWorkAppDenseWhir](proofs/NativeWorkAppDenseWhir.lean) extends
+the preceding prefix checker. It checks the generated standard-layer
+products, RAM factors, and virtual low and high address evaluations.
+Only the 32 committed memory columns enter the WHIR batch. The two
+virtual address values are checked at the GKR point.
+
+The [full inspector](inspect_app_standalone_whir.lean) starts from the
+same owner, CPU memory work and reference frame. It checks the batching
+nonce, all 23 quadratic sumcheck requests and the six rounds of openings.
+For each round it rebuilds the draw blocks, extracts query bits after
+the work word and sorts by the coset tree index. Duplicate queries
+retain their individual coefficients. The first three rounds share
+Merkle paths. The last three consume individual paths. The checker
+compares each path to the preceding cap. It uses all 576 prior query
+and out-of-domain terms in the final constraint and checks every final
+fold against the two monomial coefficients.
+
+| Round | Fold steps | Queries | Proof cursor after round | Reader count |
+| --- | ---: | ---: | ---: | ---: |
+| Initial | 1 | 328 | 68,798 | 89 |
+| Internal 1 | 5 | 150 | 112,268 | 115 |
+| Internal 2 | 5 | 38 | 124,298 | 133 |
+| Internal 3 | 5 | 30 | 133,656 | 150 |
+| Internal 4 | 4 | 25 | 138,674 | 164 |
+| Final | 3 | 23 | 141,692 | 173 |
+
+On the registered captures the Lean program consumed the entire
+component, 365 requests, 173 reads and 747 transcript actions. It
+checked the 36 work verifications against the prover's ordered starts
+and reports. It rejected edits to the last proof word, the last
+action or draw and altered virtual limbs, requests and opening data.
+Use the same private directories and Lean environment as above.
+
+```sh
+cd cs_formal_verification/lean
+lean --run ../syscoin/inspect_app_standalone_whir.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+python3 -B ../syscoin/check_standalone_work.py "$FF09_STANDALONE"
+```
+
+The [independent Python check](check_standalone_work.py) streams
+the entire worker log. It uses the deterministic CPU schedule with
+two configured cores, including the serial path for widths up to 16.
+It recomputes the first hash word of every candidate and the full
+finalization digests using Python's BLAKE2s. Completion tickets are
+absolute across launches. All three recorded runs passed, including
+the 13,497,349-candidate run with 13,497,313 discarded candidates.
+This is executable evidence about the work log. The Lean checker
+consumes the starts and events, not the full per-probe stream.
+
+**Proof scope.** The kernel checks theorems about the checker.
+`from_owner` binds accepted inputs to the external memory challenges.
+`coverage` relates the standalone prefix, final cursors, generated
+width sequence and each verifier occurrence to its two prover events.
+`commit_words`, `work_step` and `quadratic_step` identify the inputs
+and transitions. `order_preserved` retains query multiplicity and
+`fold_equation` gives the terminal constraint for a successful final step.
+
+Running the executable Lean program on private files is separate from
+kernel reduction of those files. This evidence covers one standalone
+family and one registered application input. The same proof was
+reproduced across the runs. General Rust correspondence, the ten
+other component proofs, the combined permutation and receipt decision,
+adaptive work coverage, protocol soundness and concrete hash assumptions
+remain open. These checks leave the modeled budget unchanged.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the

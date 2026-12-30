@@ -639,6 +639,74 @@ def extract(dest):
     check_layout(data)
 
 
+def check_standalone_tail(source, ordered):
+    """Check the gate indices, two virtual columns and all six query geometries."""
+    base = "verifier/src/generated/inits_and_teardowns/native140/"
+    gkr = source(base + "gkr.rs")
+    low = gkr.partition("unsafe fn layer_0_final_step_accumulator")[2].partition(
+        "unsafe fn layer_1_compute_claim")[0]
+    halves = re.split(r"let mut (?:lhs|rhs) = \{", low)[1:]
+    require(len(halves) == 16, "standalone factor count")
+    for j, half in enumerate(halves):
+        bank = 6 - 2*(j//4) + j % 2
+        mem = [4*bank + n for n in (2, 3, 0, 1)] if j % 4 < 2 else []
+        indices = [int(x) for x in re.findall(r"evals.get_unchecked\((\d+)usize\)", half)]
+        coeffs = [int(x) for x in re.findall(r"linearization_challenges\[(\d+)usize\]", half)]
+        require(indices == [32, 33] + mem and coeffs == list(range(2 + len(mem))),
+                f"standalone linearization {j}")
+        ordered(half, f"standalone window {j}", "permutation_argument_additive_part",
+                "from_reduced_raw_repr(268435454u32)",
+                f"inits_and_teardowns_top_bits[{bank}usize] << address_high_bits_shift")
+    pairs = re.findall(r"SimpleGateType::Product, \[(\d+)usize, (\d+)usize, 0usize, 0usize\]", gkr)
+    require([(int(a), int(b)) for a, b in pairs] ==
+            [(1, 3), (5, 7), (0, 2), (4, 6), (0, 1), (2, 3)], "standalone products")
+    ordered(gkr, "virtual setup", "fn check_virtual_setup_inits_and_teardowns",
+            "while wb < 2usize", "while k < 14usize", "pt.get_unchecked(k)",
+            "while k < 24usize - 14usize", "pt.get_unchecked(14usize + k)",
+            "low_eval != *state.prev_claims.get_unchecked(32usize)",
+            "high_eval != *state.prev_claims.get_unchecked(33usize)",
+            "let address_high_bits_shift: u32 = 10u32;")
+    constants = source(base + "constants.rs")
+    whir = source(base + "whir.rs")
+
+    def array(text, key):
+        rows = re.findall(r"const " + key + r": \[[^=]+\] = \[([^\]]+)\];", text)
+        require(len(rows) == 1, "standalone array " + key)
+        return [int(x) for x in re.findall(r"(\d+)(?:usize|u32)", rows[0])]
+
+    def size(key):
+        rows = re.findall(r"const " + key + r": usize = (\d+)usize;", whir)
+        require(len(rows) == 1, "standalone size " + key)
+        return int(rows[0])
+
+    def all_rounds(key):
+        return [size("INITIAL_"+key), *array(whir, "INTERNAL_"+key), size("FINAL_"+key)]
+
+    bits = all_rounds("QUERY_INDEX_BITS")
+    domains = all_rounds("RS_DOMAIN_LOG2")
+    draws = all_rounds("DRAW_WORDS")
+    cosets = [size("NUM_COSETS_LOG2"), *array(whir, "INTERNAL_NUM_COSETS_LOG2"),
+              size("FINAL_NUM_COSETS_LOG2")]
+    counts = array(constants, "WHIR_QUERIES")
+    require(bits == [24, 20, 21, 18, 16, 14] and cosets == [1, 2, 8, 10, 12, 13] and
+            domains == [25, 25, 26, 23, 20, 17] and counts == [328, 150, 38, 30, 25, 23],
+            "standalone query shapes")
+    require(array(constants, "WHIR_FOLD_STEPS") == [d-b for d, b in zip(domains, bits)] and
+            array(constants, "WHIR_ORACLE_DEPTHS") == [b-4 for b in bits[1:]] and
+            array(constants, "WHIR_NUM_OOD_SAMPLES") == [1]*5 and
+            draws == [8*((32+b*n+255)//256) for b, n in zip(bits, counts)],
+            "standalone folds, depth or query draws")
+    ordered(whir, "standalone WHIR tail", "fn verify_initial_whir_round",
+            "let mut multiproof_stack_0 = MerkleMultiproofStack::<20usize>::new();",
+            "initial_transcript.memory_caps_slice()", "fn verify_internal_whir_round",
+            "precompute_monomial_tensor(", "verify_merkle_multiproof_leaf::<I,",
+            "verify_merkle_path::<I>(", "fn verify_final_whir_round",
+            "ts.commit(&mut monomials_buf, FINAL_MONOMIALS_DATA_WORDS);",
+            "read_and_verify_pow::<I>(ts, FINAL_POW_BITS, nd_source);",
+            "if eval != *folded_values.get(q)", "if expected != claim")
+    print("PASS standalone RAM factors, virtual columns and all six WHIR query shapes")
+
+
 def check_standalone(source, ordered):
     """Pin the two-bank path separately from the larger unified verifier."""
     directory = "verifier/src/generated/inits_and_teardowns/native140/"
@@ -701,6 +769,7 @@ def check_draws(pinned):
             require(found, f"{label} missing or reordered {site}")
 
     check_standalone(source, ordered)
+    check_standalone_tail(source, ordered)
     check_cpu_pipeline(source, ordered)
     check_registrations(source, ordered)
     check_deliveries(source, ordered)

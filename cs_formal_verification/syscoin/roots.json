@@ -2526,6 +2526,20 @@
     "consume_loss",
     "schedule"
   ],
+  "NativeWorkAppDenseWhir": [
+    "sizes",
+    "layer_checked",
+    "strip",
+    "from_prefix",
+    "work_step",
+    "quadratic_step",
+    "order_preserved",
+    "linked_at",
+    "coverage",
+    "from_owner",
+    "commit_words",
+    "fold_equation"
+  ],
   "NativeWorkAppFactors": [
     "registered",
     "coefficient",
