@@ -5293,6 +5293,35 @@ receipt. The fixed certificate geometry covers 351,541 stream words.
 A genuine release execution, acquisition provenance and actual registry
 observations remain outstanding.
 
+### Residual events for the first dispatch and seventh WHIR message
+
+[FirstResidual](proofs/NativeWorkFirstResidual.lean) compares the ordered
+probe prefix of a two-worker block with the registered route on the same
+table. It derives the sole registered input from the dispatch, opening
+and CPU checks. In the projected history, the two earlier cases outside
+the paid set separate according to whether the external words agree.
+A received file by itself cannot select the answers on an ideal table.
+
+The preflight bound retains the probability of the remaining recorded
+discrepancy. Its additional numerator over 2^256 is
+729 times 2^64 plus 1,770 plus 2^46 plus 2. This includes the fifth
+search window and one transfer. The independent-file bound also retains
+unlinked cases. Combining this result with the preceding memory result
+requires a single union on the same population, with the common events
+counted once.
+
+[WhirSeventh](proofs/NativeWorkWhirSeventh.lean) relates the disputed
+seventh message to four possible earlier folds or the surviving
+discrepancy. For a fresh address in the modeled caller, the counted
+slice has relative size at most 1,458 divided by 2^192. The ledger
+bounds the covered part by 764,411,905 divided by 2^209. Its remaining
+event includes a missing start, a surviving discrepancy, disagreement
+between the supplied recording and the modeled caller, and repeated
+addresses. No small probability for those cases is inferred from replay.
+
+Both estimates use the original population. They do not establish a
+production sender, concrete hash comparison or final union bound.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
