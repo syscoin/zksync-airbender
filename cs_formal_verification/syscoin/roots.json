@@ -2573,6 +2573,22 @@
     "missing",
     "wire"
   ],
+  "NativeWorkAppDenseBaseComplete": [
+    "initial",
+    "length",
+    "complete"
+  ],
+  "NativeWorkAppDenseBaseReady": [
+    "limit",
+    "canonical_width",
+    "reference",
+    "cleared",
+    "balanced",
+    "fetched",
+    "send",
+    "emits",
+    "caller"
+  ],
   "NativeWorkAppDenseBaseReturn": [
     "origin",
     "continuation",
@@ -2699,6 +2715,10 @@
     "initial",
     "width",
     "recover"
+  ],
+  "NativeWorkAppDenseClimb": [
+    "ascends",
+    "full"
   ],
   "NativeWorkAppDenseConnection": [
     "from_worker",
@@ -2838,6 +2858,15 @@
     "linked",
     "stream"
   ],
+  "NativeWorkAppDenseFrontier": [
+    "clear",
+    "above",
+    "miss",
+    "split",
+    "higher",
+    "down",
+    "store"
+  ],
   "NativeWorkAppDenseGates": [
     "sizes",
     "concatenate",
@@ -2855,6 +2884,14 @@
     "first",
     "start",
     "replay"
+  ],
+  "NativeWorkAppDenseGather": [
+    "width",
+    "valid",
+    "address",
+    "transpose",
+    "inverse",
+    "selected"
   ],
   "NativeWorkAppDenseGkr": [
     "absorb_width",
@@ -2916,6 +2953,14 @@
     "header_count",
     "extra",
     "all_tables"
+  ],
+  "NativeWorkAppDenseHeightPlan": [
+    "path_bound",
+    "max_count",
+    "select",
+    "width",
+    "generated",
+    "count"
   ],
   "NativeWorkAppDenseHierarchy": [
     "row_eq",
@@ -3286,6 +3331,17 @@
     "resumed",
     "decreases"
   ],
+  "NativeWorkAppDenseRegion": [
+    "left_mem",
+    "right_mem",
+    "region",
+    "inside",
+    "parent",
+    "other",
+    "reused",
+    "same",
+    "branches"
+  ],
   "NativeWorkAppDenseResume": [
     "last",
     "target",
@@ -3306,6 +3362,18 @@
     "physical",
     "supplied",
     "verified"
+  ],
+  "NativeWorkAppDenseRevisit": [
+    "both",
+    "counts",
+    "some_coset",
+    "valid_count",
+    "concat",
+    "subset",
+    "checked",
+    "extra",
+    "covered",
+    "weight"
   ],
   "NativeWorkAppDenseSeal": [
     "recorded",
@@ -3493,6 +3561,17 @@
     "terminal",
     "through",
     "discrepancy"
+  ],
+  "NativeWorkAppDenseTotal": [
+    "ready",
+    "empty",
+    "current",
+    "later",
+    "cleared",
+    "step",
+    "all",
+    "packet_order",
+    "generated"
   ],
   "NativeWorkAppDenseUnpack": [
     "paid",

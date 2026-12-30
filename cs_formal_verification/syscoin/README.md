@@ -1579,6 +1579,66 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Total base openings and the two CPU storage paths
+
+[Frontier](proofs/NativeWorkAppDenseFrontier.lean) tracks each pending
+left sibling on the path of the current query. [Climb](proofs/NativeWorkAppDenseClimb.lean)
+proves that advancing a level, consuming a saved node or deferring
+to the next query preserves that condition. [Total](proofs/NativeWorkAppDenseTotal.lean)
+proves successful assembly for **every** sorted list of in-range
+reference branches with canonical 64-word leaves. Consecutive equal
+addresses retain their leaves and share a single authentication path.
+
+[HeightPlan](proofs/NativeWorkAppDenseHeightPlan.lean) computes the
+sibling count from the addresses alone. [BaseReady](proofs/NativeWorkAppDenseBaseReady.lean)
+proves the stack clears and the caller emits the prescribed length
+on every ordinary table when the query packet is present. Missing
+packets retain the prefix. A packet with S transmitted siblings has
+20,992 + 8S payload words. S is at most 6,560.
+
+[Gather](proofs/NativeWorkAppDenseGather.lean) starts with two cosets
+of 32 columns, each with 2²⁴ field evaluations. It proves the row and
+column selection, the transpose from offset order to wire order and
+its inverse. [BaseComplete](proofs/NativeWorkAppDenseBaseComplete.lean)
+combines those results with the registered caller. It derives the cap,
+assembly, next cursor and successful first update from the canonical
+evaluations, the earlier GKR result and the work returns. This
+discharges the assembly and supplied-cap premises of BaseTransfer
+at this interface. It does not prove correspondence of the inputs
+with the physical witness or FFT.
+
+The registered standalone replay chooses Standard with packing zero.
+The CPU storage selector keeps both cosets in memory. The independent
+reference uses coset recomputation. [Revisit](proofs/NativeWorkAppDenseRevisit.lean)
+records a logical rebuild of eight height-20 trees per touched coset.
+Each contributes 16,777,208 additional hash visits. On the same
+ordinary table these visits add no new exposed words.
+[Region](proofs/NativeWorkAppDenseRegion.lean) proves that the
+visited roots cover every requested sibling, including draws that
+only touch one coset. The counts describe the reference traversal.
+They do not measure invocation order or the number of physical hash
+instructions in each backend.
+
+Run the base openings test below with a new output directory on the
+dedicated CPU host. It now materializes the unpacked commitment
+using the work-stealing backend before rebuilding with the coset
+implementation. The two paths must agree on the cap, indices, leaf
+values and complete sibling paths before sorting. Then run the
+extended reader in the Lean directory.
+
+```sh
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean --base-storage \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+On the registered input both implementations matched at all 328
+addresses. The reader checked the 20,992 words in draw order and each
+per-leaf sibling count. A separate control with a single address
+repeated 328 times retained 328 leaves and transmitted 20 siblings.
+This is evidence for one input and one component. Full prover and
+deployed verifier correspondence, cryptographic reductions and the
+numerical security claim remain conditional.
+
 #### Generating and reading the base openings
 
 [Depot](proofs/NativeWorkAppDenseDepot.lean) evaluates the base forest

@@ -1,4 +1,4 @@
-import NativeWorkAppDenseBaseTransfer
+import NativeWorkAppDenseBaseComplete
 
 /-! Check the generated standalone GKR body against the verifier and the
 recorded requests. Rebuild the first WHIR message from the exported
@@ -30,7 +30,8 @@ private def winner (r : Result) : IO (Nat × Words) := do
   return (n,ds)
 
 def main (args : List String) : IO Unit := do
-  let checkBase := args.head? == some "--base-openings"
+  let checkStorage := args.head? == some "--base-storage"
+  let checkBase := checkStorage || args.head? == some "--base-openings"
   let checkQueries := checkBase || args.head? == some "--first-queries"
   let checkOutside := checkQueries || args.head? == some "--first-outside"
   let checkFold := checkOutside || args.head? == some "--first-fold"
@@ -298,3 +299,37 @@ def main (args : List String) : IO Unit := do
       (fromGate (change payload 0)).isSome || (fromGate (change payload 64)).isSome ||
       (fromGate (payload.take 59343)).isSome then throw (IO.userError "altered base stream")
   IO.println "PASS ten path mutations, valid and inconsistent duplicates, order, missing branch and three wire edits"
+  unless checkStorage do return
+  let offsets ← readWords (generated/"base-offsets.le32") (328*64)
+  let offsets := offsets.toArray
+  let mut pending := []
+  let mut total := 0
+  let mut items := packet.order
+  for (b,c) in bs.zip counts do
+    let q::more := items | throw (IO.userError "missing position")
+    let row := (offsets.extract (64*q.input) (64*q.input+64)).toList
+    let step := App.DenseHeightPlan.one q.tree (more.head?.map App.DenseWhir.Query.tree) pending
+    unless row.length == 64 && App.DenseGather.pack row == b.data &&
+        App.DenseGather.unpack b.data == row && step.1 == c.toNat do
+      throw (IO.userError s!"row or sibling schedule at {q.input}")
+    total := total + step.1
+    pending := step.2
+    items := more
+  unless items.isEmpty && pending.isEmpty && total == 4794 &&
+      App.DenseBaseReady.siblings packet == total && App.DenseBaseReady.size packet == payload.length &&
+      App.DenseRevisit.touched packet == ⟨true,true⟩ &&
+      App.DenseRevisit.visits (App.DenseRevisit.touched packet) == 33554416 do
+    throw (IO.userError "base commitment and length plan")
+  IO.println "PASS 328 offset-major reads in draw order and every per-leaf sibling count, both cosets"
+  let allSame : List App.DenseWhir.Query := List.replicate 328 q0
+  let allBranches := List.replicate 328 b0
+  let some sameBytes := App.DensePruning.emit allSame allBranches []
+    | throw (IO.userError "one repeated leaf")
+  unless App.DenseHeightPlan.plan allSame [] == (20,[]) &&
+      sameBytes.length == 64*328+8*20 do throw (IO.userError "duplicate plan")
+  let seq : Words := (List.range 64).map (BitVec.ofNat 32)
+  let interleaved := App.DenseGather.pack seq
+  unless interleaved.take 6 == [0,32,1,33,2,34] && interleaved.drop 62 == [31,63] &&
+      App.DenseGather.unpack interleaved == seq && App.DenseGather.pack (change seq 32) != interleaved do
+    throw (IO.userError "column and offset order")
+  IO.println "PASS 328 identical positions send one path, offset transpose and boundary edits"
