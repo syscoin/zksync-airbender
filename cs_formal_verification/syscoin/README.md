@@ -5354,6 +5354,71 @@ require a newly executed verifier for every lookup. Complete authentic
 history, the branch and finality observations, physical persistence and
 correspondence to the deployed node remain assumptions.
 
+### Worker scheduling and the first registered dispatch
+
+[PollBudget](proofs/NativeWorkPollBudget.lean) computes the union of
+possible exposures under both worker priorities, including an interrupted
+worker with an outstanding ticket and the verifier suffix. The registered
+fifth search needs at most 703,922,431 additional cells beyond the offer
+outside the existing window exception. For the recorded fifth job the
+bound is 65,791 under its registration and capture premises. Coverage
+by the union permits different orders and bills. The priority-zero
+comparison still fails at tick 7,829. The stronger concrete ceiling
+requires a passing lane-zero ordinal in [1048576, 703922176).
+
+[FirstJointResidual](proofs/NativeWorkFirstJointResidual.lean) adds the
+polling event to the registered, independent and missing-registration
+branches. It charges the same exceptional tables only once for the first
+offer, fifth search and registered 19-bit memory search. With
+1712 ≤ m + 10 and n ≤ 4096 predeclared owners, the joint term is at most
+`(729 * 2^64 + 1770 + 2^46 + 2^33 * n + 2) / 2^256`. The registered case
+has one owner. The alternative roster and the registered case use
+separate applications of the estimate.
+
+This leaves a residual for the actual received session, its evaluated
+fold and the returned state. Agreement of the recorded worker prefix
+with the same table, a conflicting probe, physical custody of the
+records and an independently submitted receipt retain their own checks
+or costs. The earlier failure cannot be removed by picking a scheduler
+after seeing the file.
+
+### Comparing the linked Core receipt controls
+
+Use a Linux x86-64 worker with the offline dependencies for
+[the Core control](check_core_receipt.sh), the pinned Core checkout,
+and Git checkouts containing the two Airbender revisions. Supply the
+historical NC4 file and a new private output directory.
+
+```sh
+bash check_core_images.sh "$CORE" "$BASE" "$PR" "$PR_COMMIT" "$HISTORICAL_NC4" "$NEW_DIR"
+```
+
+[The build script](check_core_images.sh) first runs the unmodified
+Core control. It then makes two disposable copies of Core's native
+crate. Both copies resolve Airbender through the same local path in
+place of the Git dependency. The nine lockfile source entries change
+accordingly. Both builds use independent targets, the same C++ objects
+and matching Cargo feature trees. Each runs the receipt and refusal
+tests. The local pair compares e39610a6 with the supplied PR commit.
+
+[The ELF check](check_core_images.py) compares every file-backed byte in
+the four load segments of that pair. On 0c189d1 the two executable
+segments matched byte for byte (1,075,901 bytes each). The remaining
+differences were the GNU build ID, four Rust assertion line numbers
+and the section-header offset. The first comparison rejected the eight-byte
+shift in this offset. The check now derives it separately in each image
+from the end of the symbol and section name tables, alignment and file
+length. It verifies the four file locations against relocation records,
+column numbers, source paths and identical assertion lines. Changes to
+the header offset, code, constants, data, relocation or note header
+fail the controls.
+
+This is a comparison of two locally linked test programs. It does not
+equate either file with the unmodified Core build, establish that the
+changed locations are unobservable, or identify an installed binary.
+The accepted proof is historical. Release acceptance and execution
+correspondence remain open.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
