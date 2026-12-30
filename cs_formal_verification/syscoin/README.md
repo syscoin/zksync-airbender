@@ -4407,6 +4407,40 @@ WHIR advance and each one-word nonce increment was rejected. The
 inspector reads only a prefix of the worker stream. Checking the
 entire stream still requires the full worker driver.
 
+[SourceReadback](proofs/NativeWorkSourceReadback.lean) replays the
+ordered registration decisions, including refusals. It locates the unique
+slot for a ticket and decodes the request number from the eight bytes in
+the launch. Independent submission failures remain in the review.
+Authenticity of the records and their relationship to the deployment
+are separate obligations.
+
+[MemoryDecode](proofs/NativeWorkMemoryDecode.lean) partitions the memory
+remainder after successful label recovery and read auditing. It counts
+probes without a registered owner, verification positions and full reads
+with or without a matching earlier issue. Repeated equal inputs do not
+by themselves identify a physical occurrence. All four counts remain
+in the ledger.
+
+[ReducedContinuation](proofs/NativeWorkReducedContinuation.lean) supplies
+the GKR and WHIR continuation for the four reduced machine readers.
+In add, jump, shift and memory order the fixed lengths are 95,852,
+101,858, 104,066 and 91,266 words. Each requested sibling adds eight
+words. Truncation and rejected paths are retained. Matching the generated
+Rust readers and the independent log argument still requires evidence.
+
+[RetainedPrior](proofs/NativeWorkAppDenseRetainedPrior.lean) rebuilds
+the earlier postings from the public history and the opening from
+the depot and draw keys. This gives the 18 coefficients of the sixth
+work message before its nonce. Physical authorization and independent
+opening authentication remain separate.
+
+[FirstChronology](proofs/NativeWorkFirstChronology.lean) bounds the
+routed public caller at the fifth join by 24 eight-word reads, counting
+occurrences. This rules out the ordered 31-visit case at that cut. The
+passing delivery reaches 54 before correction and 55 with correction.
+The join bound does not extend to later calls. Pricing still requires
+coverage of the declared sources and the other receipt cases.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
