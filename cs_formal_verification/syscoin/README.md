@@ -1544,6 +1544,41 @@ to a production caller still requires causal control of later inputs,
 including on tables that would cause this recorded plan to diverge.
 There is no change to the security budget or the caller modes.
 
+#### Deriving the batching seed and correction draws
+
+[Absorbs](proofs/NativeWorkAppDenseAbsorbs.lean) generates the GKR
+transcript starting from the two-block lookup and the committed word
+tape. The generator receives neither the verifier's read log nor its
+expected chaining values. There are 366 seeded absorptions of 9,156
+words. The 342 coefficient steps view the resulting digest directly.
+The other 24 absorptions start 47 raw draw blocks, including 23
+continuation hashes.
+
+`launch` proves that the prefix ending just before proof word 9294
+determines the batching seed for a given view, external challenges and
+lookup nonce. On a successful front check the generated actions and
+raw words are exactly the consumed prefixes of the original logs.
+`local_run` holds for arbitrary hash functions with the same messages.
+The [standalone inspector](inspect_app_standalone_whir.lean) checks
+the prefix again without the remainder of the tape. It separately
+changes the last absorbed word and the subsequent nonce words.
+
+[Resume](proofs/NativeWorkAppDenseResume.lean) identifies five correction
+draws immediately after the first five query groups. Each hashes the
+last query digest and uses words zero through five as field data. The
+check retains both unused words and the entire new seed. Each such step
+adds one reader record and no work verification.
+
+[Extended](proofs/NativeWorkAppDenseExtended.lean) counts matching tables
+for the same worker and gated draw plan as above, now including those
+five draws. With C′ counting distinct eight-word inputs among all 54
+continuations, the exponent is `U + 7 W + 8 C′ ≤ issued + 684`.
+The five correction draws may revisit previously used addresses.
+The GKR absorptions, their continuation hashes and the opening checks
+remain outside this exponent. The prefix proof describes deterministic
+replay with a fixed tape. It does not prove that the producer constructs
+the same early messages without later answers across all tables.
+
 #### What the standalone worker commands determine
 
 [Dispatch](proofs/NativeWorkAppDenseDispatch.lean) recomputes the next

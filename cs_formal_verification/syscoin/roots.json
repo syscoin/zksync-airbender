@@ -2503,6 +2503,27 @@
     "ordered",
     "ports"
   ],
+  "NativeWorkAppDenseAbsorbs": [
+    "sizes",
+    "append",
+    "glue",
+    "take_prefix",
+    "coefficient",
+    "buffer",
+    "seed",
+    "run_layer",
+    "run_layers",
+    "move",
+    "skip",
+    "first_buffer",
+    "first_seed",
+    "start",
+    "run_width",
+    "prefix_match",
+    "local_run",
+    "cut",
+    "launch"
+  ],
   "NativeWorkAppDenseAddress": [
     "numeral",
     "window",
@@ -2622,6 +2643,13 @@
     "rectangular",
     "free_count",
     "mass"
+  ],
+  "NativeWorkAppDenseExtended": [
+    "project",
+    "roots",
+    "length",
+    "linked",
+    "stream"
   ],
   "NativeWorkAppDenseGates": [
     "sizes",
@@ -2763,6 +2791,19 @@
     "nonzero",
     "branch",
     "block"
+  ],
+  "NativeWorkAppDenseResume": [
+    "last",
+    "target",
+    "fresh",
+    "sizes",
+    "plain",
+    "join",
+    "with_extra",
+    "update",
+    "round",
+    "rounds",
+    "replay"
   ],
   "NativeWorkAppDenseShift": [
     "weight",

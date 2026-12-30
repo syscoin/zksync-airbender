@@ -1,4 +1,5 @@
 import NativeWorkAppDenseWhir
+import NativeWorkAppDenseAbsorbs
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -79,6 +80,26 @@ def main (args : List String) : IO Unit := do
   let actions ← readWords (dir/"actions.le32") 18509
   let some g := App.DenseWhir.front v e xs tape calls reads actions
     | throw (IO.userError "GKR prefix")
+  let lo := tape[136]?.getD 0
+  let hi := tape[137]?.getD 0
+  let trace := App.DenseAbsorbs.prefixRun v e (tape.take 9294) lo hi
+  let first := App.DenseGates.lookupRead v e lo hi
+  unless App.DenseAbsorbs.plan.length == 366 && trace.result.tape.isEmpty &&
+      trace.result.prior == 50 && g.rest.prior == 50 && g.rest.pos == 9294 &&
+      List.ofFn trace.result.seed == List.ofFn g.layer.seed &&
+      first.length == 42 && trace.reads.length == 517 && trace.actions.length == 16944 &&
+      reads == first ++ trace.reads ++ g.rest.reads &&
+      actions == trace.actions ++ g.rest.actions do
+    throw (IO.userError "GKR transcript regeneration")
+  let changed := App.DenseAbsorbs.prefixRun v e (alterWord (tape.take 9294) 9293) lo hi
+  unless changed.actions != trace.actions && changed.reads != trace.reads &&
+      List.ofFn changed.result.seed != List.ofFn trace.result.seed do
+    throw (IO.userError "last committed word control")
+  let later := App.DenseAbsorbs.prefixRun v e (alterWord (alterWord tape 9294) 9295) lo hi
+  unless later.reads == trace.reads && later.actions == trace.actions &&
+      List.ofFn later.result.seed == List.ofFn trace.result.seed do
+    throw (IO.userError "dependence on later nonce")
+  IO.println "PASS 366 absorptions, 342 digest views, 47 GKR blocks, last payload and later nonce controls"
   let some f := App.DenseWhir.begin? v e (tape[136]?.getD 0) (tape[137]?.getD 0) g
     | throw (IO.userError "proximity work")
   let sample := field (List.ofFn f.s.seed)
