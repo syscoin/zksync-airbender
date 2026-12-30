@@ -5601,6 +5601,36 @@ preceding two dispatched products. No file is relabeled. Actual
 acquisition, routing of the original request and deployed execution
 remain evidence requirements. The example archive cannot fill them.
 
+### Registered openings and received product messages
+
+[FirstReceipt](proofs/NativeWorkFirstReceipt.lean) derives session
+agreement from a verified record and reconstructs the proposal from
+the 9,294-word prefix and the 240 event bytes. It follows the submitted
+message through frame 708 and compression rows 754 and 755, including
+the prefix emitted before fold-search exhaustion. With matching external
+words and the first 9,316 proof words, agreement reduces to the returned
+opening contribution. Distinct proposals, unmatched requests, independent
+receipts and incorrect references remain disjoint charges. A certified
+memory occurrence and the physical source comparisons are required.
+
+[GkrProduct](proofs/NativeWorkGkrProduct.lean) follows the initial
+replies through the first four cubics and the terminal product packet
+at words 426 through 449. It retains absences, mismatched packets,
+changed cubics, stops and child discrepancies. The additional term
+outside the existing entry budget remains visible. A matching initial
+frame alone cannot establish the next product claim. The proof keeps
+the concrete reply comparison, later layers and seeded multiplicity
+as obligations.
+
+[CompressionAuth](proofs/NativeWorkCompressionAuth.lean) continues
+the two slot-six callers across 328 authentication occurrences. For
+`P` computed parents, successful paths use `328 + P` digest requests
+or `1312 + P` compression requests for authentication. The comparison
+keeps duplicates, stack operations, missing siblings and rejected caps.
+The next internal sumcheck request and its seeded commitment require
+further work. This accounting does not assign a concrete hash rate or
+establish physical provenance.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
