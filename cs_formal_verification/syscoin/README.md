@@ -1579,6 +1579,40 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Which reads are visible at the fifth join
+
+`NativeWorkAppDenseDrawProof.combined` takes the successful component,
+worker-value, clock and draw checks as premises. It requires both
+streaming passes to decode the same bytes, with no requirement that
+their chunk boundaries coincide.
+
+* `DrawJoin` identifies event 8 in the worker checker with the join
+  in the merged history. No recorded draw can occur between this
+  marker, the digest and the report at event 9.
+* `DrawLedger` identifies the four full ten-word work inputs in the
+  recorded prefix and keeps repeated occurrences. It adds the count
+  in any supplied earlier log. Partial probes remain separate.
+* `DrawProof` derives the join position in mixed steps as the number
+  of worker observations through that join plus 24. With a matching
+  public policy and enough fuel, the stopped caller has precisely
+  those 24 ordinary inputs and four full work inputs. Each partial
+  read corresponds to an issued ticket. The equality is scoped to
+  this recorded stream.
+
+Run `lean --run inspect_app_mixed_tables.lean` to exercise a single
+policy on eight synthetic tables. A public reply controls which worker
+completes first. The test checks ticket order, the two clocks, the
+minimum winner, stopping with unused fuel, and a repeated ordinary
+read on retry. Changing the hidden high word preserves the public
+history. A control that uses a hidden pass bit too soon disagrees with
+the permitted choice on four tables.
+
+These controls supply no production scheduling distribution. The
+policy, fixed fuel, trace completeness and prior-call history still
+need production evidence. The independent candidate rehash on the
+registered capture is a separate Python check. It does not supply a
+Lean proof of the worker-value premise on the file.
+
 #### Binding draw rows to the component and worker log
 
 For a completed standalone CPU capture, run both inspectors on the same

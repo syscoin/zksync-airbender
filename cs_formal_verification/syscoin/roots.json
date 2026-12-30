@@ -2961,6 +2961,23 @@
     "layout",
     "counts"
   ],
+  "NativeWorkAppDenseDrawJoin": [
+    "marker",
+    "gap",
+    "markerAfter",
+    "matched",
+    "nextRow",
+    "immediate",
+    "visible"
+  ],
+  "NativeWorkAppDenseDrawLedger": [
+    "separate",
+    "full",
+    "ordinary",
+    "occurrence",
+    "sizes",
+    "stopped"
+  ],
   "NativeWorkAppDenseDrawOrder": [
     "lower",
     "width",
@@ -2985,6 +3002,11 @@
     "match_history",
     "dimensions",
     "replay"
+  ],
+  "NativeWorkAppDenseDrawProof": [
+    "couple",
+    "resolve",
+    "combined"
   ],
   "NativeWorkAppDenseDrawReceipt": [
     "first",
