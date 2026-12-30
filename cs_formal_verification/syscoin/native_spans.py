@@ -589,14 +589,67 @@ def check_cpu_pipeline(source, ordered):
             "self.handles[&handle_key(kind, machine, bin, text)]",
             "self.prover.commit_memory_and_prove(", "FlatResponsesSource::new_with_reads(nd_words),",
             "program_prover::assemble_program_proof(&artifacts, result);",
-            "work_dispatch::finish(|| {", "proof.riscv_proofs.values().map(Vec::len).sum(),",
+            "work_dispatch::finish(&proof, &setups, || {", "proof.riscv_proofs.values().map(Vec::len).sum(),",
             "proof.delegation_proofs.values().map(Vec::len).sum(),",
             "pub fn prove_words_with_dispatches(",
             "work_dispatch::capture(batch_id, quota.programs, max_words, || {",
             "self.prove_words_with_transcript(batch_id, input_words, limits, quota)?;",
             "let frames = result.1.history.frames.len();", "Ok((result, frames))",
+            "work_dispatch::check_artifact(&calls, &artifact)?;",
             "Ok(work_dispatch::Evidence {", "config: self.config.clone(),", "artifact,", "trace,", "steps,", "calls,")
-    ordered(source("prover_pipeline/src/work_dispatch.rs"), "private CPU dispatch bounds",
+    ordered(source("full_statement_verifier/src/host_utils/mod.rs"), "FSV cap ordering",
+            "proof.build_unified_stream(flattened_caps(setups), blake)", "pub fn fsv_stream(",
+            "FsvProgram::UnrolledBaseLayer | FsvProgram::UnrolledRecursionLayer",
+            "assert!(setups.keys().eq(riscv_order(descriptor.program)));",
+            "proof.build_unrolled_stream( flattened_caps(setups), descriptor.blake, descriptor.program, )",
+            "FsvProgram::UnifiedRecursionLayer => build_unified_stream(setups, proof, descriptor.blake)",
+            "fn flattened_caps(", "setups.values().map(|params| params.flattened_setup_caps())")
+    proof = source("full_statement_verifier/src/program_proof.rs")
+    ordered(proof, "FSV input prefix and cycle count",
+            "fn executed_cycles(", "(self.final_timestamp - INITIAL_TIMESTAMP) / TIMESTAMP_STEP",
+            "fn set_recursion_chain", "self.recursion_chain_hash()", "self.recursion_chain_state()",
+            "self.recursion_chain_preimage = Some(*chain.end_params());",
+            "fn build_unrolled_stream", "flattened_setup_caps.flatten().copied().collect();",
+            "stream.extend(self.flatten_for_verification(blake, program));",
+            "fn build_unified_stream", "flattened_setup_caps.flatten().copied().collect();",
+            "stream.extend(self.flatten_unified_for_verification(blake));")
+    # Compare the whole common prefix so a word inserted between fields cannot pass.
+    prefix = ("let mut responses = Vec::with_capacity(32 + 32 * 2); "
+              "assert_eq!(self.register_final_values.len(), 32); "
+              "for final_values in self.register_final_values.iter() { responses.push(final_values.value); "
+              "let (low, high) = split_timestamp(final_values.last_access_timestamp); "
+              "responses.push(low); responses.push(high); } { responses.push(self.final_pc); "
+              "let (low, high) = split_timestamp(self.final_timestamp); responses.push(low); responses.push(high); }")
+    for name in ("flatten_for_verification", "flatten_unified_for_verification"):
+        marker = f"pub fn {name}("
+        require(proof.count(marker) == 1 and proof.split(marker)[1].partition("{ ")[2].startswith(prefix),
+                f"register and PC prefix in {name}")
+    dispatch = source("prover_pipeline/src/work_dispatch.rs")
+    ordered(dispatch, "proof-side exit and cycle comparison",
+            "fn from_rows(", "let end = rows[32].1;", "!(INITIAL_TIMESTAMP..1 << TOTAL_TIMESTAMP_BITS)",
+            "!(end - INITIAL_TIMESTAMP).is_multiple_of(TIMESTAMP_STEP)",
+            "rows[..32].iter().any(|(_, ts)| *ts >= end)", "let mut registers = [0; 99];",
+            "let (lo, hi) = split_timestamp(ts);", "chunk.copy_from_slice(&[value, lo, hi]);",
+            "fn measured(", "proof.register_final_values.len() != 32",
+            "len == 0 || len.checked_add(99)? > budget",
+            ".flat_map(|p| p.flattened_setup_caps().iter().copied())", "if i == 32",
+            "(proof.final_pc, proof.final_timestamp)", "let r = &proof.register_final_values[i];",
+            "(r.value, r.last_access_timestamp)", "Self::from_rows(rows, caps)",
+            "fn followed_by(", ".strip_prefix(self.caps.as_slice())",
+            ".is_some_and(|s| s.starts_with(&self.registers))", "fn cycles(",
+            "u64::from(self.registers[97])", "u64::from(self.registers[98])",
+            "TIMESTAMP_COLUMNS_NUM_BITS", "(ts - INITIAL_TIMESTAMP) / TIMESTAMP_STEP",
+            "fn check_artifact(", "Exit::measured(&artifact.proof, &artifact.setups, max)",
+            "terminal != last.exit", "first.exit.cycles() != artifact.program_cycles",
+            "last.exit.cycles() != artifact.cycles")
+    ordered(source("prover_pipeline/examples/ff09_registers.rs"), "independent register sample",
+            "preprocess_bytecode::<FullUnsignedMachineDecoderConfig, true>",
+            "QuasiUARTSource::new_with_reads(words(tape)?)", "run_basic_unrolled::<",
+            "if !done || !input.oracle.is_empty()", "File::create_new(out)?",
+            ".map(|r| (r.value, r.timestamp))", ".chain([(state.pc, state.timestamp)])",
+            "let (lo, hi) = split_timestamp(timestamp);", "for word in [value, lo, hi]",
+            "output.write_all(&word.to_le_bytes())?;")
+    ordered(dispatch, "private CPU dispatch bounds",
             "pub fn header(", "i.batch as u32,", "(i.batch >> 32) as u32,", "tag,",
             "self.machines.try_into().ok()?,", "self.delegations.try_into().ok()?,",
             "i.bin.len().try_into().ok()?,", "i.text.len().try_into().ok()?,", "i.nd.len().try_into().ok()?,",
@@ -604,10 +657,13 @@ def check_cpu_pipeline(source, ordered):
             "req.batch_id != self.batch", "req.profile != ProofProfile::Standard",
             "(req.kind, req.machine) != allowed", "self.remaining.checked_sub(len)?;",
             "bin: req.bin.to_vec(),", "text: req.text.to_vec(),", "nd: req.nd_words.clone(),",
-            "let input = self.pending.take()?;", "self.calls.push(Call {",
+            "let input = self.pending.take()?;", ".checked_sub(exit.caps.len())?", ".checked_sub(99)?;",
+            "self.calls.push(Call {", "exit,", "input,",
             "self.failed || self.pending.is_some() || frames < 4 || frames != self.calls.len()",
+            "for pair in self.calls.windows(2)", "!pair[0].exit.followed_by(&pair[1].input.nd)",
             ".enumerate().skip(3)", "(call.machines == 1 && call.delegations == 1) != (i + 1 == frames)",
-            "s.failed = true", "pub(super) fn capture", "CURRENT.with_borrow(Option::is_some)",
+            "s.failed = true", "pub(super) fn finish(", "Exit::measured(proof, setups, s.remaining)?",
+            "pub(super) fn capture", "CURRENT.with_borrow(Option::is_some)",
             "let _reset = Reset;", "let (value, frames) = f()?;", ".checked(frames)?;")
     require(pipeline.count("work_history::finish(") == 4, "one history frame per stage")
     ordered(pipeline, "FF09 launch observations",

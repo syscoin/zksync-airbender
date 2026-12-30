@@ -76,3 +76,7 @@ workspace = true
 [[example]]
 name = "ff09_reader"
 required-features = ["pow_audit"]
+
+[[example]]
+name = "ff09_registers"
+required-features = ["pow_audit"]

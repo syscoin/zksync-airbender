@@ -471,7 +471,7 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
         let artifacts = self.prover.program_artifacts(&handle, profile);
         let (proof, setups) = program_prover::assemble_program_proof(&artifacts, result);
         #[cfg(feature = "pow_audit")]
-        work_dispatch::finish(|| {
+        work_dispatch::finish(&proof, &setups, || {
             (
                 proof.riscv_proofs.values().map(Vec::len).sum(),
                 proof.delegation_proofs.values().map(Vec::len).sum(),
@@ -1054,7 +1054,7 @@ fn advance_standard_stages(
 fn record_work(proof: &ProgramProof, recursive: bool) {
     use full_statement_verifier::native_count::Count;
     use work::Family;
-    // set_recursion_chain overwrites the inherited registers.
+    // Read the inherited counters before attaching the chain preimage.
     work_history::dispatched(|| recursive.then(|| proof.recursion_chain_state()));
     work::finish(|| {
         let mut lookups = Vec::new();
@@ -1361,7 +1361,7 @@ impl ProgramProver {
 
     /// Keep private program images and tapes as submitted to the CPU, in
     /// addition to the complete transcript capture. The storage limit counts
-    /// u32 words across all three vectors of every request, including repeats.
+    /// u32 words across the requests, returned caps and exit rows, including repeats.
     /// Use a fresh reservation, just as for the other in-memory audit methods.
     #[cfg(feature = "pow_audit")]
     pub fn prove_words_with_dispatches(
@@ -1379,6 +1379,7 @@ impl ProgramProver {
                 let frames = result.1.history.frames.len();
                 Ok((result, frames))
             })?;
+        work_dispatch::check_artifact(&calls, &artifact)?;
         Ok(work_dispatch::Evidence {
             config: self.config.clone(),
             artifact,

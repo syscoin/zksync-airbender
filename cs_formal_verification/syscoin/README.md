@@ -545,6 +545,20 @@ stages and uncovered events still need separate bounds. The finite
 population estimates and the guest execution implication remain
 obligations for a production application.
 
+[GkrChallenges](proofs/NativeWorkGkrChallenges.lean) relates the four
+Unified main layers to recorded command inputs across 96 rounds.
+[WhirPaths](proofs/NativeWorkWhirPaths.lean) tracks opening positions,
+retained siblings and cap words in the first shift.
+[CommitmentBook](proofs/NativeWorkCommitmentBook.lean) checks the
+ordered memory commitment records. These results require evidence that
+the records came from the same execution. Event coverage, numerical
+comparison rates and production correspondence remain open.
+
+[ResidualCosts](proofs/NativeWorkResidualCosts.lean) bounds a pair of
+ideal events with a fixed source family and a checked set of positions.
+A physical record can witness the corresponding comparison. The remaining
+histories still need their own bounds and a complete classification.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
@@ -593,6 +607,36 @@ requires **zero exceptional returns** to fit the shared budget. This condition
 applies to the modeled ensemble. A zero count in a test run does not bound a
 production rate. Deployment, actual output and execution correspondence,
 and numerical rates for the same ensemble remain necessary.
+
+#### Counting wrong returns on an exact finite space
+
+[FiniteReturns.wrong_count](proofs/NativeWorkFiniteReturns.lean) keeps the
+same deployment, audited ideal experiment, comparison and return evidence.
+Let N be the size of the original nonempty uniform external coin space,
+E the number of exceptional returns and S the sum of the other charges
+in units of 2⁻²⁰⁹, with the public comparison rounded up. The 192-worker,
+54-component, five-program subtotal A is 560211683213001621505 such units.
+
+After transferring to the fixed hash, the number F of wrong modeled
+decisions is an integer with F × 2²⁰⁹ ≤ (A + S) × N. Every wrong return
+is either in this set or an exceptional return. Thus at most
+`floor((A + S) × N / 2^209) + E` external outcomes give wrong returns.
+The floor applies to the final count on the original external space.
+It never applies to ideal event probabilities or intermediate charges.
+
+| Uniform space | Exceptional returns | Other charges S | Bound on wrong returns | Maximum at 140 bits |
+| --- | ---: | ---: | ---: | ---: |
+| 2¹⁴⁴ | 1 | 0 | 16 | 16 |
+| 2¹⁴⁵ | 2 | 0 | 32 | 32 |
+| 2¹⁴⁷ | 8 | 0 | 129 | 128 |
+
+All three examples have the same rate 2⁻¹⁴⁴. The original additive
+ledger fails in all three cases. Its unrounded charge corresponds to
+between 139.98 and 139.99 bits. The integer count suffices for 140 bits
+in the first two examples. `first_forbidden` checks the strict threshold,
+and `of_fits` proves that the original sufficient condition still works.
+No example establishes a production distribution, an exception rate
+or zero other costs. A fixture count cannot stand in for N.
 
 ### Constructing the release certificate
 
@@ -1027,14 +1071,22 @@ counts one outstanding issue at a time, as in the single-worker test.
 It checks record formats and ticket order. It does not recompute every
 probe or validate an execution against a deployed caller.
 
+[WorkerSample](proofs/NativeWorkWorkerSample.lean) checks the smaller
+public test directly, including the unsuccessful verification between
+two searches. The width is nine and the seed is literal. The normal
+FF09 validator correctly rejects this test as a protocol launch.
+
 #### Private CPU requests
 
 With `pow_audit`, callers of
 [`prove_words_with_dispatches`](../../prover_pipeline/src/lib.rs)
 can retain the complete input at each CPU dispatch alongside the
 history, transcript steps, configuration and assembled proof.
-Set a cumulative word limit for the copies of binary, text and input
-words across all calls. Treat these records as private witness material.
+The cumulative word limit includes the binary, text, input, flattened
+setup caps and 99 exit words for every call. Each transition checks the
+next input against the previous proof's caps and exit. The terminal proof
+must match the artifact, including its cycle count. The initial exit must
+match `program_cycles`. Treat these records as private witness material.
 They are returned in memory and are never written by the CLI.
 
 [DispatchRecord](proofs/NativeWorkDispatchRecord.lean) checks the
@@ -1047,6 +1099,21 @@ in LE32 order. Only a successful capture can supply the snapshots.
 The proof of the first request uses the interpreter's initial state
 and entire history. It assumes faithful execution, including the
 actual child encoder, source observations and settlement selection.
+
+[DispatchExit](proofs/NativeWorkDispatchExit.lean) compares the setup
+and register prefix at each adjacent pair of recorded calls. The first
+32 triples are register values and two timestamp limbs. The final triple
+holds the PC and clock before masking. [RegisterTrace](proofs/NativeWorkRegisterTrace.lean)
+checks the independent one-block VM dump against the guest's exit steps.
+The [Rust example](../../prover_pipeline/examples/ff09_registers.rs)
+takes `app.bin app.text words.le32 677131 output.le32` with the
+`pow_audit` feature. Use a new output path. Comparing independently
+computed registers does not establish what a prover recorded.
+
+[GuestPublication](proofs/NativeWorkGuestPublication.lean) checks the
+chosen input, cycle counts, visible pair of published files and modeled
+return together. It requires the actual observations, including the
+native export and settlement selection.
 
 #### Checking the statement of a one-block guest sample
 

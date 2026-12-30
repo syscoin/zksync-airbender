@@ -3,6 +3,100 @@
 use crate::{ExecutionKind, MachineType, ProofProfile, ProveRequest};
 use std::cell::RefCell;
 
+use prover::common_constants::{INITIAL_TIMESTAMP, TIMESTAMP_STEP, TOTAL_TIMESTAMP_BITS};
+use verifier_common::cs::utils::split_timestamp;
+
+/// Same ordering as both FSV flatteners, independent of the next input.
+/// The final triple records the PC and clock, not an extra register.
+#[derive(PartialEq, Eq)]
+pub struct Exit {
+    pub caps: Vec<u32>,
+    pub registers: [u32; 99],
+}
+
+impl Exit {
+    fn from_rows(rows: [(u32, u64); 33], caps: Vec<u32>) -> Option<Self> {
+        let end = rows[32].1;
+        if !(INITIAL_TIMESTAMP..1 << TOTAL_TIMESTAMP_BITS).contains(&end)
+            || !(end - INITIAL_TIMESTAMP).is_multiple_of(TIMESTAMP_STEP)
+            || rows[..32].iter().any(|(_, ts)| *ts >= end)
+        {
+            return None;
+        }
+        let mut registers = [0; 99];
+        for (chunk, (value, ts)) in registers.as_chunks_mut::<3>().0.iter_mut().zip(rows) {
+            let (lo, hi) = split_timestamp(ts);
+            chunk.copy_from_slice(&[value, lo, hi]);
+        }
+        Some(Self { caps, registers })
+    }
+
+    fn measured(
+        proof: &crate::ProgramProof,
+        setups: &crate::Setups,
+        budget: usize,
+    ) -> Option<Self> {
+        if proof.register_final_values.len() != 32 {
+            return None;
+        }
+        let len = setups
+            .values()
+            .try_fold(0usize, |n, p| n.checked_add(p.flattened_setup_caps().len()))?;
+        if len == 0 || len.checked_add(99)? > budget {
+            return None;
+        }
+        let caps = setups
+            .values()
+            .flat_map(|p| p.flattened_setup_caps().iter().copied())
+            .collect();
+        let rows = std::array::from_fn(|i| {
+            if i == 32 {
+                (proof.final_pc, proof.final_timestamp)
+            } else {
+                let r = &proof.register_final_values[i];
+                (r.value, r.last_access_timestamp)
+            }
+        });
+        Self::from_rows(rows, caps)
+    }
+
+    fn followed_by(&self, input: &[u32]) -> bool {
+        input
+            .strip_prefix(self.caps.as_slice())
+            .is_some_and(|s| s.starts_with(&self.registers))
+    }
+
+    fn cycles(&self) -> u64 {
+        let ts = u64::from(self.registers[97])
+            | (u64::from(self.registers[98])
+                << prover::common_constants::TIMESTAMP_COLUMNS_NUM_BITS);
+        (ts - INITIAL_TIMESTAMP) / TIMESTAMP_STEP
+    }
+}
+
+pub(super) fn check_artifact(
+    calls: &[Call],
+    artifact: &crate::ProofArtifact,
+) -> Result<(), String> {
+    let first = calls.first().ok_or("no initial CPU dispatch")?;
+    let last = calls.last().ok_or("no terminal CPU dispatch")?;
+    let max = last
+        .exit
+        .caps
+        .len()
+        .checked_add(99)
+        .ok_or("terminal cap size")?;
+    let terminal = Exit::measured(&artifact.proof, &artifact.setups, max)
+        .ok_or("missing terminal CPU exit")?;
+    if terminal != last.exit
+        || first.exit.cycles() != artifact.program_cycles
+        || last.exit.cycles() != artifact.cycles
+    {
+        return Err("CPU proof exit or recorded cycles disagree".into());
+    }
+    Ok(())
+}
+
 pub struct Evidence {
     pub config: crate::ProgramProverConfig,
     pub artifact: crate::ProofArtifact,
@@ -21,6 +115,7 @@ pub struct Input {
 }
 
 pub struct Call {
+    pub exit: Exit,
     pub input: Input,
     pub machines: usize,
     pub delegations: usize,
@@ -92,9 +187,14 @@ impl Session {
         Some(())
     }
 
-    fn finish(&mut self, machines: usize, delegations: usize) -> Option<()> {
+    fn finish(&mut self, machines: usize, delegations: usize, exit: Exit) -> Option<()> {
         let input = self.pending.take()?;
+        self.remaining = self
+            .remaining
+            .checked_sub(exit.caps.len())?
+            .checked_sub(99)?;
         self.calls.push(Call {
+            exit,
             input,
             machines,
             delegations,
@@ -105,6 +205,11 @@ impl Session {
     fn checked(self, frames: usize) -> Result<Vec<Call>, String> {
         if self.failed || self.pending.is_some() || frames < 4 || frames != self.calls.len() {
             return Err("incomplete or mismatched CPU dispatches".into());
+        }
+        for pair in self.calls.windows(2) {
+            if !pair[0].exit.followed_by(&pair[1].input.nd) {
+                return Err("next CPU request differs from prior setup or exit".into());
+            }
         }
         for (i, call) in self.calls.iter().enumerate().skip(3) {
             if (call.machines == 1 && call.delegations == 1) != (i + 1 == frames) {
@@ -129,10 +234,18 @@ pub(super) fn begin(request: &ProveRequest<'_>) {
     record(|s| s.begin(request));
 }
 
-pub(super) fn finish(count: impl FnOnce() -> (usize, usize)) {
+pub(super) fn finish(
+    proof: &crate::ProgramProof,
+    setups: &crate::Setups,
+    count: impl FnOnce() -> (usize, usize),
+) {
     record(|s| {
         let (machines, delegations) = count();
-        s.finish(machines, delegations)
+        s.finish(
+            machines,
+            delegations,
+            Exit::measured(proof, setups, s.remaining)?,
+        )
     });
 }
 
@@ -173,7 +286,43 @@ pub(super) fn capture<T>(
 mod tests {
     use super::*;
     const BATCH: u64 = 0x1020304050607080;
-    const FUEL: usize = 5 * 6;
+    const FUEL: usize = 5 * (3 + 101) + 3 + 4 * 102;
+    fn sample_exit(i: usize) -> Exit {
+        let mut rows = [(0, 0); 33];
+        rows[10] = (i as u32, 2_708_402);
+        rows[32] = (1_165_380, 2_708_528);
+        Exit::from_rows(rows, vec![i as u32, 8]).unwrap()
+    }
+
+    fn child(i: usize) -> Vec<u32> {
+        let exit = sample_exit(i);
+        let mut input = exit.caps;
+        input.extend(exit.registers);
+        input.push(112);
+        input
+    }
+
+    #[test]
+    fn exact_setup_and_timestamp_prefix() {
+        let exit = sample_exit(0);
+        let mut input = child(0);
+        assert_eq!(exit.cycles(), 677131);
+        for i in 0..101 {
+            input[i] ^= 1;
+            assert!(!exit.followed_by(&input));
+            input[i] ^= 1;
+            assert!(!exit.followed_by(&input[..i]));
+        }
+        assert!(exit.followed_by(&input));
+        let mut rows = [(0, 0); 33];
+        rows[32].1 = 1 << TOTAL_TIMESTAMP_BITS;
+        assert!(Exit::from_rows(rows, vec![1]).is_none());
+        rows[32].1 = INITIAL_TIMESTAMP + 1;
+        assert!(Exit::from_rows(rows, vec![1]).is_none());
+        rows[32].1 = INITIAL_TIMESTAMP;
+        rows[7].1 = INITIAL_TIMESTAMP;
+        assert!(Exit::from_rows(rows, vec![1]).is_none());
+    }
     fn send(i: usize, batch_id: u64, machine: MachineType, shape: (usize, usize)) {
         let req = ProveRequest {
             batch_id,
@@ -185,12 +334,12 @@ mod tests {
             machine,
             bin: &[0x11112222, 0x33334444],
             text: &[0x55556666],
-            nd_words: vec![i as u32, 9, 8],
+            nd_words: if i == 0 { vec![0, 9, 8] } else { child(i - 1) },
             profile: ProofProfile::Standard,
         };
         begin(&req);
         drop(req);
-        finish(|| shape);
+        record(|s| s.finish(shape.0, shape.1, sample_exit(i)));
     }
     fn run() -> Result<((), usize), String> {
         for i in 0..5 {
@@ -219,7 +368,10 @@ mod tests {
             assert_eq!(c.input.batch, BATCH);
             assert_eq!(c.input.bin, [0x11112222, 0x33334444]);
             assert_eq!(c.input.text, [0x55556666]);
-            assert_eq!(c.input.nd, [i as u32, 9, 8]);
+            assert_eq!(
+                c.input.nd,
+                if i == 0 { vec![0, 9, 8] } else { child(i - 1) }
+            );
             assert_eq!(c.machines, if i == 4 { 1 } else { 2 });
             assert_eq!(c.delegations, 1);
             let head = c.header().unwrap();
@@ -227,9 +379,12 @@ mod tests {
                 &head[..3],
                 &[BATCH as u32, (BATCH >> 32) as u32, i.min(2) as u32]
             );
-            assert_eq!(&head[3..], &[c.machines as u32, 1, 2, 1, 3]);
+            assert_eq!(
+                &head[3..],
+                &[c.machines as u32, 1, 2, 1, if i == 0 { 3 } else { 102 }]
+            );
         }
-        finish(|| panic!("inactive dispatch observation"));
+        record(|_| panic!("inactive dispatch observation"));
     }
     #[test]
     fn incomplete_calls_do_not_escape() {
@@ -242,7 +397,7 @@ mod tests {
         })
         .is_err());
         assert!(capture(BATCH, 5, FUEL, || {
-            finish(|| (1, 1));
+            record(|s| s.finish(1, 1, sample_exit(0)));
             run()
         })
         .is_err());
@@ -251,7 +406,7 @@ mod tests {
             run()
         })
         .is_err());
-        assert!(capture(BATCH, 6, FUEL + 6, || {
+        assert!(capture(BATCH, 6, FUEL + 206, || {
             run()?;
             send(5, BATCH, MachineType::Reduced, (1, 1));
             Ok(((), 6))
