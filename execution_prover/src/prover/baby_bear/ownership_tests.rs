@@ -47,6 +47,7 @@ fn changed(r: &mut CommitMemoryResult, change: impl FnOnce(&mut CommitMemoryResu
 // inputs, independently of the slot checks and of the proof fixtures.
 #[test]
 fn compare_at_borrow_and_before_start() {
+    let _single = crate::delivery::ISOLATED.lock().unwrap();
     assert!(ownership::dense(&BTreeMap::from([(0, ()), (1, ())])));
     assert!(!ownership::dense(&BTreeMap::from([(0, ()), (2, ())])));
     let mut r = result();

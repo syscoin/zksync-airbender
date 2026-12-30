@@ -65,6 +65,15 @@ impl ExecutionBackend for CpuBackend {
     fn submit(&self, batch: WorkBatch<Self::Allocator, Self::Precomputations>) {
         self.manager.send_batch(batch);
     }
+
+    #[cfg(feature = "pow_audit")]
+    fn submit_recorded(
+        &self,
+        batch: WorkBatch<Self::Allocator, Self::Precomputations>,
+        owner: execution_prover::delivery::Batch,
+    ) {
+        self.manager.send_recorded(batch, owner);
+    }
 }
 
 pub type CpuExecutionProver = execution_prover::ExecutionProver<CpuBackend>;

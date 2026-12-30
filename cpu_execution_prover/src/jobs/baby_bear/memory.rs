@@ -62,6 +62,19 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
             }
             _ => None,
         };
+        if family.is_some() {
+            let layout = &precomputations.compiled_circuit().memory_layout;
+            execution_prover::delivery::compiled(execution_prover::delivery::Geometry {
+                rows: precomputations.trace_len,
+                circuit_rows: precomputations.compiled_circuit().trace_len,
+                width: layout.total_width,
+                ram: layout.ram_access_sets.len(),
+                sets: layout.teardown_sets.len(),
+                lde: config.lde_factor(),
+                cap_size: config.cap_size,
+                separate: config.commitment_mode != CommitmentMode::MergedMemoryAndWitness,
+            });
+        }
         bind(family.map(|family| Job {
             batch: batch_id,
             sequence: sequence_id,

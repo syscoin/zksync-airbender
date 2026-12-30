@@ -1423,6 +1423,49 @@ impl ProgramProver {
         )
     }
 
+    /// Stream the private memory tape for the two supported families
+    /// under the same registration as each CPU request. Discard all
+    /// streamed data on any error. Use a fresh isolated process.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_deliveries(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        [max_words, owner_words]: [usize; 2],
+        handler: impl for<'a> Fn(
+                cpu_execution_prover::memory_export::Layout,
+                cpu_execution_prover::memory_export::Part<'a>,
+            ) -> bool
+            + Send
+            + Sync
+            + 'static,
+    ) -> Result<
+        (
+            work_dispatch::Evidence,
+            Vec<execution_prover::delivery::Row>,
+        ),
+        String,
+    > {
+        let (proof, deliveries) = execution_prover::delivery::capture(quota, handler, || {
+            self.prove_words_with_registrations(
+                batch_id,
+                input_words,
+                limits,
+                quota,
+                max_words,
+                owner_words,
+            )
+        })
+        .map_err(|_| "incomplete CPU memory delivery")?;
+        let evidence = proof?;
+        let rows = deliveries
+            .checked(evidence.trace.probes.log())
+            .ok_or("foreign or incomplete CPU registrations")?;
+        Ok((evidence, rows))
+    }
+
     #[cfg(feature = "pow_audit")]
     fn record_dispatches(
         &mut self,

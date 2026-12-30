@@ -71,7 +71,22 @@ pub fn reserve() -> Option<Reservation> {
     })
 }
 
+/// A clone of the registration identity, without the ability to seal it.
+/// Include the capture identity since ordinals restart on each capture.
+#[derive(Clone)]
+pub struct Origin {
+    scope: Arc<()>,
+    id: usize,
+}
+
 impl Reservation {
+    pub fn origin(&self) -> Origin {
+        Origin {
+            scope: self.scope.clone(),
+            id: self.id,
+        }
+    }
+
     pub fn seal(self, words: Vec<u32>) -> Option<Owner> {
         let data: Arc<[u32]> = words.into();
         let mut active = ACTIVE.lock().unwrap();
@@ -134,6 +149,12 @@ impl Capture {
 }
 
 impl Records<'_> {
+    pub fn contains(&self, origin: &Origin, index: usize) -> bool {
+        Arc::ptr_eq(&self.0.scope, &origin.scope)
+            && origin.id == index
+            && self.0.slots.get(index).is_some_and(Option::is_some)
+    }
+
     pub fn upper(&self) -> usize {
         self.0.slots.len()
     }

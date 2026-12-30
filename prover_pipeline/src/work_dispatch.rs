@@ -213,6 +213,7 @@ impl Session {
             .remaining
             .checked_sub(exit.caps.len())?
             .checked_sub(99)?;
+        execution_prover::delivery::finish_dispatch(self.calls.len());
         self.calls.push(Call {
             binary,
             exit,
@@ -276,6 +277,7 @@ pub(super) fn consume(
         {
             return None;
         }
+        execution_prover::delivery::dispatch(s.calls.len(), batch, binary);
         s.pending = Some(Pending::Compared(input, binary));
         Some(())
     });

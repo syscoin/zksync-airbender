@@ -2735,6 +2735,12 @@
     "fixture_room",
     "rounding_edges"
   ],
+  "NativeWorkConsecutive": [
+    "active",
+    "transition",
+    "cache",
+    "issued"
+  ],
   "NativeWorkCounters": [
     "tally_append",
     "reconcile_iff",
@@ -2817,6 +2823,21 @@
     "Archive.agreement",
     "Example.positive",
     "Example.controls"
+  ],
+  "NativeWorkDeliveries": [
+    "at_delivery",
+    "launch",
+    "owner_bound",
+    "request_owner",
+    "canonical",
+    "assembled",
+    "issue_coverage",
+    "loaded",
+    "packet_owner",
+    "receipt",
+    "full_rows",
+    "original",
+    "from_request"
   ],
   "NativeWorkDispatch": [
     "index_count",

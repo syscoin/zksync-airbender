@@ -199,6 +199,7 @@ def check_draws(pinned):
 
     check_cpu_pipeline(source, ordered)
     check_registrations(source, ordered)
+    check_deliveries(source, ordered)
     check_search(source, ordered)
     ordered(source("transcript/src/pow/audit/packets.rs"), "physical verifier window",
             "pub fn verifier_suffix", "self.check_verifier_work(reads)?;",
@@ -496,7 +497,7 @@ def check_chain(source, ordered, pipeline):
             ("tools/cli", ["prover_pipeline/pow_audit"]),
             ("prover_pipeline", ["prover/pow_audit", "cpu_execution_prover/pow_audit"]),
             ("cpu_execution_prover", ["trace_and_split/pow_audit", "execution_prover/pow_audit"]),
-            ("execution_prover", ["prover/pow_audit"]),
+            ("execution_prover", ["prover/pow_audit", "trace_and_split/pow_audit"]),
             ("circuit_defs/trace_and_split", []),
             ("prover", ["transcript/pow_audit"]), ("transcript", ["pow"])):
         ordered(source(package + "/Cargo.toml"), package + " audit feature",
@@ -581,6 +582,100 @@ def check_chain(source, ordered, pipeline):
             "assert!(repeat <= MAX_PROGRAMS - n); n += repeat; } n", "fn decode(",
             "assert_eq!(word & 0xffff_0000, V1); state[3] &= 15; let n = (word >> 4) & 0xfff; "
             "assert!(n >= Self::programs(state) && n <= MAX_COMPONENTS); (state, n)")
+
+
+def check_deliveries(source, ordered):
+    """Request, callback and receipt sites for the two exported Standard CPU families."""
+    base = "execution_prover/src/prover/baby_bear/"
+    ordered(source("prover_pipeline/src/lib.rs"), "joint CPU recorder",
+            "pub fn prove_words_with_deliveries(", "execution_prover::delivery::capture(quota, handler, || {",
+            "self.prove_words_with_registrations(", "let evidence = proof?;",
+            "deliveries .checked(evidence.trace.probes.log())", "Ok((evidence, rows))")
+    ordered(source("prover_pipeline/src/work_dispatch.rs"), "pending call ordinal",
+            "let Pending::Compared(input, binary) = self.pending.take()?",
+            "execution_prover::delivery::finish_dispatch(self.calls.len());", "self.calls.push(Call",
+            "pub(super) fn consume(", "source.oracle != input.nd",
+            "execution_prover::delivery::dispatch(s.calls.len(), batch, binary);",
+            "s.pending = Some(Pending::Compared(input, binary));")
+    ordered(source("transcript/src/pow/audit/owners.rs"), "registration identity",
+            "fn origin(&self) -> Origin", "scope: self.scope.clone(),", "id: self.id,",
+            "fn contains(", "Arc::ptr_eq(&self.0.scope, &origin.scope) && origin.id == index",
+            "self.0.slots.get(index).is_some_and(Option::is_some)")
+    ordered(source(base + "ownership.rs"), "batch origin",
+            "ticket: owners::reserve()?", "crate::delivery::attach(self.ticket.origin(), self.batch, binary)",
+            ".seal(words.unwrap_or_default())")
+    ordered(source(base + "pipeline.rs"), "fresh channels and independent receiver",
+            "ownership::Producer::begin(", "let (work_results_sender, work_results_receiver) = unbounded();",
+            "let (work_requests_sender, work_requests_receiver) = unbounded();",
+            "receiver: work_requests_receiver, sender: work_results_sender.clone(),",
+            "let deliveries = producer.as_ref().and_then(|p| p.deliveries(binary_key));",
+            "if let Some(owner) = deliveries.clone()", "self.backend.submit_recorded(work_batch, owner);",
+            "acc.deliveries = deliveries;", "for work_result in work_results_receiver",
+            "acc.handle_work_result(", "dispatch_backend_requests(", "acc.deliveries.as_ref(),",
+            "assert_eq!(acc.pending_requests_count, 0);", "let result = assemble_result(")
+    ordered(source(base + "pipeline/results.rs"), "issued request and actual inserted cap",
+            "WorkResult::MemoryCommitment(commitment)", "assert!(!proving);",
+            "assert!(caps.insert(sequence_id, merkle_tree_caps).is_none());",
+            "batch.inserted(batch_id, circuit_type, sequence_id, &caps[&sequence_id]);",
+            "fn dispatch_backend_requests", "let sent = deliveries.and_then(|batch| batch.issue(&request));",
+            "work_requests_sender .as_ref() .unwrap() .send(request) .unwrap();",
+            "if let Some(sent) = sent { sent.confirm(); }")
+    ordered(source("execution_prover/src/backend.rs"), "unsupported backends",
+            "fn submit_recorded(", "owner.invalidate();", "self.submit(batch);")
+    ordered(source("cpu_execution_prover/src/backend.rs"), "CPU submission",
+            "fn submit_recorded(", "self.manager.send_recorded(batch, owner);")
+    ordered(source("cpu_execution_prover/src/manager.rs"), "same CPU channel pair",
+            "struct Submission {", "owner: Option<execution_prover::delivery::Batch>,", "batch: Batch,",
+            "fn send_recorded(", "self.enqueue(Submission {", "owner: Some(owner),", "batch,",
+            "fn enqueue(", ".send(batch)", "select.recv(&submission.batch.receiver)",
+            "active.insert(batch_id, submission)", "let submission = &active[&batch_id];",
+            "match op.recv(&submission.batch.receiver)", "worker.pool.install(|| {",
+            "submission.owner.as_ref().and_then(|o| o.enter(&request));",
+            "let result = jobs.execute(request, &worker);", "guard.returned(&result)",
+            "submission .batch .sender .send(WorkerResult::BackendWorkResult(result))",
+            "if let Some(sent) = sent { sent.confirm(); }", "active.remove(&batch_id);")
+    ordered(source("cpu_execution_prover/src/precomputations/baby_bear.rs"), "selected CPU setup",
+            "precomputed.trace_len, circuit_type.get_domain_size(),")
+    ordered(source("cpu_execution_prover/src/jobs/baby_bear/memory.rs"), "compiled dimensions",
+            "let config = precomputations.config(profile);",
+            "let layout = &precomputations.compiled_circuit().memory_layout;",
+            "execution_prover::delivery::compiled(execution_prover::delivery::Geometry {",
+            "rows: precomputations.trace_len,", "circuit_rows: precomputations.compiled_circuit().trace_len,",
+            "width: layout.total_width,", "ram: layout.ram_access_sets.len(),",
+            "sets: layout.teardown_sets.len(),", "lde: config.lde_factor(),", "cap_size: config.cap_size,",
+            "separate: config.commitment_mode != CommitmentMode::MergedMemoryAndWitness,",
+            "bind(family.map(|family| Job {", "let flat_cap = match circuit_type",
+            "split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);")
+    ordered(source("execution_prover/src/caps.rs"), "flat cap order",
+            "index.reverse_bits() >> (usize::BITS - log_lde_factor)",
+            "let coset = &caps[coset_index];", "cap.extend_from_slice(&coset.cap);")
+    d = source("execution_prover/src/delivery.rs")
+    ordered(d, "private receipt and closing",
+            "self.job != layout.job", "layout.rows != g.rows", "layout.columns != g.width",
+            "*self.layout.get_or_insert(layout) != layout", "*start != self.next",
+            "self.next = start.checked_add(CHUNK_ROWS)?;", "self.next != g.rows || cap.len() != g.cap_size",
+            "self.flat = Some(cap.to_vec());", "join_per_coset_caps(caps).cap != *self.flat.as_ref()?",
+            "!self.issued || !self.sent || !self.executing", 'u32::from_le_bytes(*b"F09D")',
+            "narrow(self.owner)?, narrow(issue)?, narrow(self.inserted?)?, narrow(l.occurrence)?,",
+            "narrow(l.active_rows)?, narrow(g.rows)?, narrow(g.width)?, narrow(g.ram)?, narrow(g.sets)?,",
+            "narrow(g.lde)?, narrow(g.cap_size)?,", "row[16..].copy_from_slice(&self.result?);",
+            "self.origins.len() == records.upper()", "records.contains(origin, i)",
+            "memory_export::capture(", "observe(&sink, layout, &part) && handler(layout, part)",
+            "let deliveries = close(log, count)", "Arc::try_unwrap(log.0)", "j.completed != j.origins.len()",
+            "count != j.entries.len()", "count != j.inserted", "seen.get_mut(entry.layout?.occurrence)?;",
+            "rows.push(entry.row(i)?);")
+    ordered(d, "registration and execution transitions",
+            "j.pending = Some((index, batch, binary));", "j.completed += 1;",
+            "j.pending.take()? != (i, batch, u64::try_from(binary).ok()?)", "j.origins.push(origin);",
+            "fn issue<", "index >= j.quota.components", "e.owner == self.owner && e.job == job",
+            "fn enter<", "e.owner == self.owner && e.job == job", "e.executing = true;",
+            "CURRENT.replace(Some(slot.clone()))", "fn inserted(", "e.owner == self.owner && e.job == job",
+            "e.inserted.is_some() || *e.result.as_ref()? != e.natural(caps)?",
+            "e.inserted = Some(j.inserted);", "fn returned<", "e.result = Some(e.natural(&r.merkle_tree_caps)?);",
+            "g.circuit_rows != g.rows", "Family::Unified => (38, 3, 2, 4),",
+            "Family::Blake2WithCompression => (225, 43, 0, 8),", "Arc::ptr_eq(&log.0, &slot.log.0)",
+            "slot.apply(|e| e.record(layout, part))")
+    print("PASS scoped CPU request, callback dimensions, result channel, insertion and owner sites")
 
 
 def check_registrations(source, ordered):
@@ -873,7 +968,8 @@ def check_cpu_pipeline(source, ordered):
               ("circuit_families_" + item + collect, "inits_and_teardowns_" + item + ".into_values().collect_vec();",
                "delegation_circuits_" + item + collect)))
     ordered(source("cpu_execution_prover/src/manager.rs"), "CPU completion",
-            "match op.recv(&active[&batch_id].0)", "worker.pool.install(|| jobs.execute(request, &worker));",
+            "let submission = &active[&batch_id];", "match op.recv(&submission.batch.receiver)",
+            'worker.pool.install(|| jobs.execute(request, &worker));',
             ".send(WorkerResult::BackendWorkResult(result))")
     ordered(source("cpu_execution_prover/src/jobs/mod.rs"), "CPU request type",
             "WorkRequest::MemoryCommitment(request)", "baby_bear::memory::run(",

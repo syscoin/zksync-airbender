@@ -27,6 +27,10 @@ impl Producer {
         })
     }
 
+    pub(super) fn deliveries(&self, binary: usize) -> Option<crate::delivery::Batch> {
+        crate::delivery::attach(self.ticket.origin(), self.batch, binary)
+    }
+
     pub(super) fn finish(self, result: &mut CommitMemoryResult, dense: bool) {
         let words = dense
             .then(|| snapshot(result, self.batch, self.kind, self.mode))

@@ -39,6 +39,7 @@ pow_audit = ["trace_and_split/pow_audit", "execution_prover/pow_audit"]
 default = ["deterministic_pow"]
 deterministic_pow = ["prover/deterministic_pow"]
 test-support = []
+delivery-test = ["pow_audit", "verifiers", "execution_prover/delivery-test"]
 verifiers = ["full_statement_verifier/verifiers"]
 
 [[test]]
@@ -48,6 +49,10 @@ required-features = ["verifiers"]
 [[test]]
 name = "execution_reference"
 required-features = ["deterministic_pow"]
+
+[[test]]
+name = "delivery"
+required-features = ["delivery-test"]
 
 # Request JIT code generation on x86-64.
 [target.'cfg(target_arch = "x86_64")'.dependencies]

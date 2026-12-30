@@ -63,6 +63,15 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             sender: work_results_sender.clone(),
         };
         trace!("BATCH[{batch_id}] PROVER sending work batch to backend");
+        #[cfg(feature = "pow_audit")]
+        let deliveries = producer.as_ref().and_then(|p| p.deliveries(binary_key));
+        #[cfg(feature = "pow_audit")]
+        if let Some(owner) = deliveries.clone() {
+            self.backend.submit_recorded(work_batch, owner);
+        } else {
+            self.backend.submit(work_batch);
+        }
+        #[cfg(not(feature = "pow_audit"))]
         self.backend.submit(work_batch);
         let cache_seed = seed_from_cache(
             self,
@@ -83,6 +92,10 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let machine_type = binary_holder.machine_type;
         let abort = Arc::new(AtomicBool::new(false));
         let mut acc = ResultAccumulator::new();
+        #[cfg(feature = "pow_audit")]
+        {
+            acc.deliveries = deliveries;
+        }
         acc.pending_requests_count = cache_seed.pending_requests_count;
         acc.trivial_unified_inits_and_teardowns_count =
             cache_seed.trivial_unified_inits_and_teardowns_count;
@@ -201,6 +214,8 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                 &work_requests_sender,
                 &mut acc.pending_requests_count,
                 &mut sent_requests_count,
+                #[cfg(feature = "pow_audit")]
+                acc.deliveries.as_ref(),
             );
             maybe_close_request_sender_after_progress::<B>(
                 cache,

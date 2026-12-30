@@ -7,6 +7,8 @@
 pub mod backend;
 mod caps;
 pub mod config;
+#[cfg(feature = "pow_audit")]
+pub mod delivery;
 pub mod messages;
 mod prover;
 pub mod setup;

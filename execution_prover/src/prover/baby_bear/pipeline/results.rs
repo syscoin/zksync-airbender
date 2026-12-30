@@ -214,6 +214,8 @@ fn enqueue_ready_tracing_data<B: ExecutionBackend>(
 /// straight off the struct.
 #[derive(Default)]
 pub(super) struct ResultAccumulator<A: GoodAllocator> {
+    #[cfg(feature = "pow_audit")]
+    pub(super) deliveries: Option<crate::delivery::Batch>,
     pub(super) pending_requests_count: usize,
     pub(super) trivial_unified_inits_and_teardowns_count: usize,
     pub(super) processed_snapshots: BTreeSet<usize>,
@@ -458,6 +460,10 @@ impl<A: GoodAllocator> ResultAccumulator<A> {
                     },
                 };
                 assert!(caps.insert(sequence_id, merkle_tree_caps).is_none());
+                #[cfg(feature = "pow_audit")]
+                if let Some(batch) = &self.deliveries {
+                    batch.inserted(batch_id, circuit_type, sequence_id, &caps[&sequence_id]);
+                }
             }
             WorkResult::Proof(proof) => {
                 assert!(proving);
@@ -519,6 +525,7 @@ pub(super) fn dispatch_backend_requests<B: ExecutionBackend>(
     work_requests_sender: &Option<Sender<WorkRequest<B::Allocator, B::Precomputations>>>,
     pending_requests_count: &mut usize,
     sent_requests_count: &mut usize,
+    #[cfg(feature = "pow_audit")] deliveries: Option<&crate::delivery::Batch>,
 ) {
     for request in work_requests {
         let key = (request.circuit_type(), request.sequence_id());
@@ -542,11 +549,17 @@ pub(super) fn dispatch_backend_requests<B: ExecutionBackend>(
             }
             continue;
         }
+        #[cfg(feature = "pow_audit")]
+        let sent = deliveries.and_then(|batch| batch.issue(&request));
         work_requests_sender
             .as_ref()
             .unwrap()
             .send(request)
             .unwrap();
+        #[cfg(feature = "pow_audit")]
+        if let Some(sent) = sent {
+            sent.confirm();
+        }
         *pending_requests_count += 1;
         *sent_requests_count += 1;
     }
