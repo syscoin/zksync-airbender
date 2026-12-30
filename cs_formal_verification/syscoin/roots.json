@@ -2657,6 +2657,15 @@
     "exact_count",
     "measured"
   ],
+  "NativeWorkAppDenseBitPlane": [
+    "even",
+    "odd",
+    "small",
+    "extend",
+    "padded",
+    "high",
+    "undo"
+  ],
   "NativeWorkAppDenseBoundary": [
     "commit",
     "generated",
@@ -2679,6 +2688,14 @@
     "concrete_node",
     "concrete_list",
     "commitment"
+  ],
+  "NativeWorkAppDenseButterfly": [
+    "next",
+    "permuted",
+    "sign",
+    "point",
+    "halve",
+    "natural"
   ],
   "NativeWorkAppDenseCaller": [
     "chooses",
@@ -2743,6 +2760,10 @@
   "NativeWorkAppDenseClimb": [
     "ascends",
     "full"
+  ],
+  "NativeWorkAppDenseColumnRun": [
+    "caller",
+    "generated"
   ],
   "NativeWorkAppDenseConnection": [
     "from_worker",
@@ -2810,6 +2831,15 @@
     "checked",
     "count",
     "bound"
+  ],
+  "NativeWorkAppDenseDirectPair": [
+    "select",
+    "pair",
+    "equivalent",
+    "shared",
+    "sign",
+    "relative",
+    "actual"
   ],
   "NativeWorkAppDenseDispatch": [
     "split_nonce",
@@ -2912,6 +2942,11 @@
     "higher",
     "down",
     "store"
+  ],
+  "NativeWorkAppDenseFused": [
+    "previous",
+    "pair",
+    "equivalent"
   ],
   "NativeWorkAppDenseGates": [
     "sizes",
@@ -3034,6 +3069,14 @@
     "read_fold",
     "round_trip",
     "carry"
+  ],
+  "NativeWorkAppDenseInterleave": [
+    "pair",
+    "subtract",
+    "halve",
+    "exact_value",
+    "address",
+    "column"
   ],
   "NativeWorkAppDenseJoint": [
     "addresses",
@@ -3208,6 +3251,11 @@
     "stream",
     "batch"
   ],
+  "NativeWorkAppDenseOffsets": [
+    "generator",
+    "root",
+    "point"
+  ],
   "NativeWorkAppDenseOpening": [
     "from_signal",
     "verify",
@@ -3259,6 +3307,14 @@
     "payload",
     "indices",
     "last"
+  ],
+  "NativeWorkAppDensePairMap": [
+    "locate",
+    "disjoint",
+    "covers",
+    "range_bound",
+    "butterfly",
+    "quartet"
   ],
   "NativeWorkAppDenseParabola": [
     "packet_value",
@@ -3439,6 +3495,15 @@
     "covered",
     "weight"
   ],
+  "NativeWorkAppDenseScaling": [
+    "powers",
+    "indices",
+    "scale",
+    "copied",
+    "scaled",
+    "table",
+    "transform"
+  ],
   "NativeWorkAppDenseSeal": [
     "recorded",
     "shape",
@@ -3469,6 +3534,16 @@
     "join",
     "step",
     "endpoint"
+  ],
+  "NativeWorkAppDenseSerialFFT": [
+    "value",
+    "word",
+    "canonical",
+    "matches_job",
+    "leaves",
+    "gathered",
+    "depot",
+    "view"
   ],
   "NativeWorkAppDenseSerialMass": [
     "key_iff",
@@ -3601,6 +3676,11 @@
     "generated",
     "split"
   ],
+  "NativeWorkAppDenseStride": [
+    "smaller",
+    "split_low",
+    "local_only"
+  ],
   "NativeWorkAppDenseStripes": [
     "scheduled",
     "physical",
@@ -3666,6 +3746,17 @@
     "scaled",
     "ordered",
     "all_points"
+  ],
+  "NativeWorkAppDenseWeave": [
+    "quotient",
+    "remainder",
+    "separate",
+    "slice",
+    "start",
+    "unit",
+    "smaller",
+    "eq_network",
+    "natural"
   ],
   "NativeWorkAppDenseWhir": [
     "sizes",

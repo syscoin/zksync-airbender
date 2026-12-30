@@ -1579,6 +1579,61 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### CPU coefficient conversion and the forward transform
+
+`NativeWorkAppDenseColumnRun.caller` equates the complete modeled
+base call using the computed columns with the call using direct
+interpolation. This is function equality before selecting an ordinary
+hash table. It covers unsuccessful results and preserves the modeled
+ordered request log, including repeats. Both sides use the same caller
+and storage policy. A separate storage policy can revisit hashes.
+
+* `DenseStride`, `DenseInterleave` and `DenseFused` prove that descending
+  subtraction sweeps put the coefficient for each monomial at its
+  little-endian exponent. The two-stride radix-4 sweep computes the
+  same values, including the subtraction from the updated third lane.
+* `DenseBitPlane`, `DenseButterfly` and `DenseWeave` derive the
+  natural-order result after bit reversal, the sum and weighted
+  difference butterflies and repeated doubling of the lane distance.
+  One bit-reversed twiddle table serves every stage. `DensePairMap`
+  proves disjointness, bounds and coverage for the lane addresses,
+  and identifies the four values in the fused sweep.
+* `DenseScaling` and `DenseOffsets` handle the two 4,096-entry
+  power tables, the offset-one copy and the concrete BabyBear roots.
+  `DenseSerialFFT` proves equality on every addressed row, every
+  raw gather and serialized leaf, and the modeled commitment call.
+  `DenseColumnRun.generated` carries this substitution through the
+  base update and five subsequent generated quadratic messages under
+  the same GKR and work-return premises as `DenseCosetChain.generated`.
+* `DenseDirectPair.actual` relates direct high-variable elimination to
+  both transformed values at each legal draw. The last low-variable
+  interpolation uses opposite signs. The check requires neither
+  coefficient conversion nor a twiddle table.
+
+The source path starts at `commit_trace_part` and
+`WorkStealingBackend::lde_multiple_polys_from_hypercubes`. The planner
+uses the serial radix-4 conversion per column when 32 × 8 exceeds
+the worker core count. Otherwise it uses a parallel conversion.
+Four-byte base elements take the flat grid of serial coset transforms.
+The source pins include the planner, conversion, scaling, transform,
+twiddle and field sources. These pins establish file identity.
+
+The test-only `transform_order` check compares the scalar and radix-4
+conversions with a sparse known coefficient vector. It checks every
+output against direct interpolation for both cosets at heights 5, 6,
+10 and 11. On the registered standalone job `through_base_openings`
+also checks both offsets of the first and last draw in each coset
+against original rows in all 32 physical columns, 256 field values
+on this input. It retains the full two-storage-path comparison.
+
+These are mathematical transform proofs and executable regression
+checks. Equivalence to every Rust buffer mutation, worker schedule,
+field operation and compiled execution remains open. The two versions
+of the same modeled caller agree pointwise. This does not establish
+production-wide all-table simulation or coverage of arbitrary accepted
+packets. The later protocol, comparison, deployment and exception
+obligations below remain in force.
+
 #### From reference coset evaluations to the next five folds
 
 `NativeWorkAppDenseCosetChain.generated` starts with the registered job, the

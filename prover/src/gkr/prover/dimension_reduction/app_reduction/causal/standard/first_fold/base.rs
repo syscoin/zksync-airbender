@@ -90,6 +90,29 @@ pub(super) fn extend(
             active.get_cap().add_into_buffer(&mut cap);
             assert_eq!(proof[8..136], cap);
             let queried = active.query_many(&positions, &tw, worker);
+            // Two original draws in each coset, before verifier sorting.
+            // The first and last may coincide in a different workload.
+            let root = fft::domain_generator_for_size::<F>(1 << 25);
+            assert_eq!(root, F::new(440564289).pow(4));
+            let mut checked = 0;
+            for coset in [0, 1] {
+                let mut drawn = positions
+                    .iter()
+                    .zip(&queried)
+                    .filter(|(&i, _)| i % 2 == coset);
+                if let Some(first) = drawn.next() {
+                    for (&i, (rows, _)) in std::iter::once(first).chain(drawn.next_back()) {
+                        let x = root.pow(i as u32);
+                        for (j, column) in refs.iter().enumerate() {
+                            let expected = interpolate_pair(column, x);
+                            assert_eq!(expected, [rows[0][j], rows[1][j]], "index {i} column {j}");
+                            checked += 2;
+                        }
+                        println!("PASS direct interpolation at draw {i}, both offsets and all 32 columns");
+                    }
+                }
+            }
+            println!("PASS direct interpolation of {checked} opened field values");
             (cap, queried)
         };
         (
@@ -172,4 +195,70 @@ fn controls() {
     );
     assert_eq!(schedule(&[0, 0, 0], 2), [vec![], vec![], vec![0, 1]]);
     assert_eq!(schedule(&[7, 8], 3), [vec![0, 1, 2], vec![0, 1, 2]]);
+}
+
+// Bind the high variables first, leaving the lowest variable free.
+// The two rows in a leaf then differ only by the sign of that coordinate.
+// This check has no coefficient conversion, twiddle table or FFT index map.
+fn interpolate_pair(input: &[F], x: F) -> [F; 2] {
+    assert!(input.len().is_power_of_two() && input.len() >= 2);
+    let mut values = input.to_vec();
+    let mix = |lo: F, mut hi: F, t: F| {
+        hi.sub_assign(&lo);
+        hi.mul_assign(&t);
+        hi.add_assign(&lo);
+        hi
+    };
+    for bit in (1..input.len().trailing_zeros()).rev() {
+        let half = 1usize << bit;
+        let point = x.pow(1 << bit);
+        let (lower, upper) = values[..2 * half].split_at_mut(half);
+        for (a, &b) in lower.iter_mut().zip(upper.iter()) {
+            *a = mix(*a, b, point);
+        }
+    }
+    let mut opposite = F::ZERO;
+    opposite.sub_assign(&x);
+    [
+        mix(values[0], values[1], x),
+        mix(values[0], values[1], opposite),
+    ]
+}
+
+#[test]
+fn transform_order() {
+    use crate::gkr::whir::hypercube_to_monomial::{
+        multivariate_hypercube_evals_into_coeffs, multivariate_hypercube_evals_into_coeffs_radix4,
+    };
+    for bits in [5u32, 6, 10, 11] {
+        let n = 1usize << bits;
+        let input: Vec<F> = (0..n)
+            .map(|i| {
+                let lo = i & 1;
+                let hi = i >> (bits - 1);
+                F::new((1 + 3 * lo + 5 * ((i >> 1) & 1) + 7 * hi * lo) as u32)
+            })
+            .collect();
+        let mut mono = input.clone();
+        multivariate_hypercube_evals_into_coeffs_radix4(&mut mono, bits);
+        let mut scalar = input.clone();
+        multivariate_hypercube_evals_into_coeffs(&mut scalar, bits);
+        let mut expected = vec![F::ZERO; n];
+        for (i, v) in [(0, 1), (1, 3), (2, 5), (n / 2 + 1, 7)] {
+            expected[i] = F::new(v);
+        }
+        assert_eq!(scalar, expected);
+        assert_eq!(mono, expected);
+        let tw = fft::precompute_all_twiddles_for_fft_serial::<F, Global, false>(n);
+        let g = fft::domain_generator_for_size::<F>((n * 2) as u64);
+        for a in [0u32, 1] {
+            let evals = fft::lde_coset_natural_seq_fused::<F, F>(&mono, g.pow(a), &tw);
+            for i in 0..n / 2 {
+                let [p, q] = interpolate_pair(&input, g.pow(2 * i as u32 + a));
+                assert_eq!([evals[i], evals[i + n / 2]], [p, q]);
+            }
+            assert_ne!(evals[1], evals[n / 2]);
+        }
+    }
+    println!("PASS scalar and radix-4 conversion, both offsets and every FFT output at four sizes");
 }
