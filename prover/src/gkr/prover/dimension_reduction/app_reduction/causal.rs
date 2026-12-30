@@ -215,12 +215,19 @@ fn through_first_queries() {
     rebuild(Through::Queries)
 }
 
+#[test]
+#[ignore = "requires registered columns and a dedicated CPU host"]
+fn through_base_openings() {
+    rebuild(Through::Openings)
+}
+
 enum Through {
     Products,
     Batch,
     Fold,
     Outside,
     Queries,
+    Openings,
 }
 
 fn rebuild(end: Through) {

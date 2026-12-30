@@ -2552,10 +2552,36 @@
     "first_zero",
     "serial_stream"
   ],
+  "NativeWorkAppDenseAscent": [
+    "skip",
+    "stacked",
+    "shipped",
+    "extend",
+    "roundtrip"
+  ],
+  "NativeWorkAppDenseBaseArrival": [
+    "resumed",
+    "next_state",
+    "gate",
+    "equation"
+  ],
+  "NativeWorkAppDenseBaseCall": [
+    "header",
+    "checked",
+    "all_tables",
+    "chronology",
+    "missing",
+    "wire"
+  ],
   "NativeWorkAppDenseBaseReturn": [
     "origin",
     "continuation",
     "launch_seed",
+    "complete"
+  ],
+  "NativeWorkAppDenseBaseTransfer": [
+    "restored",
+    "shipped",
     "complete"
   ],
   "NativeWorkAppDenseBatch": [
@@ -2720,6 +2746,16 @@
     "guard_iff",
     "accept",
     "advance"
+  ],
+  "NativeWorkAppDenseDepot": [
+    "certified",
+    "grove",
+    "part",
+    "below",
+    "available",
+    "checked",
+    "count",
+    "bound"
   ],
   "NativeWorkAppDenseDispatch": [
     "split_nonce",
@@ -2926,6 +2962,11 @@
     "group",
     "conservation"
   ],
+  "NativeWorkAppDenseLanding": [
+    "front",
+    "wire",
+    "complete"
+  ],
   "NativeWorkAppDenseLaunch": [
     "checked",
     "all_tables",
@@ -2934,6 +2975,10 @@
     "through",
     "physical",
     "batch"
+  ],
+  "NativeWorkAppDenseLeaf": [
+    "front",
+    "roundtrip"
   ],
   "NativeWorkAppDenseLinks": [
     "read_size",
@@ -2981,6 +3026,12 @@
     "initial_step",
     "occurrence",
     "joined"
+  ],
+  "NativeWorkAppDenseManifest": [
+    "source",
+    "aligned",
+    "committed",
+    "reference"
   ],
   "NativeWorkAppDenseMeasures": [
     "worker",
@@ -3180,6 +3231,11 @@
     "issued",
     "size"
   ],
+  "NativeWorkAppDensePruning": [
+    "selected",
+    "opened",
+    "match_wire"
+  ],
   "NativeWorkAppDensePump": [
     "simulation",
     "correct"
@@ -3242,6 +3298,14 @@
     "round",
     "rounds",
     "replay"
+  ],
+  "NativeWorkAppDenseRetrieval": [
+    "neighbor",
+    "inside",
+    "levels",
+    "physical",
+    "supplied",
+    "verified"
   ],
   "NativeWorkAppDenseSeal": [
     "recorded",
@@ -3325,6 +3389,13 @@
     "difference",
     "branch"
   ],
+  "NativeWorkAppDenseShipment": [
+    "shape",
+    "cons",
+    "readback",
+    "ready",
+    "openings"
+  ],
   "NativeWorkAppDenseShuffle": [
     "geometry",
     "invert",
@@ -3397,6 +3468,14 @@
     "width",
     "words",
     "canonical_leaf"
+  ],
+  "NativeWorkAppDenseSupply": [
+    "dimensions",
+    "to_cap",
+    "full",
+    "all",
+    "ordered",
+    "every"
   ],
   "NativeWorkAppDenseTerminal": [
     "affine",

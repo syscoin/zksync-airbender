@@ -1,5 +1,6 @@
 //! Derive the first WHIR message directly from the original columns.
 //! The full equality table is used only to cross-check against the CPU kernel.
+mod base;
 mod outside;
 mod query;
 use super::*;
@@ -95,10 +96,13 @@ pub(super) fn extend(
     assert_eq!(proof.len(), 9316);
     save("folded.le32", proof);
     println!("PASS mixed 32 physical columns, checked CPU values at 0, 1, half and folded claim, 9316 words, fold nonce {nonce}");
-    if matches!(end, Through::Outside | Through::Queries) {
+    if matches!(end, Through::Outside | Through::Queries | Through::Openings) {
         let seed = outside::extend(&rows, alpha, a.seed, proof, worker);
-        if matches!(end, Through::Queries) {
-            query::extend(seed, proof, worker);
+        if matches!(end, Through::Queries | Through::Openings) {
+            let indices = query::extend(seed, proof, worker);
+            if matches!(end, Through::Openings) {
+                base::extend(cols, &indices, proof, worker);
+            }
         }
     }
 }

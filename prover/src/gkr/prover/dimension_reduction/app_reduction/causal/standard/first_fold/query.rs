@@ -30,7 +30,7 @@ fn ordered(indices: &[u32]) -> Vec<u32> {
     rows.into_flattened()
 }
 
-pub(super) fn extend(mut seed: Seed, proof: &mut Vec<u32>, worker: &Worker) {
+pub(super) fn extend(mut seed: Seed, proof: &mut Vec<u32>, worker: &Worker) -> Vec<u32> {
     assert_eq!(proof.len(), 9452);
     let mut check = seed;
     let (nonce, mut bits) = draw_query_bits::<F, E, Tr>(&mut seed, N * 24, 21, worker);
@@ -56,6 +56,7 @@ pub(super) fn extend(mut seed: Seed, proof: &mut Vec<u32>, worker: &Worker) {
     println!(
         "PASS generated query nonce {nonce}, 328 indices, all 248 raw words and fresh challenge"
     );
+    indices
 }
 
 #[test]

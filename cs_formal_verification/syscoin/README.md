@@ -1579,6 +1579,72 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Generating and reading the base openings
+
+[Depot](proofs/NativeWorkAppDenseDepot.lean) evaluates the base forest
+of sixteen height-20 trees on one ordinary table. Given 64-word leaves,
+the 33,554,416 visits determine the cap and every in-range node.
+This is a logical traversal. The lookup function specifies a stored
+node by its value in that traversal. The proof of journal coverage
+projects a matching subcomputation for each such address.
+[Retrieval](proofs/NativeWorkAppDenseRetrieval.lean) indexes all twenty
+siblings using the physical leaf address. [Supply](proofs/NativeWorkAppDenseSupply.lean)
+checks complete paths against the cap, including untransmitted nodes.
+
+[BaseCall](proofs/NativeWorkAppDenseBaseCall.lean) installs the cap as
+the initial commitment before drawing any queries. The adaptive
+caller retains the tree and query journals on every exit.
+[Pruning](proofs/NativeWorkAppDensePruning.lean) emits the selected
+words using only stored data and heights. It introduces no hash read.
+The finite-table conservation result covers this composition, including
+stops. It assigns no credit for repeated addresses or hash visits.
+
+[Ascent](proofs/NativeWorkAppDenseAscent.lean) and
+[Leaf](proofs/NativeWorkAppDenseLeaf.lean) show how guarded assembly
+handles deferred paths, cached siblings and duplicate leaves.
+[Shipment](proofs/NativeWorkAppDenseShipment.lean) proves that
+successful assembly supplies exactly the input consumed by the
+opening reader. [Manifest](proofs/NativeWorkAppDenseManifest.lean)
+identifies each consumed leaf with the corresponding producer data.
+[BaseArrival](proofs/NativeWorkAppDenseBaseArrival.lean) gives the correction
+equation. [Landing](proofs/NativeWorkAppDenseLanding.lean) constructs
+the first update with both work records and arbitrary trailing data.
+
+[BaseTransfer](proofs/NativeWorkAppDenseBaseTransfer.lean) ties that
+update to the registered caller at the concrete hash. It requires the
+earlier GKR and worker results, the initial commitment of the supplied
+leaves and successful guarded assembly. The next verifier cursor is
+9,454 plus the emitted payload length. There are 329 correction terms,
+one outside evaluation and 328 ordered occurrences.
+
+Use a fresh output directory, the same registered 5757 inputs and a
+dedicated CPU host. The test expands all 32 physical columns.
+
+```sh
+cargo test --locked -p prover --lib gkr::prover::dimension_reduction::app_reduction::causal::through_base_openings -- --exact --ignored --nocapture --test-threads=1
+test -f "$FF09_CAUSAL_DIR/complete"
+cmp -n 275192 "$FF09_CAUSAL_DIR/base.le32" "$FF09_STANDALONE/proof.le32"
+cd cs_formal_verification/lean
+lean -j1 --run ../syscoin/inspect_app_standalone_generated.lean --base-openings \
+  "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" "$FF09_CAUSAL_DIR"
+```
+
+The CPU test rebuilt the initial cap and opened both cosets. It
+interleaved two offsets per column and selected siblings using sets
+of occupied nodes. All three recordings of the same input matched
+through 68,798 words. The payload contained 328 leaves of 64 words and
+4,794 siblings of eight words. The Lean inspector matched both work
+records, the 329 terms by count, and the next recorded claim. It also
+checked a consistent duplicate, rejected inconsistent duplicates and
+detected an altered omitted sibling even when the emitted proof stayed
+unchanged.
+
+This checks one standalone component. Physical column and FFT
+correspondence for arbitrary jobs, totality of guarded assembly on
+every honest tree, complete execution and scheduler coverage, later
+rounds, the fixed-hash comparison and deployed verifier equivalence
+still require separate evidence. The security budget is unchanged.
+
 #### Generating the base query draw
 
 [Contest](proofs/NativeWorkAppDenseContest.lean) starts the fifth

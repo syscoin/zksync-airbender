@@ -191,7 +191,10 @@ pub(super) fn extend(
     flatten_field_els_into::<F, E>(&draw, &mut words);
     save("gamma.le32", &words);
     println!("PASS standard 8 to 34 at word 9294, batch nonce {nonce}");
-    if matches!(end, Through::Fold | Through::Outside | Through::Queries) {
+    if matches!(
+        end,
+        Through::Fold | Through::Outside | Through::Queries | Through::Openings
+    ) {
         first_fold::extend(a, proof, cols, &packet, draw[0], worker, end);
     }
 }

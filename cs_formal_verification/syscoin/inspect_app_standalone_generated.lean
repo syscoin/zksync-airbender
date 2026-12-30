@@ -1,4 +1,4 @@
-import NativeWorkAppDenseUnpack
+import NativeWorkAppDenseBaseTransfer
 
 /-! Check the generated standalone GKR body against the verifier and the
 recorded requests. Rebuild the first WHIR message from the exported
@@ -30,7 +30,8 @@ private def winner (r : Result) : IO (Nat × Words) := do
   return (n,ds)
 
 def main (args : List String) : IO Unit := do
-  let checkQueries := args.head? == some "--first-queries"
+  let checkBase := args.head? == some "--base-openings"
+  let checkQueries := checkBase || args.head? == some "--first-queries"
   let checkOutside := checkQueries || args.head? == some "--first-outside"
   let checkFold := checkOutside || args.head? == some "--first-fold"
   let [a,b,t,g] := (if checkFold then args.drop 1 else args) | throw (IO.userError "expected application, reduced products, component and generated prefix")
@@ -228,3 +229,72 @@ def main (args : List String) : IO Unit := do
   unless lastQuery.c.tape == sentinel && lastQuery.c.reads == sentinel &&
       lastQuery.c.actions == sentinel do throw (IO.userError "changed query suffix")
   IO.println "PASS 31 query mutations, four truncations and three preserved suffixes"
+  unless checkBase do return
+  let complete ← readWords (generated/"base.le32") 68798
+  let branches ← readWords (generated/"base-paths.le32") (328*224)
+  let counts ← readWords (generated/"base-counts.le32") 328
+  let split := fun (ws : Words) =>
+    let nodes := (List.range 20).map fun j => (ws.drop (64+8*j)).take 8
+    App.DenseLeaf.Branch.mk (ws.take 64) nodes
+  let mut bufBranches : Array App.DenseLeaf.Branch := #[]
+  let mut rest := branches
+  for _ in [:328] do
+    bufBranches := bufBranches.push (split (rest.take 224))
+    rest := rest.drop 224
+  let bs := bufBranches.toList
+  unless rest.isEmpty && next.cap == (complete.drop 8).take 128 &&
+      App.DenseSupply.check next.cap packet.order bs do throw (IO.userError "full paths")
+  let some payload := App.DenseShipment.assemble next.cap packet.order bs {}
+    | throw (IO.userError "pruned path assembly")
+  unless App.DensePruning.emit packet.order bs [] == some payload &&
+      payload.length == 59344 && query ++ payload == complete &&
+      saved.take 68798 == complete && (counts.map BitVec.toNat).sum == 4794 do
+    throw (IO.userError "shipped branch stream")
+  let constructed := App.DenseLanding.before next.s cap i3 (Ext.get values 0) packet d payload
+  unless constructed.c.tape == complete.drop 9316 && constructed.c.reads == rs ++ qrs &&
+      constructed.c.actions == acts ++ qact && constructed.c.calls.isEmpty &&
+      constructed.c.pos == 9316 && constructed.c.prior == 54 do
+    throw (IO.userError "constructed first update")
+  let some direct := App.DenseWhir.update App.DenseBoundary.base {next with s := constructed} [alpha]
+    | throw (IO.userError "generated first update")
+  unless direct.s.c.tape.isEmpty && direct.s.c.reads.isEmpty && direct.s.c.actions.isEmpty &&
+      direct.s.c.calls.isEmpty && direct.s.c.pos == 68798 && direct.s.c.prior == 89 &&
+      (calls.drop 4802).take 14 == App.DenseWhir.record direct.s.c.pos direct.claim do
+    throw (IO.userError "generated update cursor or claim")
+  IO.println "PASS independently framed first update with both work records and next verifier request"
+  let fromGate := fun tape => App.DenseWhir.update App.DenseBoundary.base
+    {next with s := {next.s with c := {cp with
+      tape := tail ++ suffix ++ tape, reads := rs ++ qrs, actions := acts ++ qact}}} [alpha]
+  let some round := fromGate (payload ++ sentinel) | throw (IO.userError "complete base update")
+  let cursor := round.s.c
+  unless cursor.pos == 68798 && cursor.prior == 89 && cursor.tape == sentinel &&
+      cursor.actions.isEmpty && cursor.reads.isEmpty && cursor.calls.isEmpty &&
+      round.entries.length == 329 && round.cap == cap &&
+      List.ofFn round.s.seed == fresh &&
+      (calls.drop 4802).take 14 == App.DenseWhir.record cursor.pos round.claim do
+    throw (IO.userError "next claim or cursor mismatch")
+  IO.println "PASS 328 complete paths, 4794 shipped siblings, 68798 words, 329 terms and next recorded claim"
+  let b0::b1::bsTail := bs | throw (IO.userError "empty paths")
+  let q0::qs := packet.order | throw (IO.userError "empty draw")
+  let change := fun (xs : Words) (i : Nat) => xs.set i ((xs[i]?.getD 0) ^^^ 1)
+  for i in [0,1,31,32,62,63,64,71,72,223] do
+    let b := split (change (branches.take 224) i)
+    if App.DenseSupply.valid next.cap q0 b then throw (IO.userError s!"altered branch at {i}")
+  let some twice := App.DenseShipment.assemble next.cap (q0::q0::qs) (b0::bs) {}
+    | throw (IO.userError "duplicate leaf")
+  unless twice == b0.data ++ payload do throw (IO.userError "duplicate consumed another path")
+  let firstCount := (counts.headD 0).toNat
+  unless firstCount < 20 do throw (IO.userError "missing deferred branch control")
+  let edited := split (change (branches.take 224) (64+8*firstCount))
+  unless !App.DenseSupply.valid next.cap q0 edited &&
+      App.DensePruning.emit packet.order (edited::b1::bsTail) [] == some payload &&
+      App.DensePruning.emit (q0::q0::qs) (b0::bs) [] == some twice do
+    throw (IO.userError "omitted sibling or duplicate emission")
+  IO.println "PASS omitted sibling change rejected by full-path check with identical shipped stream"
+  let bad := {b0 with data := change b0.data 0}
+  if (App.DenseShipment.assemble next.cap (q0::q0::qs) (bad::bs) {}).isSome ||
+      (App.DenseShipment.assemble next.cap packet.order (b1::b0::bsTail) {}).isSome ||
+      (App.DenseShipment.assemble next.cap packet.order (b1::bsTail) {}).isSome ||
+      (fromGate (change payload 0)).isSome || (fromGate (change payload 64)).isSome ||
+      (fromGate (payload.take 59343)).isSome then throw (IO.userError "altered base stream")
+  IO.println "PASS ten path mutations, valid and inconsistent duplicates, order, missing branch and three wire edits"
