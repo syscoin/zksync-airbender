@@ -1579,6 +1579,67 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Received standalone WHIR corrections and final indices
+
+`NativeWorkAppDenseWireReport.registered` starts from success of
+`DenseWhir.registered` on an arbitrary supplied packet for the
+standalone initialization and teardown job. It checks the owner,
+external draw and full cursor conditions, including the 36 work
+records and 72 linked events. It recovers a single session before
+selecting any comparison job. For a disagreement on the weighted
+frame of job 6, the conclusion retains the earlier GKR alternatives,
+a batch root or the subsequent WHIR alternatives for this execution.
+No premise requires an honestly generated packet.
+
+* `DenseReceived` decomposes a successful replay through the first
+  update and reconstructs that replay. `DenseBaseError` and
+  `DenseFirstRound` keep the actual first two paid draws, 328 opening
+  occurrences and the 23-variable state. `DensePrefixError` carries a
+  frame discrepancy into the same session.
+* `DenseAffineBase` and `DenseBaseLoss` compare against the serial
+  transform of a physical job. With agreeing leaves, the error
+  polynomial has degree at most one. A nonzero such polynomial has
+  at most 729 hitting residue tuples. A different initial commitment
+  is a separate case. If the commitment matches, disagreement needs
+  a concrete path conflict. `DenseWireBase` proves equality of the
+  two correction polynomials on agreement. Degree above one identifies
+  a nonzero coefficient and a specific different leaf.
+* `DensePathWidth` and `DenseTapeCut` recover the consumed words and
+  every leaf from the round, ordered addresses and opening prefix.
+  This includes deferred siblings, stack reuse and duplicate leaves.
+  No later suffix, hash values or fresh field are needed to locate
+  the leaves. The base case agrees with the producer's height plan.
+* `DenseQueryError` and `DenseWireShift` compute the polynomial from
+  the received data, including when the reference commitment differs.
+  Its constant term is the error before the correction and its linear
+  coefficient is the outside error. The coefficient at draw number
+  plus two is that occurrence's folded error. The degree is at most
+  one exactly when every such error vanishes. Evaluation at the
+  recorded fresh field gives the next error.
+* `DenseWireFlow` follows the nonzero discrepancy through the remaining
+  schedule without a reference tree assumption. Each update either
+  hits a root for its received polynomial or retains an error.
+  `DenseLastCheck` proves that an incorrect final affine message has
+  at most one agreeing index. For each of the 23 actual draws, the
+  opened value agrees exactly when the index belongs to that set.
+
+The [standalone inspector](inspect_app_standalone_whir.lean) compares
+the projection with authentication for all 594 leaves, checks each
+cursor and the untouched suffix, and tests repeated-address offsets
+on both sides of the multiproof threshold. The repeated-address test
+uses marked data to check offsets only.
+
+**Remaining boundary.** The correction identity holds on the finished
+wire. The wire can depend on the fresh response. Counting roots of a
+fixed polynomial gives no probability bound for a polynomial selected
+after that response. Pricing requires a causal, authenticated view or
+another justified comparison across tables. The earlier GKR events,
+WHIR proximity and terminal agreement events still require soundness
+accounting. The Lean checker consumes supplied logs. Equivalence to
+deployed verification, complete execution coverage and the concrete
+hash and Fiat–Shamir comparison remain open. No numerical credit or
+production security level follows from this section.
+
 #### CPU coefficient conversion and the forward transform
 
 `NativeWorkAppDenseColumnRun.caller` equates the complete modeled

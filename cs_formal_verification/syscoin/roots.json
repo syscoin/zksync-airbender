@@ -2554,6 +2554,12 @@
     "terminal_columns",
     "from_replay"
   ],
+  "NativeWorkAppDenseAffineBase": [
+    "vanishes",
+    "affine",
+    "value",
+    "degree"
+  ],
   "NativeWorkAppDenseArrival": [
     "transition",
     "process",
@@ -2594,10 +2600,22 @@
     "length",
     "complete"
   ],
+  "NativeWorkAppDenseBaseError": [
+    "recorded",
+    "order",
+    "agreement",
+    "corrected",
+    "cases_of_update"
+  ],
   "NativeWorkAppDenseBaseEval": [
     "folded",
     "zero",
     "correction"
+  ],
+  "NativeWorkAppDenseBaseLoss": [
+    "fixed",
+    "loss",
+    "carry"
   ],
   "NativeWorkAppDenseBaseReady": [
     "limit",
@@ -2929,6 +2947,12 @@
     "linked",
     "stream"
   ],
+  "NativeWorkAppDenseFirstRound": [
+    "balance",
+    "endpoints",
+    "compare",
+    "received"
+  ],
   "NativeWorkAppDenseFive": [
     "scheduled",
     "accepted",
@@ -3104,6 +3128,11 @@
     "front",
     "wire",
     "complete"
+  ],
+  "NativeWorkAppDenseLastCheck": [
+    "small",
+    "criterion",
+    "actual"
   ],
   "NativeWorkAppDenseLaunch": [
     "checked",
@@ -3344,6 +3373,13 @@
     "third",
     "all"
   ],
+  "NativeWorkAppDensePathWidth": [
+    "skip",
+    "unfoldPath",
+    "read_width",
+    "path_width",
+    "authenticated"
+  ],
   "NativeWorkAppDensePaths": [
     "size",
     "ordered",
@@ -3361,6 +3397,10 @@
     "inventory",
     "certificate",
     "all_six"
+  ],
+  "NativeWorkAppDensePrefixError": [
+    "through",
+    "inclusion"
   ],
   "NativeWorkAppDenseProduct": [
     "last_split",
@@ -3426,6 +3466,15 @@
     "recovered",
     "launched"
   ],
+  "NativeWorkAppDenseQueryError": [
+    "absent",
+    "recover",
+    "slot",
+    "affine_iff",
+    "short",
+    "endpoints",
+    "fixed"
+  ],
   "NativeWorkAppDenseRace": [
     "invalid",
     "suffix",
@@ -3441,6 +3490,14 @@
     "block",
     "resumed",
     "decreases"
+  ],
+  "NativeWorkAppDenseReceived": [
+    "cut",
+    "extract",
+    "replay",
+    "iff_replay",
+    "fields",
+    "updated"
   ],
   "NativeWorkAppDenseReference": [
     "scalar",
@@ -3700,6 +3757,14 @@
     "ordered",
     "every"
   ],
+  "NativeWorkAppDenseTapeCut": [
+    "base",
+    "plus",
+    "take_wire",
+    "track",
+    "exact_cut",
+    "determined"
+  ],
   "NativeWorkAppDenseTerminal": [
     "affine",
     "base",
@@ -3798,6 +3863,34 @@
     "ticket",
     "winners",
     "discarded"
+  ],
+  "NativeWorkAppDenseWireBase": [
+    "size",
+    "aligned",
+    "one_hit",
+    "nonlinearity"
+  ],
+  "NativeWorkAppDenseWireFlow": [
+    "through",
+    "later"
+  ],
+  "NativeWorkAppDenseWireReport": [
+    "carry",
+    "discrepancy",
+    "registered"
+  ],
+  "NativeWorkAppDenseWireShift": [
+    "recorded",
+    "base",
+    "cursor",
+    "bytes",
+    "slots",
+    "round_trip",
+    "evaluate",
+    "coefficient",
+    "linear",
+    "bound",
+    "carry"
   ],
   "NativeWorkAppDenseWorkers": [
     "jobs_index",

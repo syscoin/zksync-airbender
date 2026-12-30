@@ -1,4 +1,5 @@
 import NativeWorkAppDenseWhir
+import NativeWorkAppDenseTapeCut
 import NativeWorkAppDenseAbsorbs
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
@@ -58,6 +59,60 @@ private def terminalIndices (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round)
     throw (IO.userError "terminal ordering")
   IO.println s!"PASS 23 terminal indices, {points.length} distinct points, 576 entries"
 
+private def querySource (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
+    Option (Words × App.DenseWhir.State) := do
+  let (p,_) ← (List.range r.folds).foldlM (fun u _ => foldOne r.foldBits u) (cur,[])
+  let s ← if r.oodBits == 0 then do
+      let (_,s) ← App.DenseWhir.commit p.s 12 true
+      pure s
+    else do
+      let (_,u) ← App.DenseWhir.commit p.s 128 false
+      let (_,v) ← gate u r.oodBits 1
+      let (_,s) ← App.DenseWhir.commit v 6 true
+      pure s
+  gate s r.queryBits r.blocks
+
+/-- Compare an index-only projection with every step of the verifier.
+Start before the fresh step, so the projection has no use for its result. -/
+private def checkCut (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
+  let some (raw,s) := querySource cur r | throw (IO.userError "query source")
+  let qs := ordered r raw
+  let words := App.DenseTapeCut.count r qs []
+  let wire := s.c.tape.take words
+  let projected := App.DenseTapeCut.items r qs [] wire
+  unless words == wire.length && s.c.tape == wire ++ next.s.c.tape &&
+      s.c.pos + words == next.s.c.pos && projected.length == r.queries &&
+      projected == App.DenseTapeCut.items r qs [] (wire ++ [17,23]) &&
+      projected != App.DenseTapeCut.items r qs [] (alterWord wire 0) do
+    throw (IO.userError "wire boundary or first leaf")
+  let mut stack : App.DenseWhir.Stack := {c := s.c}
+  for i in [0:projected.length] do
+    let some (q,predicted) := projected[i]? | throw (IO.userError "missing leaf")
+    let near := qs[i+1]?.map Query.tree
+    let some (actual,post) := authenticate r cur.cap q.tree near stack
+      | throw (IO.userError "authentication")
+    unless qs[i]? == some q && predicted == actual && actual.length == App.DensePaths.length r do
+      throw (IO.userError "wrong leaf")
+    stack := post
+  unless stack.c.pos == next.s.c.pos && stack.c.tape == next.s.c.tape &&
+      stack.saved.isEmpty && stack.duplicate.isNone do
+    throw (IO.userError "unconsumed path")
+  -- Repeated addresses still consume all leaves. Only the multi path
+  -- can share the siblings for consecutive equal queries.
+  let repeated := ordered r (List.replicate (8*r.blocks) 0)
+  let leaf := App.DensePaths.length r
+  let paths := if r.queries ≥ 32 then 1 else r.queries
+  let marked := ((List.range r.queries).flatMap fun i =>
+    List.replicate leaf (BitVec.ofNat 32 i) ++
+      if r.queries < 32 || i+1 == r.queries then List.replicate (8*(r.width-4)) 0 else [])
+  let rows := App.DenseTapeCut.items r repeated [] marked
+  unless marked.length == leaf*r.queries + 8*(r.width-4)*paths &&
+      App.DenseTapeCut.count r repeated [] == marked.length &&
+      (rows.map fun p => p.1.input) == List.range r.queries &&
+      rows.all (fun p => p.2 == List.replicate leaf (BitVec.ofNat 32 p.1.input)) do
+    throw (IO.userError "repeated occurrence offsets")
+  IO.println s!"PASS wire {s.c.pos}..{next.s.c.pos}, {projected.length} authenticated leaves, {words} words and repeated-address offsets"
+
 def main (args : List String) : IO Unit := do
   controls
   let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")
@@ -116,6 +171,7 @@ def main (args : List String) : IO Unit := do
     if k.oodBits == 0 then terminalIndices cur k
     let some next := App.DenseWhir.round cur k
       | throw (IO.userError s!"round at {cur.s.c.pos}")
+    checkCut cur next k
     let wrong := {cur with s := {cur.s with c := {cur.s.c with calls := alterWord cur.s.c.calls 7}}}
     if (App.DenseWhir.round wrong k).isSome then throw (IO.userError "incorrect quadratic request")
     let opened := 20*k.folds + if k.oodBits == 0 then 14 else 138
