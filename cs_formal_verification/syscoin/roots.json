@@ -2951,6 +2951,16 @@
     "exact_count",
     "captured"
   ],
+  "NativeWorkAppDenseDrawClock": [
+    "summary",
+    "indexed",
+    "trace",
+    "in_range",
+    "position",
+    "reports",
+    "layout",
+    "counts"
+  ],
   "NativeWorkAppDenseDrawOrder": [
     "lower",
     "width",
@@ -2964,6 +2974,42 @@
     "ledger",
     "decode_slice",
     "joined"
+  ],
+  "NativeWorkAppDenseDrawPlan": [
+    "drawn",
+    "program",
+    "start",
+    "origin",
+    "absorbed",
+    "trailing",
+    "match_history",
+    "dimensions",
+    "replay"
+  ],
+  "NativeWorkAppDenseDrawReceipt": [
+    "first",
+    "fifth",
+    "earlier",
+    "prefixKeys",
+    "receipt"
+  ],
+  "NativeWorkAppDenseDrawWeave": [
+    "increasing",
+    "selected",
+    "repeatBlocks",
+    "ordered",
+    "precede",
+    "construct",
+    "uniqueStream"
+  ],
+  "NativeWorkAppDenseDrawWire": [
+    "decoded",
+    "framed",
+    "atIndex",
+    "ticks",
+    "accepted",
+    "pair",
+    "bound"
   ],
   "NativeWorkAppDenseDriver": [
     "worker_step",

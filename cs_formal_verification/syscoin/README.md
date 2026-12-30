@@ -1579,6 +1579,45 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Binding draw rows to the component and worker log
+
+For a completed standalone CPU capture, run both inspectors on the same
+immutable files, alongside the existing worker-value check.
+
+```sh
+lean --run inspect_app_draw_clock.lean "$COMPONENT"
+lean --run inspect_app_standalone_advances.lean "$APP" "$PRODUCTS" "$COMPONENT"
+```
+
+* `NativeWorkAppDenseDrawClock` streams the observations and checks the
+  72 event IDs. It derives the 36 report positions by counting every
+  worker observation. The lookup, GKR and WHIR schedules supply the
+  number of advances at each position.
+* `NativeWorkAppDenseDrawPlan` derives 77 eight-word inputs from the
+  replayed component history. The plan includes the extra WHIR
+  correction draws. It uses the work digest already delivered to
+  the caller for the first block of each paid draw.
+* `NativeWorkAppDenseDrawWire` checks every 17-word frame and computes
+  the full reply for each input. It proves exact framing, including
+  the offsets and eight returned words at each row.
+* `NativeWorkAppDenseDrawWeave` constructs the unique interleaving.
+  It derives monotonicity from the worker stream. Consecutive draws
+  may share a position and a key.
+* `NativeWorkAppDenseDrawReceipt.receipt` combines the successful
+  component, worker clock and draw checks. It fixes the strict prefix
+  at the fifth join marker (event 8) to the 24 lookup and GKR advances.
+  The separate worker checks are required to interpret that marker.
+
+On the registered 5757 component 255 capture the clock consumed
+27,257,264 observations. The second inspector also matched the first
+54 inputs and the next correction against an independent walk of the
+read frames. These are executable checks of a recorded run. The kernel
+theorem assumes successful pure decoding and replay. The clock checks
+positions only. Neither inspector certifies that a production binary
+emits all calls or that the same caller realizes the trace on every
+oracle table. Other calls, including earlier attempts and seeded
+compressions, still require their own coverage.
+
 #### Prover draw advances in worker order
 
 With `pow_audit`, [capture_advances](../../transcript/src/pow/audit/advances.rs)
