@@ -4465,6 +4465,26 @@ Short outputs, failed retries and repeated keys remain charged. Its
 release result still needs the independent report and a passing debit
 test. The concrete controls do not supply a production population.
 
+[FoldSeries](proofs/NativeWorkAppDenseFoldSeries.lean) relates a
+successful generated continuation to the five later WHIR rounds. It
+accounts for 31 worker calls and carries the read counter from 89 to
+173. The last round leaves 576 entries and one coordinate. Starting
+from an independently registered submission instead gives the round
+comparisons and outstanding discrepancy cases. Those cases still
+need quantitative coverage.
+
+[The reduced reader check](check_reduced_continuation.py) reconstructs
+the four machine schedules and compares the ordered tables and the
+operations that consume them. The standard check requires all three
+Lean schedule files. Run the additional regression tests from this
+directory with `python3 -IB test_reduced_continuation.py`. They edit
+source text in memory and leave the working tree unchanged.
+
+The comparison covers the generated Rust forms in the four native140
+directories. It does not prove the behavior of imported primitives,
+the compiled guest or a deployed verifier. Changes to the source
+grammar can require updates even when behavior is unchanged.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit

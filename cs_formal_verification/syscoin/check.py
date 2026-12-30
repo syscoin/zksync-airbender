@@ -293,6 +293,8 @@ def main():
     if layouts != (PROOFS / "LookupInputs.lean").read_text():
         sys.exit("The lookup degree table differs from its inputs")
     print(run([sys.executable, "-IB", "whir_terms.py"]), end="", flush=True)
+    print(run([sys.executable, "-IB", "check_reduced_continuation.py",
+               str(ROOT.parents[1]), "--require-schedules"]), end="", flush=True)
     if run([sys.executable, "-IB", "sensitivity.py"]) != (ROOT / "LOOKUP_BUDGET.md").read_text():
         sys.exit("The published error table differs from the computed ledger")
     version = run(["lean", "--version"], cwd=workspace).strip()
