@@ -5576,6 +5576,31 @@ from the repository root. The correspondence between compiled code
 and Lean, the provenance of challenges and the remaining soundness
 terms still require independent justification.
 
+### One request across the first-batch readers
+
+[FirstBatch](proofs/NativeWorkFirstBatch.lean) requires the original
+batch-one parent and ordered frame IDs. Its disk loader reads the
+reserved little-endian request ID and compares the saved request words
+with a separately supplied application tape. It keeps the independently
+submitted wire, proposed result, authorization and settlement observations
+separate. The terminal certificate here still uses the original
+`TerminalReturn.inspect` geometry. The wider terminal reader above
+does not remove that restriction automatically.
+
+[FirstBatchSource](proofs/NativeWorkFirstBatchSource.lean) checks the
+first-request headers and original reduced sources, re-evaluates the
+192-word output and reconstructs the bridge from regenerated commitments.
+A diagnostic or mixed ID fails. The ordered source list must cover both
+the registered launches and their replay positions.
+
+[FirstBatchLink](proofs/NativeWorkFirstBatchLink.lean) combines the two
+successful checks on the same parent bytes. It derives agreement with the
+independently loaded 15,544-byte tape and excludes a different request.
+For the opening-book specialization it links the bridge input to the
+preceding two dispatched products. No file is relabeled. Actual
+acquisition, routing of the original request and deployed execution
+remain evidence requirements. The example archive cannot fill them.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
