@@ -1579,6 +1579,73 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Before the first fresh correction draw
+
+`DenseBeforeFresh.factor` splits the modeled base caller immediately
+before the fresh read. The equality holds for each ordinary table,
+including the entire ordered journal. It keeps the initial tree,
+outside call, query search, discarded probes and the 31-block query
+expansion on the earlier side. Only 30 reads are required to expand
+the 31 blocks because the first block is already available.
+
+* `DenseCheckpoint` preserves unsuccessful runs and their partial
+  journals. `DenseAnswerCut` shows that on a successful query the next
+  read adds one full answer. Completions agreeing on the earlier
+  exposures produce identical opening bytes, including when the last
+  answer changes. Rebuilding the tree on demand can add later visits.
+* `DensePrior`, `DenseLabels`, `DenseSavedWidth`, `DensePending` and
+  `DensePriorPaths` project the logged full answers reachable from the
+  received cap. They need no complete comparison tree. For a supplied
+  log consistent with the concrete hash, each accepted history from
+  an empty saved stack agrees with that projection or identifies a
+  hash used on a checked path whose full entry is absent or conflicts
+  with another full entry. A partial word alone is insufficient.
+  `DensePriorShift` transports the received polynomial through this
+  comparison. Choosing a justified earlier log is a separate condition.
+* `DenseSixCells` counts the remaining choices at a fixed earlier
+  journal. Each nonempty class for six specified reply words has
+  size equal to the earlier class divided by (2^32)^b, where b counts
+  the previously unseen cells among those six. A repeated read of
+  all six words has b = 0. `DenseFreshMass` uses the delta in the
+  returned packet. `DenseAcrossTables` sums the conditional counts
+  over earlier entries, including entries reached on other tables.
+* `DenseStrata` separates halts, zero polynomials, excessive degree,
+  eligible calls and calls with fewer new words. `DenseJobCut.total`
+  specializes to the serial 32-column job at index 6, with eight top
+  words and 42 challenge words. The comparison inputs must be functions
+  of the earlier stage. The opening bytes and ordered query data are
+  obtained from that stage by construction.
+
+For the nonzero selectors of degree at most d, let A count tables
+reaching a ready checkpoint with six new words. Let R count those
+with fewer new words and let Z count the tables returning a packet
+that hits a root. The theorem proves
+
+```text
+Z * (2^32)^6 <= 729 * d * A + R * (2^32)^6
+```
+
+The full cost of R remains. The count uses finite ordinary tables
+and a fixed selector across all completions. It gives no concrete
+hash rate. `DenseJobCut.actual` identifies a received update with
+this computation given `aligned`. This condition includes the
+pre-update comparison state, query words, last seed and exact opening
+prefix. It has not been derived for every production receipt.
+
+`DenseSlotControls` checks distinct and repeated-address examples
+where a single evaluation can conceal different coefficients. The
+[inspector](inspect_app_standalone_whir.lean) compares the six digest
+words with the five actual correction draws and changes each of the
+eight reply positions. Supply `base-paths.le32` as an optional fourth
+argument to check all 328 full branch projections, including partial
+and missing entries. These small logs are reconstructed from branches.
+They provide no evidence of when a prover issued those hash calls.
+
+The remaining work includes execution and release correspondence,
+earlier exposure coverage for arbitrary accepted packets, other
+rounds and jobs, GKR and WHIR residuals, and concrete comparisons
+and exception rates. The security budget is unchanged.
+
 #### Received standalone WHIR corrections and final indices
 
 `NativeWorkAppDenseWireReport.registered` starts from success of

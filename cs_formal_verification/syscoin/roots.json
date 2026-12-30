@@ -2534,6 +2534,10 @@
     "cut",
     "launch"
   ],
+  "NativeWorkAppDenseAcrossTables": [
+    "part",
+    "aggregate"
+  ],
   "NativeWorkAppDenseAddress": [
     "numeral",
     "window",
@@ -2559,6 +2563,12 @@
     "affine",
     "value",
     "degree"
+  ],
+  "NativeWorkAppDenseAnswerCut": [
+    "draw",
+    "sent",
+    "same",
+    "payload"
   ],
   "NativeWorkAppDenseArrival": [
     "transition",
@@ -2662,6 +2672,13 @@
     "coupled",
     "count"
   ],
+  "NativeWorkAppDenseBeforeFresh": [
+    "checked",
+    "factor",
+    "tail",
+    "cut",
+    "agreement"
+  ],
   "NativeWorkAppDenseBill": [
     "initial",
     "increment",
@@ -2761,6 +2778,11 @@
     "split_cells",
     "card_cells",
     "totals"
+  ],
+  "NativeWorkAppDenseCheckpoint": [
+    "checked",
+    "proceed",
+    "resume"
   ],
   "NativeWorkAppDenseChildren": [
     "model_sub",
@@ -2958,6 +2980,12 @@
     "accepted",
     "combined"
   ],
+  "NativeWorkAppDenseFreshMass": [
+    "in_support",
+    "classify",
+    "count_le",
+    "price"
+  ],
   "NativeWorkAppDenseFrontier": [
     "clear",
     "above",
@@ -3102,6 +3130,12 @@
     "address",
     "column"
   ],
+  "NativeWorkAppDenseJobCut": [
+    "selection",
+    "draw",
+    "actual",
+    "total"
+  ],
   "NativeWorkAppDenseJoint": [
     "addresses",
     "stable",
@@ -3123,6 +3157,11 @@
     "free",
     "group",
     "conservation"
+  ],
+  "NativeWorkAppDenseLabels": [
+    "top",
+    "leaf",
+    "children"
   ],
   "NativeWorkAppDenseLanding": [
     "front",
@@ -3398,9 +3437,33 @@
     "certificate",
     "all_six"
   ],
+  "NativeWorkAppDensePending": [
+    "back"
+  ],
   "NativeWorkAppDensePrefixError": [
     "through",
     "inclusion"
+  ],
+  "NativeWorkAppDensePrior": [
+    "source",
+    "exists_record",
+    "same_answer",
+    "visible",
+    "append",
+    "explain"
+  ],
+  "NativeWorkAppDensePriorPaths": [
+    "back",
+    "history",
+    "agreement"
+  ],
+  "NativeWorkAppDensePriorShift": [
+    "algebra",
+    "compare",
+    "identical",
+    "root",
+    "branch",
+    "no_change"
   ],
   "NativeWorkAppDenseProduct": [
     "last_split",
@@ -3552,6 +3615,12 @@
     "covered",
     "weight"
   ],
+  "NativeWorkAppDenseSavedWidth": [
+    "good",
+    "word",
+    "path",
+    "authenticated"
+  ],
   "NativeWorkAppDenseScaling": [
     "powers",
     "indices",
@@ -3678,6 +3747,21 @@
     "distinct",
     "stable"
   ],
+  "NativeWorkAppDenseSixCells": [
+    "size",
+    "within",
+    "same",
+    "new_count",
+    "classify",
+    "exact_mass",
+    "multiple"
+  ],
+  "NativeWorkAppDenseSlotControls": [
+    "degree",
+    "permutations",
+    "direct",
+    "control"
+  ],
   "NativeWorkAppDenseSplice": [
     "uniform",
     "append",
@@ -3732,6 +3816,12 @@
     "terminal",
     "generated",
     "split"
+  ],
+  "NativeWorkAppDenseStrata": [
+    "valid",
+    "reached_iff",
+    "partition",
+    "all_tables"
   ],
   "NativeWorkAppDenseStride": [
     "smaller",

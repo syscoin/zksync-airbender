@@ -1,5 +1,6 @@
 import NativeWorkAppDenseWhir
 import NativeWorkAppDenseTapeCut
+import NativeWorkAppDenseJobCut
 import NativeWorkAppDenseAbsorbs
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
@@ -72,9 +73,61 @@ private def querySource (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
       pure s
   gate s r.queryBits r.blocks
 
+/-- Reconstruct a small log from each full CPU branch. This checks
+the projection itself. It does not date the recorded hash requests. -/
+private def checkBranchLogs (file : System.FilePath) (cap : Words)
+    (rows : App.DenseTapeCut.Items) : IO Unit := do
+  let mut src ← readWords file (328*224)
+  (← IO.getStdout).flush
+  unless rows.length == 328 do throw (IO.userError "branch count")
+  for (q,xs) in rows do
+    let data := src.take 64
+    unless xs == data do throw (IO.userError "branch projection")
+    let mut pos := q.tree
+    let leafHash := App.DenseWhir.digest data
+    let mut child := leafHash
+    let mut parents : App.DensePrior.Log := []
+    let mut steps := src.drop 64
+    for _ in [0:20] do
+      let input := App.DensePaths.pair pos child (steps.take 8)
+      let parent := App.DenseWhir.digest input
+      parents := .full input (fun i => parent[i.val]?.getD 0) :: parents
+      child := parent
+      pos := pos/2
+      steps := steps.drop 8
+    src := steps
+    unless pos < 16 && (cap.drop (pos*8)).take 8 == child do
+      throw (IO.userError "root disagreement")
+    let result := fun i : Fin 8 => leafHash[i.val]?.getD 0
+    let full := App.DenseDriver.Exposure.full data result
+    let probe := App.DenseDriver.Exposure.partialWord data (result 0)
+    let project := fun es => App.DenseLabels.leaves ⟨es,cap,20⟩ q.tree
+    unless project (full::parents) == xs && project (probe::full::parents) == xs &&
+        project (probe::parents) == [] && project (full::parents.tail) == [] do
+      throw (IO.userError "full, partial or missing exposure")
+  unless src.isEmpty do throw (IO.userError "branch suffix")
+  IO.println "PASS 328 individual full-branch log projections, partial words and missing parents"
+
+private def checkReply (s : App.DenseWhir.State) : IO Unit := do
+  let some (d,post) := fresh s | throw (IO.userError "fresh draw")
+  let k := List.ofFn s.seed
+  let packet := App.DenseAnswerCut.reply App.DenseDispatch.concrete 0 [] s.seed
+  unless Ext.equal packet.delta d && List.ofFn packet.fresh == List.ofFn post.seed &&
+      App.DenseSixCells.value App.DenseDispatch.concrete k ==
+        ((List.ofFn post.seed).take 6).map BitVec.toNat do
+    throw (IO.userError "first six reply words")
+  for i in [0:8] do
+    let changed := fun key j =>
+      let word := App.DenseDispatch.concrete key j
+      if key == k && j.val == i then word ^^^ 1 else word
+    let other := App.DenseAnswerCut.reply changed 0 [] s.seed
+    unless Ext.equal packet.delta other.delta == decide (6 ≤ i) do
+      throw (IO.userError "changed digest lane")
+  IO.println "PASS checkpoint reply, six active words, two unused words"
+
 /-- Compare an index-only projection with every step of the verifier.
 Start before the fresh step, so the projection has no use for its result. -/
-private def checkCut (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
+private def checkCut (branches : Option System.FilePath) (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
   let some (raw,s) := querySource cur r | throw (IO.userError "query source")
   let qs := ordered r raw
   let words := App.DenseTapeCut.count r qs []
@@ -85,6 +138,9 @@ private def checkCut (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
       projected == App.DenseTapeCut.items r qs [] (wire ++ [17,23]) &&
       projected != App.DenseTapeCut.items r qs [] (alterWord wire 0) do
     throw (IO.userError "wire boundary or first leaf")
+  if r.oodBits != 0 then checkReply s
+  if r.folds == 1 then
+    if let some file := branches then checkBranchLogs file cur.cap projected
   let mut stack : App.DenseWhir.Stack := {c := s.c}
   for i in [0:projected.length] do
     let some (q,predicted) := projected[i]? | throw (IO.userError "missing leaf")
@@ -115,7 +171,10 @@ private def checkCut (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) :
 
 def main (args : List String) : IO Unit := do
   controls
-  let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")
+  let (a,b,t,branches) ← match args with
+    | [a,b,t] => pure (a,b,t,none)
+    | [a,b,t,f] => pure (a,b,t,some (System.FilePath.mk f))
+    | _ => throw (IO.userError "expected application, reduced products, component and optional branch file")
   let app : System.FilePath := a
   let dir : System.FilePath := t
   unless (← (dir/"complete").pathExists) && (← (app/"complete").pathExists) do
@@ -171,7 +230,7 @@ def main (args : List String) : IO Unit := do
     if k.oodBits == 0 then terminalIndices cur k
     let some next := App.DenseWhir.round cur k
       | throw (IO.userError s!"round at {cur.s.c.pos}")
-    checkCut cur next k
+    checkCut branches cur next k
     let wrong := {cur with s := {cur.s with c := {cur.s.c with calls := alterWord cur.s.c.calls 7}}}
     if (App.DenseWhir.round wrong k).isSome then throw (IO.userError "incorrect quadratic request")
     let opened := 20*k.folds + if k.oodBits == 0 then 14 else 138
