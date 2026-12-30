@@ -1436,6 +1436,67 @@ leaves encode the intended low-degree extensions and folded polynomials
 is separate. Agreement on the queried leaves alone does not establish
 the 32 claimed evaluations at the GKR point.
 
+#### Carrying physical disagreements through standalone WHIR
+
+[DenseBatch](proofs/NativeWorkAppDenseBatch.lean) uses the same state
+as the final standard layer. The verifier has 34 evaluations at 24
+coordinates. Only positions 0 through 31 enter the scalar, with
+exponents 0 through 31 in that order. The polynomial of differences
+is nonzero when a physical column disagrees. It depends on the incoming
+claims, point and reference table. It uses no answer from the batching
+gate. The gate at word 9,294 advances the read count from 50 to 52.
+Work uses word 0 and the challenge uses words 1 through 6.
+
+[DenseQuadratic](proofs/NativeWorkAppDenseQuadratic.lean) derives the
+weighted reference quadratic at each fold. It carries the initial
+scale and every shifted entry separately. The proposed quadratic uses
+all 18 committed words. Its endpoint sum is the prior claim. Each
+block either has a specific nonzero difference polynomial vanishing
+at a recorded draw or preserves a discrepancy against the table
+restricted along the actual coordinates. No equality factor is divided out.
+
+[DenseShift](proofs/NativeWorkAppDenseShift.lean) uses the actual
+chronological gate, OOD value and query indices for each nonterminal
+round. The correction polynomial uses tree-order reference leaves.
+The coefficient of a sorted opening keeps its original input index
+plus two in the exponent. The constant coefficient is the discrepancy
+before the update. The fresh hash consumes the complete eight-word
+seed and uses words 0 through 5 of the answer. The proof preserves the
+full answer and retains both visits if a key repeats.
+
+[DenseTerminal](proofs/NativeWorkAppDenseTerminal.lean) composes the
+earlier GKR alternatives with these checks in `discrepancy`. If the
+disagreement reaches the last check, its 576 weighted terms force
+a difference between the two-coefficient report and the restricted
+table's affine polynomial. With matching cap and leaf data, at least
+one final opening must differ from the reference evaluation or all 23
+query indices must coincide. The latter implication uses injectivity
+of the actual generator on the projected indices. The history keeps
+all positions, including duplicate indices.
+
+| Fixed event | Cardinality bound | Space counted |
+| --- | ---: | --- |
+| Physical batching root | 22,599 | Raw six-word tuples |
+| Quadratic root | 1,458 | Raw six-word tuples |
+| Shift root with q queries | 729 × (q + 1) | Raw six-word tuples |
+| All 23 terminal indices equal | 16,384 | Ordered vectors of 14-bit indices |
+
+These are finite counts. They assign no frequency to the actual
+transcript. The trees are supplied references. A missing cap binding
+or a different hash input producing the same digest remains an
+explicit alternative. The result still needs the committed encoding
+and proximity argument, a causal choice of references before first
+exposure, and coverage of the complete caller, including repeated
+keys and discarded attempts. The final opening discrepancy still
+needs a sampling bound. No budget or cryptographic parameter changes.
+
+The standalone WHIR replay command above also checks each of the 34
+column positions at challenges zero and two, an unequal pair that
+agrees at one challenge, six raw reduction aliases, the batching
+cursor and the actual terminal indices. The registered component
+has 23 distinct terminal evaluation points in this capture.
+That observation does not constrain other executions.
+
 #### Issue and winner accounting
 
 [NativeWorkAppDenseWinners](proofs/NativeWorkAppDenseWinners.lean)

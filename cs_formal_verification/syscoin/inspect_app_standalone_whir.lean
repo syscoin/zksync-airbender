@@ -17,7 +17,48 @@ private def readWords (file : System.FilePath) (n : Nat) : IO Words := do
 private def alterWord (ws : Words) (j : Nat) : Words :=
   ws.set j ((ws[j]?.getD 0) ^^^ 1)
 
+private def combined (xs : Words) (g : Ext.Elem) :=
+  Ext.dot ((Ext.group 34 xs).take 32) (Whir.powers g 32)
+
+private def controls : IO Unit := do
+  let basis := fun i => (List.range 34).flatMap fun j =>
+    Ext.toList (if j == i then Ext.one else Ext.zero)
+  for i in [0:34] do
+    let xs := basis i
+    let expected := if i < 32 then Whir.ofNat (2^i) else Ext.zero
+    unless xs.length == 204 && Ext.equal (combined xs (Whir.ofNat 2)) expected &&
+        Ext.equal (combined xs Ext.zero) (if i == 0 then Ext.one else Ext.zero) do
+      throw (IO.userError s!"unexpected power at {i}")
+  let a := Whir.ofNat 37
+  let xs := Ext.toList (Ext.sub Ext.zero a) ++ Ext.toList Ext.one ++ List.replicate 192 0
+  unless Ext.equal (combined xs a) Ext.zero &&
+      !(Ext.equal (combined xs (Whir.ofNat 38)) Ext.zero) do
+    throw (IO.userError "single challenge agreement")
+  let aliases : Words := [0,0,0,0,0,0,0,0]
+  for i in [1:7] do
+    let changed := aliases.set i (BitVec.ofNat 32 RetainedEpilogue.Unified.prime)
+    unless changed != aliases && Ext.equal (field changed) (field aliases) do
+      throw (IO.userError "challenge reduction")
+  IO.println "PASS 34 column positions at two challenges, one-point agreement and six raw aliases"
+
+private def terminalIndices (cur : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
+  let some (p,_) := (List.range r.folds).foldlM (fun u _ => foldOne r.foldBits u) (cur,[])
+    | throw (IO.userError "terminal folds")
+  let some (_,s) := App.DenseWhir.commit p.s 12 true
+    | throw (IO.userError "terminal coefficients")
+  let some (raw,_) := gate s r.queryBits r.blocks | throw (IO.userError "terminal draw")
+  let qs := ordered r raw
+  let indices := (List.range r.queries).map (query r raw)
+  let points := (indices.map fun i => Ext.toList (power r i)).eraseDups
+  unless r.width == 14 && qs.length == 23 && p.entries.length == 576 &&
+      (qs.map Query.input).mergeSort == List.range 23 &&
+      qs.all (fun q => indices[q.input]? == some q.index) &&
+      indices.eraseDups.length == points.length do
+    throw (IO.userError "terminal ordering")
+  IO.println s!"PASS 23 terminal indices, {points.length} distinct points, 576 entries"
+
 def main (args : List String) : IO Unit := do
+  controls
   let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")
   let app : System.FilePath := a
   let dir : System.FilePath := t
@@ -40,6 +81,10 @@ def main (args : List String) : IO Unit := do
     | throw (IO.userError "GKR prefix")
   let some f := App.DenseWhir.begin? v e (tape[136]?.getD 0) (tape[137]?.getD 0) g
     | throw (IO.userError "proximity work")
+  let sample := field (List.ofFn f.s.seed)
+  unless Ext.equal (combined ((tape.drop 9090).take 204) sample) f.claim &&
+      f.s.c.pos == 9296 && f.s.c.prior == 52 do
+    throw (IO.userError "gamma ordering or work boundary")
   let last := (tape.drop 9090).take 204
   unless virtual g.layer.point last do throw (IO.userError "virtual setup")
   for j in [192,197,198,203] do
@@ -47,6 +92,7 @@ def main (args : List String) : IO Unit := do
   IO.println "PASS three standard equations and two virtual setup values"
   let mut cur := f
   for k in App.DenseWhir.schedule do
+    if k.oodBits == 0 then terminalIndices cur k
     let some next := App.DenseWhir.round cur k
       | throw (IO.userError s!"round at {cur.s.c.pos}")
     let wrong := {cur with s := {cur.s with c := {cur.s.c with calls := alterWord cur.s.c.calls 7}}}
