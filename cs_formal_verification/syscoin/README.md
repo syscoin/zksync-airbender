@@ -4495,6 +4495,26 @@ directories. It does not prove the behavior of imported primitives,
 the compiled guest or a deployed verifier. Changes to the source
 grammar can require updates even when behavior is unchanged.
 
+[SourceHistory](proofs/NativeWorkSourceHistory.lean) folds fresh
+commits from genesis. It checks the parent, selected heights, ordered
+attachments and retained database rows before using the readback.
+It derives the history, extension and attachment fields of
+`SubmissionBinding.Authentic` under the stated interpretation of
+the selected chain and raw reads. The record-only policy establishes
+consistency. It cannot authenticate a chain or prove a database
+snapshot complete. Missing and failed records stay in the audit.
+
+[FirstCoverage](proofs/NativeWorkFirstCoverage.lean) resolves dispatch
+routes against the original command positions and an independently
+declared menu. It keeps missed attempts and separates them from the
+remaining chaining, cap, authentication and unmatched cases. Before
+four reports, changing the worker selector leaves the offer unchanged.
+For a registered retained template with matching inputs, an unresolved
+selector difference requires at least four reports and a failed launch.
+The rounded charge needs at most 4,095 resolved entries. The component
+quota alone does not supply this bound, the predeclared menu or the
+rates for the remaining cases.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
