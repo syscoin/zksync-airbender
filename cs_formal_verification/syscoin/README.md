@@ -4709,6 +4709,19 @@ including 13,628,385 discarded candidates and 36 passing candidates.
 Neither result establishes physical compression provenance, speculative
 execution or the Rust order on rejected prefixes.
 
+[CompressionStops](proofs/NativeWorkCompressionStops.lean) distinguishes
+an observed rejection from an unsupported or missing observation. The
+driver checks the recorded file sizes before replay. On the modeled
+first WHIR endpoint rejection the proof cursor reaches word 9,314 and
+the request cursor reaches word 4,802. The rejected step consumes 18
+coefficient words and 14 request words without adding a compression.
+When authentication finishes and final agreement fails, all 23 openings
+have already consumed 2,944 proof words and produced 299 compression rows.
+A failed authentication retains the rows completed before it stopped.
+The reader reports an audited stop or an unresolved replay as an error.
+Missing inputs do not establish that zero work occurred. The standalone
+capture still needs independent evidence of calls on rejected paths.
+
 [ReducedBank](proofs/NativeWorkReducedBank.lean) binds the four pinned
 setup caps to the 512-word bank prefix. It distinguishes the parent
 reader from the isolated application recording. The application exits at

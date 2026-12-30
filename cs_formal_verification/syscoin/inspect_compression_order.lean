@@ -1,4 +1,5 @@
 import NativeWorkCompressionOrder
+import NativeWorkCompressionStops
 
 namespace Ledger.NativeAdaptiveOracle.Blocks.WorkQuantum.ActionReadback
 open Ledger.NativeAdaptiveOracle.Blocks.Concrete
@@ -35,10 +36,13 @@ private def loadFiles (app products dir : System.FilePath) : IO Raw := do
 def runOrder (app products dir : System.FilePath) : IO Unit := do
   let some x := unpack (← loadFiles app products dir)
     | throw (IO.userError "unaligned LE32 file")
-  let some p := prepare x
-    | throw (IO.userError "registration, component EOF, actions, job or advance mismatch")
-  let some book := CompressionOrder.check x p
-    | throw (IO.userError "compression order or replay rejected")
+  -- Preserve the cursor at a rejected step before imposing successful EOF.
+  let book ← match CompressionStops.read x with
+    | .complete b => pure b
+    | .rejected v ms d =>
+      throw (IO.userError s!"STOP {CompressionStops.diagnostic x ms d}, verifier rows {(CompressionStops.rows x v ms d).length}")
+    | .unresolved _ _ reason | .unavailable reason =>
+      throw (IO.userError s!"UNKNOWN {reason}")
   IO.println (CompressionOrder.summary book)
   let expected := CompressionOrder.samples book
   unless CompressionOrder.compare book expected &&
