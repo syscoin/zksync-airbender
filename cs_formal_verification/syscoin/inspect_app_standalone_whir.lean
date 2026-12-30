@@ -261,6 +261,36 @@ private def checkReply (s : App.DenseWhir.State) : IO Unit := do
 
 /-- Compare an index-only projection with every step of the verifier.
 Start before the fresh step, so the projection has no use for its result. -/
+private def checkBaseRemainders (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
+  let a := cur.s.c
+  let b := next.s.c
+  let usedWords := fun (xs ys : Words) => xs.take (xs.length - ys.length)
+  let proof := usedWords a.tape b.tape
+  let calls := usedWords a.calls b.calls
+  let reads := usedWords a.reads b.reads
+  let actions := usedWords a.actions b.actions
+  unless b.pos == 68798 && b.prior == 89 && proof.length == 68798 - 9296 &&
+      calls.length == 14 && proof ++ b.tape == a.tape && calls ++ b.calls == a.calls &&
+      reads ++ b.reads == a.reads && actions ++ b.actions == a.actions do
+    throw (IO.userError "first correction boundaries")
+  let d : Words := [81,82,83]
+  let e : Words := [91]
+  let f : Words := [101,102]
+  let g : Words := [111,112,113,114]
+  let c := {a with tape := proof ++ d, calls := calls ++ e, reads := reads ++ f, actions := actions ++ g}
+  let some z := App.DenseWhir.round {cur with s := {cur.s with c}} r
+    | throw (IO.userError "first correction suffix substitution")
+  let terms := fun (w : App.DenseWhir.Fold) =>
+    w.entries.map fun t => (Ext.toList t.base,Ext.toList t.coeff)
+  unless z.s.c.tape == d && z.s.c.calls == e && z.s.c.reads == f && z.s.c.actions == g &&
+      z.s.c.pos == b.pos && z.s.c.prior == b.prior && z.s.history == next.s.history &&
+      List.ofFn z.s.seed == List.ofFn next.s.seed && z.cap == next.cap &&
+      z.z.map Ext.toList == next.z.map Ext.toList && Ext.toList z.scale == Ext.toList next.scale &&
+      z.gamma.map Ext.toList == next.gamma.map Ext.toList &&
+      Ext.toList z.claim == Ext.toList next.claim && z.entries.length == 329 && terms z == terms next do
+    throw (IO.userError "first correction state or unread suffix")
+  IO.println "PASS first correction at 68798, all 329 terms and four independently replaced remainders"
+
 private def checkCut (branches : Option System.FilePath) (cur next : App.DenseWhir.Fold) (r : App.DenseWhir.Round) : IO Unit := do
   let some (raw,s) := querySource cur r | throw (IO.userError "query source")
   let qs := ordered r raw
@@ -274,6 +304,7 @@ private def checkCut (branches : Option System.FilePath) (cur next : App.DenseWh
     throw (IO.userError "wire boundary or first leaf")
   if r.oodBits != 0 then checkReply s
   if r.folds == 1 then
+    checkBaseRemainders cur next r
     if let some file := branches then checkBranchLogs file cur.cap projected
   let mut stack : App.DenseWhir.Stack := {c := s.c}
   for i in [0:projected.length] do

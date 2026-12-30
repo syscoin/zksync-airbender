@@ -1579,6 +1579,41 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### First correction from a matching proof prefix
+
+[DenseSameEnd.received](proofs/NativeWorkAppDenseSameEnd.lean)
+removes the auxiliary log equality premise from the first correction
+transfer below. Take an issued packet of the registered concrete
+standalone job with valid top words. For **any** remaining proof,
+reference, calls, reads and actions on which the six-round reader
+succeeds with the generated prefix, the theorem recovers the GKR
+layer, header nonce, comparison polynomial, correction draw, opening
+payload and exact unread proof after the first correction. A nonzero
+discrepancy that disappears there implies the existing modeled event.
+
+The reader still validates its own auxiliary inputs. `DenseSameRead`
+and `DenseSameFold` compare successful reads through the first fold.
+`DenseSameFields` identifies the outside value, raw query, new draw
+and authenticated byte slice. `DenseSameEntry` and `DenseSameAligned`
+carry these facts from the generated GKR result. `DenseSameResult`
+identifies the received polynomial with the one selected before the
+last ordinary answer. No equality of auxiliary logs, worker results
+or intermediate verifier states is supplied by the caller.
+
+The [inspector](inspect_app_standalone_whir.lean) replays the fixture's
+first round with four different replacement suffixes. It compares the
+complete resulting fold, including all 329 terms, counters, work
+history and remaining words. The three recordings share one input.
+The cut at word 68,798 belongs to that input. The theorem does not
+fix this offset.
+
+Matching the generated proof prefix is essential to this result.
+It does not establish that a received proof came from this producer,
+cover other submitted proofs or price the earlier-winner event.
+Execution and deployment correspondence, full protocol event
+coverage, concrete comparison rates and quantitative exceptions
+remain separate. Parameters and the modeled budget are unchanged.
+
 #### Deriving the generated GKR layer
 
 [DenseGenReturn.complete](proofs/NativeWorkAppDenseGenReturn.lean)

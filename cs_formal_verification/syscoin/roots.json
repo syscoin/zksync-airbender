@@ -3915,6 +3915,33 @@
     "covered",
     "weight"
   ],
+  "NativeWorkAppDenseSameAligned": [
+    "aligned"
+  ],
+  "NativeWorkAppDenseSameEnd": [
+    "received"
+  ],
+  "NativeWorkAppDenseSameEntry": [
+    "next"
+  ],
+  "NativeWorkAppDenseSameFields": [
+    "cut",
+    "fields",
+    "suffix"
+  ],
+  "NativeWorkAppDenseSameFold": [
+    "first",
+    "quadratic",
+    "fold"
+  ],
+  "NativeWorkAppDenseSameRead": [
+    "commit",
+    "gate",
+    "fresh"
+  ],
+  "NativeWorkAppDenseSameResult": [
+    "transfer"
+  ],
   "NativeWorkAppDenseSavedCall": [
     "project",
     "produced",
