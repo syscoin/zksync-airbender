@@ -1579,6 +1579,79 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Lookup through the first batching challenge
+
+[Journal](proofs/NativeWorkAppDenseJournal.lean) composes calls on one
+ordinary hash table. A return value can determine the next call.
+The record retains the ordered partial and full reads even on a stop.
+Agreement on the distinct observed words is necessary and sufficient
+to reproduce the complete result and record. For a footprint of size
+`w` on a domain of `M` word positions, each realized path has exactly
+`(2^32)^(M-w)` completions. Summing these counts gives every original
+table exactly once. The grouping theorem allows an arbitrary predicate
+on the realized paths, including rejection or exhaustion.
+
+[Cascade](proofs/NativeWorkAppDenseCascade.lean) implements seeded
+absorptions with the eight input words as the BLAKE2s chaining value.
+Only the payload enters the message. The seeded function is held fixed
+and recomputed as inputs change. The ordinary hash table determines
+the continuations. At the concrete hash the instrumented version equals
+the original transcript. The 366 absorptions require 23 ordinary
+continuation reads. Viewing a coefficient digest costs no ordinary read.
+
+[Lookup](proofs/NativeWorkAppDenseLookup.lean) starts at a supplied
+seed or the ordinary hash of the 178-word header. Its zero-bit serial
+lookup always picks nonce zero. The fixed-body experiment checks the
+two lookup nonce words and the availability of 9,156 payload words
+before starting the continuation. These are coupling checks. A mismatch
+leaves the original lookup probe and final digest in the record. It
+does not imply that a verifier checking a supplied nonce rejects it.
+
+The 11-bit serial job receives the derived seed. It has no input for
+the claimed batching nonce or any later proof word. For a winner at
+zero-based nonce `n`, there are `n+29` ordinary observations including
+the header. Exhaustion costs `L+27`, with `L = 2^64-2` candidate issues
+and no final digest for that job. Repeated keys keep their positions
+and share the observed words. Each job here uses its own local ticket
+origin. The absolute wire positions are a separate check below.
+
+[Header](proofs/NativeWorkAppDenseHeader.lean) proves that the first
+header adds exactly eight distinct words when `extra ≥ 168` on the
+original table. Swapping the header answer with an external digest
+preserves all fixed-seed continuation results. For any terminal test,
+the count with the table-derived header, multiplied by the number of
+digests, equals the sum of the fixed-seed counts over every digest.
+The version with a supplied seed works for all `extra`. The averaging
+identity requires room for the header in the original domain.
+
+[Ordered](proofs/NativeWorkAppDenseOrdered.lean) and
+[Arrival](proofs/NativeWorkAppDenseArrival.lean) derive serial minimality,
+counts and hits from a complete accepted worker stream. The verifier's
+work predicate alone checks only the submitted nonce. In
+[BatchReturn](proofs/NativeWorkAppDenseBatchReturn.lean), `coupled`
+relates both autonomous results to the checked tape and recovers the
+batching seed, ordered read and action prefixes, and the 32 weights
+derived from the winning digest. The count is for matching this fixed-body
+experiment. It gives no new soundness allowance.
+
+The [paired inspector](inspect_app_standalone_pair.lean) takes the same
+three inputs as the standalone driver. It reads 9,294 proof words,
+computes the batch job, then opens the complete tape and comparison
+logs. It does not read the component worker records. The registered
+component returned nonce 3,007 after 3,008 batch probes, with 3,036
+ordinary observations. The comparison checked 517 GKR reader words
+and 16,944 action words. Synthetic controls exercise early termination,
+repeated continuation inputs, and a reused work key with a second job
+that either accepts nonce zero or proceeds to nonce one.
+
+**Scope.** The view, external memory challenges and proof body are
+fixed inputs. This does not derive the producer's later messages from
+the witness under changed earlier answers. The remaining launches,
+full production execution and verifier correspondence, concrete
+comparison rates and numerical residual bounds remain open. The
+preceding fixed-plan count and this experiment overlap and cannot
+be added as independent charges.
+
 #### Parallel work on every table
 
 The model covers one deterministic two-worker launch at 17 to 32 work

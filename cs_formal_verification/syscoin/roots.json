@@ -2544,6 +2544,14 @@
     "terminal_columns",
     "from_replay"
   ],
+  "NativeWorkAppDenseArrival": [
+    "transition",
+    "process",
+    "every",
+    "bind_job",
+    "first_zero",
+    "serial_stream"
+  ],
   "NativeWorkAppDenseBatch": [
     "ordered",
     "distribute",
@@ -2561,6 +2569,11 @@
     "virtual_tail",
     "single",
     "zero_challenge"
+  ],
+  "NativeWorkAppDenseBatchReturn": [
+    "length",
+    "coupled",
+    "count"
   ],
   "NativeWorkAppDenseBill": [
     "initial",
@@ -2582,6 +2595,18 @@
     "close",
     "terminate",
     "all_tables"
+  ],
+  "NativeWorkAppDenseCascade": [
+    "lanes",
+    "ordinary_size",
+    "honest",
+    "drawn",
+    "drawn_value",
+    "seeded",
+    "seeded_value",
+    "checked",
+    "link",
+    "transcript"
   ],
   "NativeWorkAppDenseCharges": [
     "step",
@@ -2742,6 +2767,16 @@
     "draws",
     "stream"
   ],
+  "NativeWorkAppDenseHeader": [
+    "decode",
+    "read",
+    "small",
+    "separate",
+    "average",
+    "header_count",
+    "extra",
+    "all_tables"
+  ],
   "NativeWorkAppDenseJoint": [
     "addresses",
     "stable",
@@ -2752,6 +2787,17 @@
     "selected",
     "mass",
     "count"
+  ],
+  "NativeWorkAppDenseJournal": [
+    "constant",
+    "compose",
+    "ordinary",
+    "worker",
+    "agrees",
+    "mass",
+    "free",
+    "group",
+    "conservation"
   ],
   "NativeWorkAppDenseLinks": [
     "read_size",
@@ -2783,6 +2829,22 @@
     "completed",
     "advance",
     "preserve"
+  ],
+  "NativeWorkAppDenseLookup": [
+    "always",
+    "serial",
+    "exposures",
+    "lookup",
+    "whole",
+    "paired",
+    "with_header",
+    "stopped",
+    "entered",
+    "concrete_front",
+    "one",
+    "initial_step",
+    "occurrence",
+    "joined"
   ],
   "NativeWorkAppDenseMinimum": [
     "bound",
@@ -2821,6 +2883,15 @@
     "all",
     "stream",
     "batch"
+  ],
+  "NativeWorkAppDenseOrdered": [
+    "start",
+    "only",
+    "next_probe",
+    "issued",
+    "receive",
+    "advance",
+    "closed"
   ],
   "NativeWorkAppDensePaths": [
     "size",
