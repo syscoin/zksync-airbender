@@ -1,0 +1,695 @@
+diff --git a/blake2s_u32/Cargo.toml b/blake2s_u32/Cargo.toml
+--- a/blake2s_u32/Cargo.toml
++++ b/blake2s_u32/Cargo.toml
+@@ -16,8 +16,9 @@
+ [dev-dependencies]
+ blake2 = "*"
+
+ [features]
++ff09-compression-test = []
+ blake2_with_compression = []
+ blake2_g_function = []
+ verifier_stats = ["common_constants/verifier_stats"]
+ mop_extension = []
+diff --git a/transcript/Cargo.toml b/transcript/Cargo.toml
+--- a/transcript/Cargo.toml
++++ b/transcript/Cargo.toml
+@@ -16,8 +16,9 @@
+ worker = { workspace = true, optional = true }
+ sha3 = { workspace = true }
+
+ [features]
++ff09-compression-test = ["blake2s_u32/ff09-compression-test"]
+ pow = ["worker"]
+ pow_audit = ["pow"]
+ deterministic_pow = []
+ blake2_with_compression = ["blake2s_u32/blake2_with_compression"]
+diff --git a/verifier_common/Cargo.toml b/verifier_common/Cargo.toml
+--- a/verifier_common/Cargo.toml
++++ b/verifier_common/Cargo.toml
+@@ -29,8 +29,9 @@
+ quote = { version = "1" }
+ proc-macro2 = {version = "1" }
+
+ [features]
++ff09-compression-test = ["blake2s_u32/ff09-compression-test", "transcript/ff09-compression-test"]
+ # Host tests can consume the production compression guest's opening layout.
+ test_compression = []
+ # Native Miri-input preparation counts executed multiproof query branches.
+ multiproof_coverage = ["proof_utils"]
+diff --git a/cpu_execution_prover/Cargo.toml b/cpu_execution_prover/Cargo.toml
+--- a/cpu_execution_prover/Cargo.toml
++++ b/cpu_execution_prover/Cargo.toml
+@@ -34,8 +34,9 @@
+ program_prover = { workspace = true }
+ verifier_common = { workspace = true }
+
+ [features]
++ff09-compression-test = ["delivery-test", "verifier_common/ff09-compression-test"]
+ pow_audit = ["trace_and_split/pow_audit", "execution_prover/pow_audit"]
+ default = ["deterministic_pow"]
+ deterministic_pow = ["prover/deterministic_pow"]
+ test-support = []
+diff --git a/blake2s_u32/src/lib.rs b/blake2s_u32/src/lib.rs
+--- a/blake2s_u32/src/lib.rs
++++ b/blake2s_u32/src/lib.rs
+@@ -1,8 +1,13 @@
+ #![cfg_attr(not(test), no_std)]
+
+ // special purpose designated blake2s implementaition, that has no internal buffer,
+ // and operates on u32 basis. Has options for reduced number of rounds
++
++#[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++extern crate std;
++#[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++pub mod ff09_capture;
+
+ mod aligned_array;
+ mod asm_utils;
+ pub(crate) mod baseline;
+diff --git a/blake2s_u32/src/ff09_capture.rs b/blake2s_u32/src/ff09_capture.rs
+new file mode 100644
+--- /dev/null
++++ b/blake2s_u32/src/ff09_capture.rs
+@@ -0,0 +1,100 @@
++//! Opt-in, current-thread host test observer. No hashing or input generation here.
++//! Copies only initialized words of a live compression. No tracing of worker threads.
++use core::cell::{Cell, RefCell};
++use std::panic::{catch_unwind, AssertUnwindSafe};
++use std::thread::Result as ThreadResult;
++use std::vec::Vec;
++
++pub const WIDTH: usize = 72;
++
++#[derive(Default)]
++pub struct Log {
++    pub entered: u32,
++    pub seed_calls: u32,
++    pub seed: [u32; 8],
++    pub words: Vec<u32>,
++    block: u32,
++}
++
++std::thread_local! {
++    static LOG: RefCell<Option<Log>> = const { RefCell::new(None) };
++    static SITE: Cell<u32> = const { Cell::new(0) };
++}
++
++#[must_use]
++pub struct Phase(u32, core::marker::PhantomData<*mut ()>);
++
++impl Drop for Phase {
++    fn drop(&mut self) {
++        SITE.with(|s| s.set(self.0));
++    }
++}
++
++pub fn phase(site: u32) -> Phase {
++    Phase(SITE.with(|s| s.replace(site)), core::marker::PhantomData)
++}
++
++/// Keep a prefix on ordinary unwinding. The caller must propagate the unwind.
++pub fn capture<T>(f: impl FnOnce() -> T) -> (ThreadResult<T>, Log) {
++    LOG.with_borrow_mut(|slot| {
++        assert!(slot.is_none(), "nested FF09 test capture");
++        *slot = Some(Log::default());
++    });
++    let _unassigned = phase(0);
++    let result = catch_unwind(AssertUnwindSafe(f));
++    let log = LOG.with_borrow_mut(|slot| slot.take().expect("missing FF09 test scope"));
++    (result, log)
++}
++
++pub fn incoming(seed: [u32; 8]) {
++    LOG.with_borrow_mut(|slot| {
++        if let Some(log) = slot {
++            log.seed_calls = log.seed_calls.checked_add(1).expect("seed count");
++            log.seed = seed;
++        }
++    });
++}
++
++// Independently count *all* full/reduced round-function entries on this
++// thread, including a caller bypassing the three delegated host bodies.
++pub(crate) fn enter() {
++    LOG.with_borrow_mut(|slot| {
++        if let Some(log) = slot {
++            log.entered = log.entered.checked_add(1).expect("entry count");
++        }
++    });
++}
++
++pub(crate) fn completed(
++    node: Option<bool>,
++    reduced: bool,
++    previous: u32,
++    size: usize,
++    counter: u32,
++    last: bool,
++    cv: [u32; 8],
++    message: &[u32; 16],
++    prepared: [u32; 16],
++    mixed: [u32; 16],
++    output: [u32; 8],
++) {
++    LOG.with_borrow_mut(|slot| {
++        let Some(log) = slot else { return };
++        let site = match node {
++            None => SITE.with(Cell::get),
++            Some(false) => 6,
++            Some(true) => 7,
++        };
++        let ordinal = u32::try_from(log.words.len() / WIDTH).expect("row count");
++        log.words.extend([
++            ordinal, log.block, site, if reduced { 7 } else { 10 },
++            previous, u32::try_from(size).expect("block bytes"), counter, last as u32,
++        ]);
++        log.words.extend(cv);
++        log.words.extend_from_slice(message);
++        log.words.extend(prepared);
++        log.words.extend(mixed);
++        log.words.extend(output);
++        log.block = if last { 0 } else { log.block.checked_add(1).expect("block number") };
++    });
++}
+diff --git a/blake2s_u32/src/mixing_function.rs b/blake2s_u32/src/mixing_function.rs
+--- a/blake2s_u32/src/mixing_function.rs
++++ b/blake2s_u32/src/mixing_function.rs
+@@ -127,8 +127,10 @@
+ ) {
+     #[cfg(feature = "verifier_stats")]
+     common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
+
++    #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++    crate::ff09_capture::enter();
+     // reduced rounds
+     for i in 0..7 {
+         let sigma = &SIGMAS[i];
+         mixing_function(state, message_block, sigma);
+@@ -143,8 +145,10 @@
+ ) {
+     #[cfg(feature = "verifier_stats")]
+     common_constants::stats::GKR_VERIFY_STATS.with_borrow_mut(|s| s.blake2s_hashes += 1);
+
++    #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++    crate::ff09_capture::enter();
+     // full rounds
+     for i in 0..10 {
+         let sigma = &SIGMAS[i];
+         mixing_function(state, message_block, sigma);
+diff --git a/blake2s_u32/src/state_with_extended_control/baseline_impl.rs b/blake2s_u32/src/state_with_extended_control/baseline_impl.rs
+--- a/blake2s_u32/src/state_with_extended_control/baseline_impl.rs
++++ b/blake2s_u32/src/state_with_extended_control/baseline_impl.rs
+@@ -48,8 +48,10 @@
+         input_buffer: &AlignedArray64<u32, BLAKE2S_BLOCK_SIZE_U32_WORDS>,
+         input_size_bytes: usize,
+         last_round: bool,
+     ) {
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        let previous = self.t;
+         self.t += input_size_bytes as u32;
+
+         {
+             let mut extended_state = [
+@@ -70,8 +72,12 @@
+                 (0xffffffff * last_round as u32) ^ IV[6],
+                 IV[7],
+             ];
+
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let prepared = extended_state;
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let chaining = self.state;
+             if REDUCED_ROUNDS {
+                 round_function_reduced_rounds(&mut extended_state, input_buffer);
+             } else {
+                 round_function_full_rounds(&mut extended_state, input_buffer);
+@@ -80,8 +86,13 @@
+             for i in 0..8 {
+                 self.state[i] ^= extended_state[i];
+                 self.state[i] ^= extended_state[i + 8];
+             }
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            crate::ff09_capture::completed(
++                None, REDUCED_ROUNDS, previous, input_size_bytes, self.t, last_round,
++                chaining, input_buffer, prepared, extended_state, self.state,
++            );
+         }
+     }
+
+     /// # Safety
+@@ -110,8 +121,10 @@
+         &mut self,
+         input_size_bytes: usize,
+         last_round: bool,
+     ) {
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        let previous = self.t;
+         self.t += input_size_bytes as u32;
+
+         {
+             let mut extended_state = [
+@@ -132,8 +145,12 @@
+                 (0xffffffff * last_round as u32) ^ IV[6],
+                 IV[7],
+             ];
+
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let prepared = extended_state;
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let chaining = self.state;
+             if REDUCED_ROUNDS {
+                 round_function_reduced_rounds(&mut extended_state, &self.input_buffer);
+             } else {
+                 round_function_full_rounds(&mut extended_state, &self.input_buffer);
+@@ -142,8 +159,13 @@
+             for i in 0..8 {
+                 self.state[i] ^= extended_state[i];
+                 self.state[i] ^= extended_state[i + 8];
+             }
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            crate::ff09_capture::completed(
++                None, REDUCED_ROUNDS, previous, input_size_bytes, self.t, last_round,
++                chaining, &self.input_buffer, prepared, extended_state, self.state,
++            );
+         }
+     }
+
+     #[inline(always)]
+@@ -185,8 +207,12 @@
+             } else {
+                 self.input_buffer[0..8].copy_from_slice(&self.state);
+             }
+
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let prepared = extended_state;
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let chaining = CONFIGURED_IV;
+             if REDUCED_ROUNDS {
+                 round_function_reduced_rounds(&mut extended_state, &self.input_buffer);
+             } else {
+                 round_function_full_rounds(&mut extended_state, &self.input_buffer);
+@@ -194,8 +220,13 @@
+
+             for i in 0..8 {
+                 self.state[i] = CONFIGURED_IV[i] ^ extended_state[i] ^ extended_state[i + 8];
+             }
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            crate::ff09_capture::completed(
++                Some(is_right), REDUCED_ROUNDS, 0, BLAKE2S_BLOCK_SIZE_BYTES, BLAKE2S_BLOCK_SIZE_BYTES as u32, true,
++                chaining, &self.input_buffer, prepared, extended_state, self.state,
++            );
+         }
+     }
+
+     // if "is right" then the hash contained in the state is "right node"
+diff --git a/verifier_common/src/gkr/mod.rs b/verifier_common/src/gkr/mod.rs
+--- a/verifier_common/src/gkr/mod.rs
++++ b/verifier_common/src/gkr/mod.rs
+@@ -250,13 +250,17 @@
+                     PADDING_WORDS,
+                 >, padding);
+         assert_eq!(meaningful_part_len % core::mem::size_of::<u32>(), 0);
+         let total_words = meaningful_part_len / core::mem::size_of::<u32>();
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        let _ff09_site = blake2s_u32::ff09_capture::phase(1);
+         let seed = Blake2sTranscript::commit_initial_using_hasher_and_aligned_buffer(
+             &mut hasher,
+             state_as_flattened_buffers,
+             total_words,
+         );
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        blake2s_u32::ff09_capture::incoming(seed.0);
+         hasher.reset();
+         let ts = TranscriptState::from_hasher_and_seed(hasher, seed);
+
+         (initial_transcript_state, ts)
+diff --git a/transcript/src/blake2s.rs b/transcript/src/blake2s.rs
+--- a/transcript/src/blake2s.rs
++++ b/transcript/src/blake2s.rs
+@@ -68,8 +68,10 @@
+         input: &[u32],
+     ) {
+         let mut offset = 0;
+         unsafe {
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let _ff09_site = blake2s_u32::ff09_capture::phase(2);
+             hasher.reset_with_chaining_value(&seed.0);
+             if input.is_empty() {
+                 // both ends come from one pointer: a second borrow of the buffer for the
+                 // end would invalidate the start
+@@ -96,8 +98,10 @@
+         seed: &mut Seed,
+         buf: &AlignedSlice64<u32>,
+         total_words: usize,
+     ) {
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        let _ff09_site = blake2s_u32::ff09_capture::phase(2);
+         let num_blocks = total_words.div_ceil(BLAKE2S_BLOCK_SIZE_U32_WORDS).max(1);
+         debug_assert!(num_blocks * BLAKE2S_BLOCK_SIZE_U32_WORDS <= buf.len());
+         let last_active = total_words - (num_blocks - 1) * BLAKE2S_BLOCK_SIZE_U32_WORDS;
+         #[cfg(all(target_arch = "riscv32", feature = "special_opcodes_extension"))]
+@@ -350,8 +354,10 @@
+                 );
+             }
+         } else {
+             // we take the seed + sequence id, and produce hash
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let _ff09_site = blake2s_u32::ff09_capture::phase(3);
+             hasher.run_round_function::<REDUCED_ROUNDS>(BLAKE2S_DIGEST_SIZE_U32_WORDS, true);
+
+             seed.0 = hasher.read_state_for_output();
+         }
+@@ -398,8 +404,10 @@
+                 buffer_ptr.add(POW_PREIMAGE_SIZE_U32_WORDS),
+                 buffer_ptr.add(BLAKE2S_BLOCK_SIZE_U32_WORDS),
+             );
+
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            let _ff09_site = blake2s_u32::ff09_capture::phase(4);
+             hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);
+         }
+
+         #[cfg(feature = "pow_audit")]
+diff --git a/verifier_common/src/whir/mod.rs b/verifier_common/src/whir/mod.rs
+--- a/verifier_common/src/whir/mod.rs
++++ b/verifier_common/src/whir/mod.rs
+@@ -252,8 +252,10 @@
+ ) {
+     use blake2s_u32::BLAKE2S_BLOCK_SIZE_U32_WORDS;
+
+     debug_assert_eq!(buf.len() % BLAKE2S_BLOCK_SIZE_U32_WORDS, 0);
++    #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++    let _ff09_site = blake2s_u32::ff09_capture::phase(5);
+     const BLOCK_LOG2: usize = BLAKE2S_BLOCK_SIZE_U32_WORDS.trailing_zeros() as usize;
+     let num_full_blocks = num_words >> BLOCK_LOG2;
+     let last_block_words = num_words & (BLAKE2S_BLOCK_SIZE_U32_WORDS - 1);
+     let num_blocks = num_full_blocks + if last_block_words > 0 { 1 } else { 0 };
+diff --git a/cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs b/cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs
+--- a/cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs
++++ b/cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs
+@@ -19,8 +19,11 @@
+ use verifier_common::errors::DebugErrorCreator;
+ use verifier_common::non_determinism_source::{NonDeterminismSource, U32WordNonDeterminismSource};
+ use worker::Worker;
+
++#[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++mod physical;
++
+ const N: usize = 1 << 24;
+ const BLOCK: usize = 4096;
+ const P: u32 = 2_013_265_921;
+ const EVAL_START: usize = 8 + 128 + 2;
+@@ -192,9 +195,16 @@
+     assert!(tape[..8] == v.tops && tape[8..136] == v.cap);
+     assert!(tape[EVAL_START..EVAL_END] == v.reference);
+     let mut plain = tape.iter().copied();
+     let (result, reads, actions) = audit::capture_transcript(1 << 16, 1 << 22, || {
+-        verify::<_, DebugErrorCreator>(&v.external, &mut plain)
++        #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++        {
++            physical::observe(0, tape.len(), &mut plain, |p| tape.len() - p.len(), |p| {
++                verify::<_, DebugErrorCreator>(&v.external, p)
++            })
++        }
++        #[cfg(not(all(feature = "ff09-compression-test", not(target_arch = "riscv32"))))]
++        { verify::<_, DebugErrorCreator>(&v.external, &mut plain) }
+     })
+     .unwrap();
+     let original = result.unwrap();
+     assert_eq!(plain.len(), 0);
+@@ -204,9 +214,16 @@
+         events: Vec::new(),
+     };
+     let (observed, other_reads, other_actions) =
+         audit::capture_transcript(1 << 16, 1 << 22, || {
+-            verify::<_, DebugErrorCreator>(&v.external, &mut reader)
++            #[cfg(all(feature = "ff09-compression-test", not(target_arch = "riscv32")))]
++            {
++                physical::observe(1, tape.len(), &mut reader, |p| p.at, |p| {
++                    verify::<_, DebugErrorCreator>(&v.external, p)
++                })
++            }
++            #[cfg(not(all(feature = "ff09-compression-test", not(target_arch = "riscv32"))))]
++            { verify::<_, DebugErrorCreator>(&v.external, &mut reader) }
+         })
+         .unwrap();
+     let observed = observed.unwrap();
+     assert!(other_reads == reads && other_actions == actions);
+@@ -386,8 +403,12 @@
+
+ #[test]
+ #[ignore = "requires a saved component and the original application inputs"]
+ fn verify_component() {
++    saved_component();
++}
++
++fn saved_component() {
+     let dir = path("FF09_STANDALONE");
+     assert!(dir.join("complete").is_file());
+     let v = input();
+     let tape = words(dir.join("proof.le32"));
+diff --git a/cpu_execution_prover/src/jobs/baby_bear/standalone_replay/physical.rs b/cpu_execution_prover/src/jobs/baby_bear/standalone_replay/physical.rs
+new file mode 100644
+--- /dev/null
++++ b/cpu_execution_prover/src/jobs/baby_bear/standalone_replay/physical.rs
+@@ -0,0 +1,239 @@
++//! Only active in the explicitly selected ignored test. No worker or prover capture.
++use std::cell::RefCell;
++use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
++use verifier_common::blake2s_u32::ff09_capture::{capture, Log, WIDTH};
++
++use verifier_common::errors::VerificationError;
++
++const MAGIC: u32 = 0x31433942; // LE bytes B9C1
++
++// Discriminants are explicit. No Debug text or platform-sized fields on wire.
++fn failure(error: &VerificationError) -> [u32; 3] {
++    use verifier_common::errors::VerificationError::*;
++    let n = |x: &usize| u32::try_from(*x).expect("verifier error index");
++    match error {
++        WhirSumcheckFailed { round } => [1, n(round), 0],
++        WhirMerklePathFailed { query } => [2, n(query), 0],
++        WhirFoldAgreementFailed { query } => [3, n(query), 0],
++        WhirFinalConstraintFailed => [4, 0, 0],
++        GkrSumcheckRoundFailed { layer, round } => [5, n(layer), n(round)],
++        GkrFinalStepCheckFailed { layer } => [6, n(layer), 0],
++        GkrSingleLookupCacheRelationFailed { layer, relation } => [7, n(layer), n(relation)],
++        GkrVectorLookupCacheRelationFailed { layer, relation } => [8, n(layer), n(relation)],
++        GkrPermutationCacheRelationFailed { layer, relation } => [9, n(layer), n(relation)],
++        GkrGrandProductCheckFailed => [10, 0, 0],
++        GkrLookupIdentityFailed { lookup_type } => [11, n(lookup_type), 0],
++        GkrVirtualSetupEvalMismatch { idx } => [12, n(idx), 0],
++    }
++}
++
++#[derive(Default)]
++struct Pass {
++    error: [u32; 3],
++    outcome: u32, // 0 absent, 1 Ok, 2 Err, 3 unwound
++    consumed: u32,
++    log: Log,
++}
++
++#[derive(Default)]
++struct Journal {
++    stage: u32,
++    proof_words: u32,
++    passes: [Pass; 2],
++}
++
++impl Journal {
++    fn encode(&self) -> Vec<u32> {
++        let mut words = vec![MAGIC, 1, WIDTH as u32, self.stage, self.proof_words, 255];
++        for p in &self.passes {
++            assert_eq!(p.log.words.len() % WIDTH, 0);
++            words.extend([
++                p.outcome, p.consumed, p.log.entered,
++                u32::try_from(p.log.words.len() / WIDTH).expect("row count"),
++                p.log.seed_calls,
++            ]);
++            words.extend(p.log.seed);
++        }
++        for p in &self.passes {
++            words.extend(p.error);
++        }
++        assert_eq!(words.len(), 38);
++        for p in &self.passes {
++            words.extend_from_slice(&p.log.words);
++        }
++        words
++    }
++}
++
++std::thread_local! {
++    static SESSION: RefCell<Option<Journal>> = const { RefCell::new(None) };
++}
++
++// The caller writes the journal before resuming a panic. No debug strings,
++// panic payload, ambient environment, worker data or uninitialized storage.
++fn record(f: impl FnOnce()) -> (std::thread::Result<()>, Journal) {
++    SESSION.with_borrow_mut(|slot| {
++        assert!(slot.is_none());
++        *slot = Some(Journal::default());
++    });
++    let result = catch_unwind(AssertUnwindSafe(f));
++    let mut journal = SESSION.with_borrow_mut(|s| s.take().expect("test scope"));
++    if result.is_ok() {
++        journal.stage = 5;
++    }
++    (result, journal)
++}
++
++pub(super) fn observe<R, T>(
++    slot: usize, total: usize, source: &mut R,
++    cursor: impl FnOnce(&R) -> usize,
++    verify: impl FnOnce(&mut R) -> Result<T, VerificationError>,
++) -> Result<T, VerificationError> {
++    if !SESSION.with_borrow(Option::is_some) {
++        return verify(source);
++    }
++    SESSION.with_borrow_mut(|s| {
++        let j = s.as_mut().unwrap();
++        assert_eq!(j.stage, 2 * slot as u32);
++        j.proof_words = u32::try_from(total).expect("proof length");
++        j.stage += 1;
++    });
++    let (result, log) = capture(|| verify(&mut *source));
++    let (outcome, error) = match &result {
++        Ok(Ok(_)) => (1, [0; 3]),
++        Ok(Err(e)) => (2, failure(e)),
++        Err(_) => (3, [0; 3]),
++    };
++    let consumed = u32::try_from(cursor(source)).expect("reader offset");
++    SESSION.with_borrow_mut(|s| {
++        let j = s.as_mut().unwrap();
++        j.passes[slot] = Pass { outcome, error, consumed, log };
++        j.stage += 1;
++    });
++    match result {
++        Ok(r) => r,
++        Err(e) => resume_unwind(e),
++    }
++}
++
++#[test]
++#[ignore = "requires nonsecret FF09 verifier inputs on an isolated host and a fresh output directory"]
++fn capture_component() {
++    let out = super::path("FF09_COMPRESSION_OUT");
++    std::fs::create_dir(&out).expect("fresh FF09_COMPRESSION_OUT");
++    // The directory alone denotes an incomplete attempt until the final marker.
++    let (result, journal) = record(super::saved_component);
++    super::save(out.join("journal.le32"), &journal.encode());
++    std::fs::File::create_new(out.join("sealed")).unwrap().sync_all().unwrap();
++    for (i, p) in journal.passes.iter().enumerate() {
++        println!("FF09 pass {} status {} proof {} calls {} rows {} seed sightings {}",
++            i, p.outcome, p.consumed, p.log.entered, p.log.words.len()/WIDTH, p.log.seed_calls);
++    }
++    if let Err(e) = result {
++        resume_unwind(e);
++    }
++    assert_eq!(journal.stage, 5);
++    for p in &journal.passes {
++        assert_eq!(p.outcome, 1);
++        assert_eq!(p.log.seed_calls, 1);
++        assert_eq!(p.consumed, journal.proof_words);
++        assert_eq!(p.log.entered as usize, p.log.words.len()/WIDTH);
++        assert!(!p.log.words.is_empty());
++        assert!(p.log.words.chunks_exact(WIDTH).all(|r| (1..=7).contains(&r[2]) && r[3] == 10));
++    }
++}
++
++// Exercise the actual CPU leaf, both node directions, an internal buffer,
++// a returned failure, an unwind, and a failure before the first pass.
++// No test fixture or comparison-generated compression rows are read.
++#[test]
++fn hermetic() {
++    use verifier_common::blake2s_u32::{AlignedArray64, DelegatedBlake2sState, CONFIGURED_IV};
++    use verifier_common::structs::TranscriptState;
++    use verifier_common::transcript::Seed;
++    use verifier_common::whir::hash_leaf_data_into_state;
++
++    let (done, trace) = capture(|| {
++        let mut h = DelegatedBlake2sState::new();
++        let mut leaf = AlignedArray64::<u32,16>::from_value(0);
++        for (i, w) in leaf.iter_mut().enumerate() { *w = i as u32; }
++        hash_leaf_data_into_state(&mut h, leaf.as_aligned_slice(), 16);
++        let digest = h.read_state_for_output();
++        // Fixed public vector from verifier_common/src/whir/mod.rs.
++        assert_eq!(digest, [0xc6449764, 0xa856e2f9, 0x1dd57ef7, 0x1f310eb0,
++            0xbd83507a, 0xa9b498d6, 0x387809a5, 0x264a7830]);
++        *h.get_merkle_path_proof_buffer(false) = [17;8];
++        h.compress_node::<false>(false);
++        let parent = h.read_state_for_output();
++        *h.get_merkle_path_proof_buffer(true) = [19;8];
++        h.compress_node::<false>(true);
++        let mut ts = TranscriptState::new(Seed(digest));
++        ts.advance();
++        (digest, parent, h.read_state_for_output(), ts.seed.0)
++    });
++    let (digest, parent, root, next) = done.unwrap();
++    assert_eq!(trace.entered, 4);
++    let (rows, rest) = trace.words.as_chunks::<WIDTH>();
++    assert!(rest.is_empty());
++    assert_eq!(rows.len(), 4);
++    for (i, (r, site)) in rows.iter().zip([5,6,7,3]).enumerate() {
++        let bytes = if i == 3 { 32 } else { 64 };
++        assert_eq!(&r[..8], &[i as u32,0,site,10,0,bytes,bytes,1]);
++        assert_eq!(r[8..16], CONFIGURED_IV);
++        assert_eq!(r[32..40], CONFIGURED_IV);
++        for k in 0..8 { assert_eq!(r[64+k], r[8+k] ^ r[48+k] ^ r[56+k]); }
++    }
++    assert_eq!(rows[0][64..], digest);
++    assert_eq!(rows[1][16..24], digest);
++    assert_eq!(rows[1][24..32], [17;8]);
++    assert_eq!(rows[1][64..], parent);
++    assert_eq!(rows[2][16..24], [19;8]);
++    assert_eq!(rows[2][24..32], parent);
++    assert_eq!(rows[2][64..], root);
++    assert_eq!(rows[3][16..24], digest);
++    assert_eq!(rows[3][64..], next);
++
++    let (failed, j) = record(|| {
++        let mut pos = 0usize;
++        let result: Result<(), VerificationError> = observe(0, 99, &mut pos, |n| *n, |n| {
++            *n = 7;
++            TranscriptState::new(Seed(digest)).advance();
++            Err(VerificationError::WhirSumcheckFailed { round: 2 })
++        });
++        result.unwrap();
++    });
++    assert!(failed.is_err());
++    let encoded = j.encode();
++    assert_eq!(&encoded[..11], &[MAGIC,1,72,2,99,255,2,7,1,1,0]);
++    assert_eq!(encoded[19..32], [0;13]);
++    assert_eq!(encoded[32..38], [1,2,0,0,0,0]);
++    assert_eq!(encoded.len(), 38+WIDTH);
++    assert_eq!(encoded[38+64..], next);
++    let (panicked, j) = record(|| {
++        let _: Result<(), VerificationError> = observe(0, 1, &mut (), |_| 1, |_| {
++            TranscriptState::new(Seed(digest)).advance();
++            panic!("controlled test unwind")
++        });
++    });
++    assert!(panicked.is_err());
++    assert_eq!(&j.encode()[6..10], &[3,1,1,1]);
++    let (early, j) = record(|| panic!("controlled preflight"));
++    assert!(early.is_err());
++    assert_eq!(&j.encode()[3..6], &[0,0,255]);
++    assert_eq!(j.encode().len(), 38);
++    let (stopped, j) = record(|| {
++        observe(0, 12, &mut (), |_| 12, |_| Ok(())).unwrap();
++        let err: Result<(), VerificationError> = observe(1, 12, &mut (), |_| 11, |_| {
++            TranscriptState::new(Seed(digest)).advance();
++            Err(VerificationError::WhirMerklePathFailed { query: 8 })
++        });
++        err.unwrap();
++    });
++    assert!(stopped.is_err());
++    let wire = j.encode();
++    assert_eq!(wire[3], 4);
++    assert_eq!(&wire[6..10], &[1,12,0,0]);
++    assert_eq!(&wire[19..23], &[2,11,1,1]);
++    assert_eq!(&wire[32..38], &[0,0,0,2,8,0]);
++    assert_eq!(wire[38+64..], next);
++}

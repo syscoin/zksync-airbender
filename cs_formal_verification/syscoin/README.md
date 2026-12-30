@@ -4835,6 +4835,34 @@ header, history and callback checks. Its executable examples include
 ordinary and typed entries and guarded parent selection. This projection
 does not supply the deployed sender, chain history or EVM execution.
 
+[CompressionCapture](proofs/NativeWorkCompressionCapture.lean) compares
+a new standalone verifier run against the independently reconstructed
+sequence of compression inputs, intermediate states and outputs. The
+[test patch](ff09-compression-capture.patch) is for a disposable checkout.
+Use the reproduction commands in the module and the
+[inspector](inspect_compression_capture.lean) with the same Lean path
+as the other application checks. The patch is not applied to the build.
+
+The hermetic control and saved-component test passed. The plain and
+Reader passes each consumed 141,692 proof words and recorded 13,697
+ordered calls with one incoming seed. Both matched Lean, including 594
+openings. A changed plain proof cursor and a changed final Reader output
+each returned mismatch (exit 1). A truncated recording returned unresolved
+(exit 4). The two passes test one logical verifier sequence. This was a
+new instrumented host execution. It supplies neither historical production
+provenance nor a probability comparison between BLAKE2s and an oracle.
+
+[ReleaseFailureSource](proofs/NativeWorkReleaseFailureSource.lean)
+keeps a failed worker exit separate from an existing file and distinguishes
+header screening from verification. In the cross-project test the nine-byte
+mock passes the header check but supplies only 32 retained words against
+a minimum of 343. No release receipt follows. A reported result for an
+unreportable attempt counts as a fault. With at most 2^144 choices this
+excludes the target. At 2^145 such a case requires exactly one fault and
+at most 11,637,383,071,994,478,591 units of remaining spending. These are
+conditions on the original population. Neither the test nor the theorem
+measures production exception frequency.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
