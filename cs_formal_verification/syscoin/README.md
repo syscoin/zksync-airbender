@@ -4670,6 +4670,25 @@ For the control engine the proof derives the obstruction for an active
 registered selection at width at least 32. This test cannot certify
 production engine or registration provenance.
 
+[PriorReadback](proofs/NativeWorkAppDensePriorReadback.lean) recovers
+the scheduled fifth search journal and checks the generated prefix
+and the next 18 coefficients separately. The optional evaluation file
+contains 330 ordered pairs of six-limb values, 3,960 little-endian words
+in `evaluationFile` order. It must come from the independent producer.
+Agreement between the action and submitted tape alone cannot establish
+the producer result.
+
+```sh
+lean -j1 -s524288 --run inspect_prior_readback.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" first "$FF09_GENERATED" "$FF09_EVALUATIONS"
+```
+
+The policy must be selected independently of the observed worker
+stream. Replacing `first` with `--files-only` skips the worker check
+and never returns success. Exit code 4 marks an unavailable channel.
+The saved standalone prefix matched all 68,798 words. The independent
+evaluation file was absent, so this run returned 4. The separate
+worker replay and producer provenance remain distinct obligations.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
