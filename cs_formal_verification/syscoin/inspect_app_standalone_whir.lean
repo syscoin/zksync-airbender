@@ -5,6 +5,7 @@ import NativeWorkAppDensePrefixProject
 import NativeWorkAppDensePrefixCuts
 import NativeWorkAppDenseFrameRate
 import NativeWorkAppDenseVisitReport
+import NativeWorkAppDenseWorkerReveal
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -126,6 +127,18 @@ private def checkRecordedSite (v : App.View) (e tape reads : Words)
       k == w.pre ++ [w.lo,w.hi] && j.digest == List.ofFn (H k) &&
       (reads.drop 652).take 20 == [0] ++ k ++ [21] ++ j.digest do
     throw (IO.userError "fifth search or winning digest")
+  -- Construct the join state from the admitted job and exercise its next instruction.
+  let z : App.DenseDriver.Result := {state := ⟨0,4,.verify (App.DenseControl.report j)⟩, reason := .fuel}
+  let some node := App.DenseDriver.next z.state .digest | throw (IO.userError "missing digest")
+  let change : App.DenseDispatch.Oracle := fun x i =>
+    if x == k && i.val != 0 then (H x i) + 1 else H x i
+  let [.full root reply] := node.see change | throw (IO.userError "full read")
+  let .digest 8 answer := (node.run change).recorded | throw (IO.userError "digest observation")
+  unless App.DenseWorkerOffer.nonce z == n.toNat && root == k && answer == List.ofFn reply &&
+      answer.take 1 == j.digest.take 1 && answer.drop 1 == (j.digest.drop 1).map (· + 1) &&
+      !((jobs.take 4).map App.DenseCharges.chosen).contains k do
+    throw (IO.userError "join nonce or changed digest")
+  IO.println "PASS joined nonce, four prior winner inputs and seven changed digest words"
   for p in [9452,9453] do
     if App.DenseFrameSlot.item v e (alterWord tape p) == j.key then
       throw (IO.userError "changed nonce limb")
@@ -391,6 +404,54 @@ private def postSelection : IO Unit := do
     throw (IO.userError "small exhaustive counts")
   IO.println "PASS 16 tables, 10 hits, 4 selected B, 6 selected A, 2 discarded A hits, 6 halts"
 
+/-- Two varying lanes and six constants give four possible digests.
+Keep every table, including histories that fully read the selected input. -/
+private def cachedChains : IO Unit := do
+  let encode := fun (x : Nat) => ([BitVec.ofNat 32 (x/2),BitVec.ofNat 32 (x%2),0,0,0,0,0,0] : Words)
+  let p := encode 0 ++ [0,0]
+  let q := encode 1 ++ [0,0]
+  let mut bins := Array.replicate 10 0
+  for n in [:4096] do
+    let h : App.DenseDispatch.Oracle := fun k i =>
+      let a := if k == p then 4 else if k == q then 5
+               else 2*(k[0]?.getD 0).toNat + (k[1]?.getD 0).toNat
+      (encode ((n / 4^a) % 4))[i.val]?.getD 0
+    let a := (h p 0).toNat
+    let b := (h q 0).toNat
+    let k := if a == 0 then p else q
+    let earlier := if a == 0 then [encode 0] else [encode 0,encode 1]
+    let log : App.DensePrior.Log :=
+      [.partialWord p (h p 0),.partialWord p (h p 0),.partialWord q (h q 0),.partialWord q (h q 0)] ++
+      (if b == 1 then [.full p (h p)] else []) ++ earlier.map (fun x => .full x (h x))
+    let full := log.filterMap App.DenseCharges.longKey
+    let known := full.contains k
+    unless App.DenseEightKeys.keys log == earlier && known == (a == 0 && b == 1) do
+      throw (IO.userError "partial probe or earlier full input")
+    let mut x := k
+    let mut visited : List Words := []
+    let mut first := 31
+    let mut cached := true
+    for i in [:31] do
+      let y := List.ofFn (h x)
+      if !full.contains x then
+        cached := false
+        if first == 31 && earlier.contains y then
+          if visited.contains x then throw (IO.userError "earlier eligible transition")
+          first := i
+      visited := x :: visited
+      x := y
+    let old := earlier.contains x
+    unless x == App.DenseLinks.path h k 31 && (!old || cached == (first == 31)) do
+      throw (IO.userError "cached chain or return")
+    let flags := [known,!known && first == 0,!known && first == 1,!known && first == 2,
+      !known && first == 3,!known && first == 31,!known && old,old && cached,
+      known && old && !cached,a == 1 && b == 1 && !known]
+    for (hit,i) in flags.zipIdx do
+      if hit then bins := bins.modify i (·+1)
+  unless bins.toList == [1024,1536,640,192,16,688,1376,128,224,1024] do
+    throw (IO.userError s!"return counts {bins}")
+  IO.println "PASS 4096 tables, 1376 new-root endpoints, 224 reentries and 128 cached chains"
+
 private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   let cut := reads.take 1013
   let some (xs,last) := chains cut | throw (IO.userError "prior chains")
@@ -617,6 +678,7 @@ def main (args : List String) : IO Unit := do
   checkPreQuery v e tape f
   smallJournal
   postSelection
+  cachedChains
   readKeys reads cutState
   let mut cur := f
   for k in App.DenseWhir.schedule do

@@ -4518,6 +4518,79 @@
     "bound",
     "carry"
   ],
+  "NativeWorkAppDenseWorkerApply": [
+    "checked",
+    "count",
+    "align",
+    "recorded",
+    "recovered",
+    "cached_root"
+  ],
+  "NativeWorkAppDenseWorkerBucket": [
+    "previous",
+    "local_count",
+    "position"
+  ],
+  "NativeWorkAppDenseWorkerCall": [
+    "checked",
+    "empty",
+    "faithful",
+    "kept",
+    "count"
+  ],
+  "NativeWorkAppDenseWorkerCharge": [
+    "crossing",
+    "cover",
+    "total",
+    "units"
+  ],
+  "NativeWorkAppDenseWorkerEarly": [
+    "follows",
+    "fifth"
+  ],
+  "NativeWorkAppDenseWorkerFront": [
+    "extract"
+  ],
+  "NativeWorkAppDenseWorkerJoin": [
+    "advance",
+    "cut",
+    "following"
+  ],
+  "NativeWorkAppDenseWorkerOffer": [
+    "lookup",
+    "suffix",
+    "matches_offer"
+  ],
+  "NativeWorkAppDenseWorkerPending": [
+    "queue",
+    "paid",
+    "winners",
+    "unique"
+  ],
+  "NativeWorkAppDenseWorkerReturn": [
+    "full8",
+    "backward",
+    "earliest",
+    "root",
+    "cover"
+  ],
+  "NativeWorkAppDenseWorkerReveal": [
+    "same",
+    "stable",
+    "next_digest"
+  ],
+  "NativeWorkAppDenseWorkerSeven": [
+    "overlap",
+    "lanes",
+    "cost",
+    "multiple"
+  ],
+  "NativeWorkAppDenseWorkerStop": [
+    "increment",
+    "boundary",
+    "bounded",
+    "cut"
+  ],
   "NativeWorkAppDenseWorkers": [
     "jobs_index",
     "inputs_index",

@@ -1579,6 +1579,61 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### What the workers know before the first query digest
+
+[WorkerFront.extract](proofs/NativeWorkAppDenseWorkerFront.lean) stops an
+admitted stream after event 8, before digest 8 and event 9. All five
+searches have joined. Every issue ticket has a completion, including
+discarded work. The worker projection has one low-word read per ticket
+and four earlier full reads in order. The controller uses the first
+five launch specifications and commands up to this cut.
+[WorkerOffer.matches_offer](proofs/NativeWorkAppDenseWorkerOffer.lean)
+takes the first 9,452 proof words and obtains both nonce limbs from the
+joined report. The result agrees with the verified first 9,454 words.
+[WorkerReveal](proofs/NativeWorkAppDenseWorkerReveal.lean) checks that
+changing any of the seven other words preserves the submitted result
+if there was no earlier full read of this key. The next digest
+instruction reads the replacement.
+
+[WorkerCharge.total](proofs/NativeWorkAppDenseWorkerCharge.lean)
+counts compatible cancellations at the first correction. For one
+checked caller on the original population of N ordinary tables, write
+S for each table's set of distinct earlier eight-word inputs, and M
+for the sum of their cardinalities. Let L count compatible tables.
+The bound is
+
+`L × 2^224 ≤ 22599 × N × 2^32 + 31 × M + R × 2^224`.
+
+R counts compatible cases where **all 31 predecessor digests were
+already fully read** and the correction address belongs to S. Earlier
+low-word probes do not constitute a full read. If the endpoint belongs
+to S and some predecessor was missing, [WorkerReturn](proofs/NativeWorkAppDenseWorkerReturn.lean)
+selects the first transition from a missing digest to S. A repeated
+chain input would give that same transition earlier. At least seven
+words are unexposed at this transition. [WorkerBucket](proofs/NativeWorkAppDenseWorkerBucket.lean)
+sums over histories before the reply, including tables with no return.
+The bound uses neither a uniformity assertion about the fixed hash nor
+conditioning on a successful final verification. The units lemma
+requires the resulting cost to fit an existing allowance.
+
+[WorkerApply](proofs/NativeWorkAppDenseWorkerApply.lean) appends a worker
+controller to a checked earlier caller. The worker portion adds no
+eight-word inputs. Given an admitted worker run and verified component,
+`recovered` identifies the cut. If the earlier caller supplies the
+corresponding plan and a nonzero discrepancy becomes zero at this
+correction, the result is a cap mismatch, an authentication conflict
+or a counted compatible table. On that concrete projection, a cached root requires a prior full
+read by the earlier caller or by one of the four previous jobs.
+
+**Scope.** The quantifier fixes the caller before counting tables.
+Reconstructing commands from one recording does not show that this
+caller models the deployed scheduler on every table. The complete
+chronology of other reads, any interleaving, plan generation, the cached
+term, the two alternative events, and the fixed-hash comparison still
+require evidence. The executable inspector checks the digest instruction
+and independently enumerates 4,096 small tables. Its counts are controls
+for the case split. They do not assign production probabilities.
+
 #### Adaptive callers and the first correction
 
 [Visit](proofs/NativeWorkAppDenseVisit.lean) models a deterministic caller
