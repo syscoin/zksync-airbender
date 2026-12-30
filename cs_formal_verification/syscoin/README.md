@@ -1579,6 +1579,37 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Running the lookup and ordinary GKR draws from an empty caller
+
+For any fixed proof tape, starting seed and answer table,
+`NativeWorkAppDenseDrawBoot.thirty` derives the first 30 mixed steps
+under one public controller. The zero-bit lookup uses six worker steps.
+It exposes word zero of the probe and the full value of that same key
+at finalization. The next 24 steps issue ordinary draws without moving
+the worker clock. The controller then hands back the six public worker
+notices to the supplied continuation.
+
+* `DrawTree` compiles the regular draws into one request at a time.
+  Given a fixed program, equal reply prefixes select the same next
+  input. The seeded transitions use the existing deterministic chain.
+* `DrawPolicy` chooses from the public digest and previously delivered
+  replies. It proves the ordinary block for every table and identifies
+  the remaining policy obligation after the block.
+* `DrawBoot.header` identifies the exact ordered exposure log for
+  the application lookup seed and zero nonce. The 26 exposures count
+  both uses of the work key and preserve duplicate ordinary inputs.
+
+Run `lean --run inspect_app_draw_policy.lean "$APP" "$COMPONENT"`
+against the private CPU capture. The inspector computes the caller
+from application inputs and the proof tape before comparing it to the
+worker bytes, lookup read and draw frames. It also checks the handoff
+and repeated addresses on a constant table.
+
+This proves a caller for this fixed-tape prefix. The proof needs a
+separate correspondence result for how an adaptive prover supplies
+each tape segment. The later worker controller, interleaved attempts,
+other hash sites and production scheduling remain outside this result.
+
 #### Which reads are visible at the fifth join
 
 `NativeWorkAppDenseDrawProof.combined` takes the successful component,

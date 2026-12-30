@@ -2951,6 +2951,15 @@
     "exact_count",
     "captured"
   ],
+  "NativeWorkAppDenseDrawBoot": [
+    "step",
+    "pass",
+    "deliver",
+    "digest",
+    "boot",
+    "thirty",
+    "header"
+  ],
   "NativeWorkAppDenseDrawClock": [
     "summary",
     "indexed",
@@ -3003,6 +3012,18 @@
     "dimensions",
     "replay"
   ],
+  "NativeWorkAppDenseDrawPolicy": [
+    "outside",
+    "answer",
+    "release",
+    "regular",
+    "pushAll",
+    "choice",
+    "finalChoice",
+    "append",
+    "prefixExecution",
+    "execute"
+  ],
   "NativeWorkAppDenseDrawProof": [
     "couple",
     "resolve",
@@ -3014,6 +3035,18 @@
     "earlier",
     "prefixKeys",
     "receipt"
+  ],
+  "NativeWorkAppDenseDrawTree": [
+    "block_eval",
+    "compile_eval",
+    "stage",
+    "wellSized",
+    "next",
+    "causal",
+    "fixed_reply",
+    "completed",
+    "replay",
+    "halt"
   ],
   "NativeWorkAppDenseDrawWeave": [
     "increasing",
