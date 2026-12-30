@@ -1,6 +1,6 @@
 import NativeWorkAppDenseWhir
 import NativeWorkAppDenseTapeCut
-import NativeWorkAppDenseEightKeys
+import NativeWorkAppDenseRateEnd
 import NativeWorkAppDenseAbsorbs
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
@@ -136,6 +136,85 @@ private def chains (tape : Words) : Option (List App.DenseDriver.Exposure × Wor
   guard rest.isEmpty
   return (hits.reverse,last)
 
+/-- The four serial work requests and the query contest are the
+five work frames in this prefix. Check both the input with its nonce
+and the eight-word response before testing for an earlier occurrence. -/
+private def workKeys (reads : Words) (keys : List Words) : IO Unit := do
+  let mut earlier := []
+  for (j,bits) in [(0,0),(559,11),(590,7),(621,11),(652,21)] do
+    let frame := (reads.drop j).take 20
+    let k := (frame.drop 1).take 10
+    let reply := List.ofFn (App.DenseDispatch.concrete k)
+    unless frame == [0] ++ k ++ [BitVec.ofNat 32 bits] ++ reply &&
+        (reply.headD 0).toNat ≤ ((2^32-1 : Nat) >>> bits) do
+      throw (IO.userError "work request and digest")
+    if bits == 21 then
+      unless earlier.length == 4 && !earlier.contains k && !(keys.take 24).contains reply &&
+          keys[24]? == some reply do
+        throw (IO.userError "query contest overlap")
+    earlier := k :: earlier
+  IO.println "PASS four earlier serial work frames, distinct winning query input and new starting seed"
+
+private def observe (xs : App.DensePrior.Log) : List (Words × Words) :=
+  xs.map fun x => match x with
+    | .partialWord k w => (k,[w])
+    | .full k d => (k,List.ofFn d)
+
+private def agrees (xs : App.DensePrior.Log) (h : App.DenseDispatch.Oracle) :=
+  (observe xs).all fun (k,d) => (List.ofFn (h k)).take d.length == d
+
+/-- An independent small control. Only the exposed words drive the
+branch and two output lists. This does not enumerate production runs. -/
+private def smallJournal : IO Unit := do
+  let a : Words := [1,2,3,4,5,6,7,8,9,10]
+  let b : Words := [0,2,3,4,5,6,7,8,9,10]
+  let d := fun i : Fin 8 => BitVec.ofNat 32 i.val
+  let c := List.ofFn d
+  let read := App.DenseDriver.Exposure.partialWord
+  let full := App.DenseDriver.Exposure.full
+  let failed := read a 0xffffffff
+  let xs := [failed,failed,read b 0,full b d,read b 0]
+  let log := observe xs
+  let fill := App.DenseFill.restore xs
+  unless log.map (fun x => x.2.length) == [1,1,1,8,1] &&
+      log.map Prod.fst == [a,a,b,b,b] && agrees xs fill &&
+      List.ofFn (fill a) == [0xffffffff,0,0,0,0,0,0,0] && fill b == d &&
+      List.ofFn (fill c) == List.replicate 8 0 do
+    throw (IO.userError "partial and repeated visits")
+  let bad := [read b 0,full b (fun i => if i.val == 0 then 1 else d i)]
+  if agrees bad fill || agrees bad (App.DenseFill.restore bad) then
+    throw (IO.userError "inconsistent partial and full observations")
+  let control := fun (h : App.DenseDispatch.Oracle) (halt : Bool) => Id.run do
+    let first := read a (h a 0)
+    let second := read a (h a 0)
+    let prefixLog := [first,second]
+    if halt || h a 0 != 0xffffffff then return (observe prefixLog,[],[])
+    let prior := prefixLog ++ [read b (h b 0),full b (h b),read b (h b 0)]
+    let out := List.ofFn (h b)
+    return (observe prior,out,[h a 0,h b 1,h b 2])
+  let baseline : List (Words × Words) × Words × Words := (log,c,[0xffffffff,1,2])
+  let mut six := Array.replicate 64 0
+  let mut eight := Array.replicate 256 0
+  for v in [:32768] do
+    let bit := fun i => BitVec.ofNat 32 ((v >>> i) % 2)
+    let h : App.DenseDispatch.Oracle := fun k i =>
+      if k == a then if i.val == 0 then 0xffffffff else bit (i.val-1)
+      else if k == b then d i
+      else if k == c then bit (7+i.val)
+      else 0
+    unless control h false == baseline && control h true == (log.take 2,[],[]) do
+      throw (IO.userError "completion changed prefix or halt")
+    let mut code := 0
+    for i in [:8] do
+      code := code + (h c ⟨i%8,by omega⟩).toNat * 2^i
+    six := six.modify (code%64) (·+1)
+    eight := eight.modify code (·+1)
+  let forced := full c d :: xs
+  unless six.all (· == 512) && eight.all (· == 128) &&
+      App.DenseFill.restore forced c == d && agrees forced (App.DenseFill.restore forced) do
+    throw (IO.userError "completion counts and prior full reply")
+  IO.println "PASS toy journal, 32768 binary completions, 64 prefixes at 512 and 256 replies at 128"
+
 private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   let cut := reads.take 1013
   let some (xs,last) := chains cut | throw (IO.userError "prior chains")
@@ -143,6 +222,7 @@ private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   unless s.c.prior == 88 && reads == cut ++ s.c.reads && keys.length == 54 &&
       last == List.ofFn s.seed && !keys.contains last do
     throw (IO.userError "eight-word visits")
+  workKeys reads keys
   for k in keys do
     unless App.DenseFill.restore xs k == App.DenseDispatch.concrete k do
       throw (IO.userError "earlier reply")
@@ -281,6 +361,7 @@ def main (args : List String) : IO Unit := do
   IO.println "PASS three standard equations and two virtual setup values"
   let some (_,cutState) := querySource f App.DenseBoundary.base
     | throw (IO.userError "base draw")
+  smallJournal
   readKeys reads cutState
   let mut cur := f
   for k in App.DenseWhir.schedule do

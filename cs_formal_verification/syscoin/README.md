@@ -1579,6 +1579,63 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Repeated keys at the first correction
+
+[DenseRateEnd.first_update](proofs/NativeWorkAppDenseRateEnd.lean)
+proves a count for the same modeled serial job and ordinary tables.
+Let T be the number of tables, Z the count of nonzero-to-zero first
+correction events in `DenseOrdinaryEvent`, and B the count of the
+earlier-winner event below. With eight top words, 42 challenge words
+and domain room 192 the inequality is
+
+```text
+Z * 2^174 <= B * 2^174 + T
+```
+
+B remains unpriced. On such a table the actual 21-bit query contest
+winner uses a ten-word input whose full reply was already recorded
+before the contest. The eight-word reply was itself used as an
+ordinary request in that earlier journal. Both conditions refer to
+the same winning input. The earlier list of candidate inputs has
+length at most four for each execution. Its length gives no rate
+for this event.
+
+The bound follows from three counts.
+
+* `DenseCountReply`, `DenseHop`, `DenseHopMass` and `DenseChainPrice`
+  condition on the exact earlier entry. For an unobserved input
+  each specified full reply has at most a 1 / 2^256 share of its
+  table class. The first return to a previously observed input
+  includes self-loops. The list lengths from 25 to 54 sum to 1,185.
+  `DenseBeforeChain` and `DensePathCut` identify the thirty reads and
+  their ordered log with the actual modeled continuation, including
+  halts. `DenseReturnRate` charges the initial reuse separately.
+* `DenseTicket`, `DensePreRace` and `DenseStarter` cover all low and
+  high nonce pairs at a fixed pre-contest entry. For an unseen winning
+  input this contributes at most 24 * 2^64 / 2^256 across tables.
+  No uniformity or independence of winner selection is assumed.
+  `DenseOldWins`, `DenseOldTrees`, `DenseOldBudget` and `DenseResidual`
+  show that a ten-word input passing 21 bits cannot be a discarded
+  failure of any earlier serial search. A prior exposure of an actual
+  winner must therefore include a full answer.
+* The remaining polynomial term is bounded by 729 * 329 / 2^192.
+  Adding the two new-key terms above and rounding up yields 2^-174.
+  The entire B term remains in addition to this amount.
+
+The [inspector](inspect_app_standalone_whir.lean) checks the four
+serial work frames and the query winner in each recording, including
+the nonce, digest and gate. A separate toy journal exercises 32,768
+binary completions of 15 missing words, two discarded occurrences,
+partial and full replies, an early halt and an inconsistent record.
+Its two output lists are small test values. This exercise does not
+simulate the full prover or establish provenance of a live trace.
+
+This calculation is restricted to one transition under a uniform
+ordinary table. It leaves the fixed hash comparison, other caller and
+protocol events, production and deployment correspondence, and the
+remaining quantitative exceptions open. It supplies no production
+security level. The modeled budget and all parameters are unchanged.
+
 #### Reconstructing the generated first correction
 
 For the standalone 5757 serial job at index 6, the comparison now

@@ -2688,6 +2688,11 @@
     "coupled",
     "count"
   ],
+  "NativeWorkAppDenseBeforeChain": [
+    "checked",
+    "bounded",
+    "price"
+  ],
   "NativeWorkAppDenseBeforeFresh": [
     "checked",
     "factor",
@@ -2787,6 +2792,12 @@
     "release",
     "all_tables"
   ],
+  "NativeWorkAppDenseChainPrice": [
+    "total",
+    "thirty",
+    "absent",
+    "present"
+  ],
   "NativeWorkAppDenseCharges": [
     "step",
     "order",
@@ -2866,6 +2877,15 @@
   ],
   "NativeWorkAppDenseCosetChain": [
     "generated"
+  ],
+  "NativeWorkAppDenseCountReply": [
+    "size",
+    "disjoint",
+    "shape",
+    "classify",
+    "price",
+    "bound",
+    "multiple"
   ],
   "NativeWorkAppDenseCubic": [
     "eq_iff",
@@ -3189,6 +3209,17 @@
     "value",
     "carried"
   ],
+  "NativeWorkAppDenseHop": [
+    "checked",
+    "bounded",
+    "stopped",
+    "hit"
+  ],
+  "NativeWorkAppDenseHopMass": [
+    "part",
+    "total",
+    "advance"
+  ],
   "NativeWorkAppDenseInsertion": [
     "gate",
     "absorb",
@@ -3419,6 +3450,30 @@
     "root",
     "point"
   ],
+  "NativeWorkAppDenseOldBudget": [
+    "batch",
+    "outside",
+    "job"
+  ],
+  "NativeWorkAppDenseOldTrees": [
+    "draw",
+    "hash",
+    "tree",
+    "trees",
+    "depot",
+    "branches",
+    "stages",
+    "gkr"
+  ],
+  "NativeWorkAppDenseOldWins": [
+    "append",
+    "bind",
+    "fixed",
+    "other",
+    "weaker",
+    "discard",
+    "serial"
+  ],
   "NativeWorkAppDenseOpening": [
     "from_signal",
     "verify",
@@ -3517,6 +3572,11 @@
     "third",
     "all"
   ],
+  "NativeWorkAppDensePathCut": [
+    "earlier",
+    "query",
+    "journal"
+  ],
   "NativeWorkAppDensePathWidth": [
     "skip",
     "unfoldPath",
@@ -3544,6 +3604,13 @@
   ],
   "NativeWorkAppDensePending": [
     "back"
+  ],
+  "NativeWorkAppDensePreRace": [
+    "checked",
+    "bounded",
+    "split_call",
+    "unchanged",
+    "extract"
   ],
   "NativeWorkAppDensePrefixError": [
     "through",
@@ -3659,6 +3726,12 @@
     "resumed",
     "decreases"
   ],
+  "NativeWorkAppDenseRateEnd": [
+    "previous",
+    "repeat_count",
+    "scale",
+    "first_update"
+  ],
   "NativeWorkAppDenseReadGate": [
     "header",
     "cut",
@@ -3702,6 +3775,12 @@
     "equal",
     "total"
   ],
+  "NativeWorkAppDenseResidual": [
+    "earlier",
+    "sufficient",
+    "cover",
+    "exact_event"
+  ],
   "NativeWorkAppDenseResume": [
     "last",
     "target",
@@ -3722,6 +3801,11 @@
     "physical",
     "supplied",
     "verified"
+  ],
+  "NativeWorkAppDenseReturnRate": [
+    "starts",
+    "price",
+    "total"
   ],
   "NativeWorkAppDenseRevisit": [
     "both",
@@ -3944,6 +4028,13 @@
     "extent",
     "final_claim"
   ],
+  "NativeWorkAppDenseStarter": [
+    "classify",
+    "lift_mem",
+    "split_cost",
+    "counted",
+    "job"
+  ],
   "NativeWorkAppDenseSteps": [
     "extent",
     "terminal",
@@ -4004,6 +4095,12 @@
     "terminal",
     "through",
     "discrepancy"
+  ],
+  "NativeWorkAppDenseTicket": [
+    "nonce",
+    "part",
+    "total",
+    "union"
   ],
   "NativeWorkAppDenseTotal": [
     "ready",
