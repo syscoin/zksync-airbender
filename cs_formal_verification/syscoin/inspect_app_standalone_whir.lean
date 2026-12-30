@@ -6,6 +6,7 @@ import NativeWorkAppDensePrefixCuts
 import NativeWorkAppDenseFrameRate
 import NativeWorkAppDenseVisitReport
 import NativeWorkAppDenseWorkerReveal
+import NativeWorkAppDenseMixSchedule
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -112,6 +113,19 @@ private def checkPreQuery (v : App.View) (e tape : Words) (cur : App.DenseWhir.F
 private def checkRecordedSite (v : App.View) (e tape reads : Words)
     (s : App.DenseWhir.State) (st ev : List NC4.Sparse.Byte) : IO Unit := do
   let some jobs := App.DenseWorkers.inputs s st ev | throw (IO.userError "search records")
+  let projected := App.DenseMixLaunch.seeds v e (tape.take 9452)
+  let sameInputs := fun (xs : Words) => (App.DenseMixLaunch.seeds v e xs).map App.DenseMixLaunch.spec
+  let earlier := projected.map App.DenseMixLaunch.spec
+  unless earlier == ((jobs.take 5).map App.DenseWorkers.Job.key).map App.DenseMixLaunch.shape &&
+      earlier == sameInputs tape && earlier.length == 5 do
+    throw (IO.userError "reconstructed launches")
+  for (endPos,i) in ([136,9294,9314,9444,9452] : List Nat).zipIdx do
+    let prefixInputs := sameInputs (tape.take endPos)
+    unless prefixInputs.take (i+1) == earlier.take (i+1) &&
+        (sameInputs (alterWord tape endPos)).take (i+1) == earlier.take (i+1) &&
+        (sameInputs (alterWord tape (endPos+1))).take (i+1) == earlier.take (i+1) do
+      throw (IO.userError s!"launch {i} depends on current nonce or suffix")
+  IO.println "PASS five launch seeds and widths before each nonce, five truncations and ten nonce edits"
   let some j := jobs[4]? | throw (IO.userError "missing fifth search")
   let w := App.DenseFrameSlot.item v e tape
   let k := App.DenseFramePath.request v e tape
@@ -452,6 +466,87 @@ private def cachedChains : IO Unit := do
     throw (IO.userError s!"return counts {bins}")
   IO.println "PASS 4096 tables, 1376 new-root endpoints, 224 reentries and 128 cached chains"
 
+private def mixSeed (i : Nat) : App.DenseDriver.Spec :=
+  ⟨⟨#[BitVec.ofNat 32 i,0,0,0,0,0,0,0]⟩,([0,11,7,11,21][i]?).getD 0⟩
+
+private def ordinaryKey : Words := [9,8,7,6,5,4,3,2]
+
+/-- Two ordinary calls occur with outstanding worker tickets. The
+policy branches only on the delivered test for ticket 26. -/
+private def mixedPolicy (hs : List App.DenseMix.Notice) : App.DenseMix.Instruction 0 :=
+  let i := hs.length
+  if i < 24 then
+    match i%6 with
+    | 0 => .worker (.launch (mixSeed (i/6)))
+    | 1 => .worker (.worker (.issue 0))
+    | 2 => .worker (.worker (.complete (i-1)))
+    | 3 => .worker .join
+    | 4 => .worker .digest
+    | _ => .worker .report
+  else
+    let retry := hs.any fun r => match r with
+      | .worker (.worker (.complete 26 _ false)) => true
+      | _ => false
+    match i with
+    | 24 => .worker (.launch (mixSeed 4))
+    | 25 => .worker (.worker (.poll 0))
+    | 26 => .worker (.worker (.issue 0))
+    | 27 | 30 => .regular ordinaryKey (by decide)
+    | 28 => .worker (.worker (.poll 1))
+    | 29 => .worker (.worker (.issue 1))
+    | 31 => .worker (.worker (.complete 26))
+    | 32 => if retry then .worker (.worker (.issue 0)) else .worker (.worker (.publish 0))
+    | 33 => .worker (.worker (.complete (if retry then 30 else 28)))
+    | 34 => .worker (.worker (.publish (if retry then 0 else 1)))
+    | 35 => if retry then .worker (.worker (.complete 28)) else .worker .join
+    | 36 => .worker (.worker (.publish 1))
+    | 37 => .worker .join
+    | _ => .worker .digest
+
+private def checkMixed (k : Words) (winner steps : Nat)
+    (y early baseline same previous : App.DenseJournal.Entry App.DenseMix.Frame) : IO Unit := do
+  let .verify report := y.value.cursor.mode | throw (IO.userError "missing mixed join")
+  let mask := fun (log : List App.DenseMix.Notice) =>
+    log.all fun r => match r with
+    | .worker (.worker (.complete _ w _)) => w == 0
+    | _ => true
+  let before := fun (log : List App.DenseMix.Notice) =>
+    log.filterMap fun r => match r with
+    | .worker (.worker c) => some c
+    | _ => none
+  unless before early.value.history == before baseline.value.history &&
+      observe early.log != [] && early.value.cursor.tick == 29 &&
+      mask y.value.history && report.best == winner &&
+      y.value.history.length == steps && y.value.cursor.tick+2 == steps &&
+      y.value.cursor.sid == 4 && y.value.live && !App.DenseMix.proceed y.value &&
+      observe y.log == observe same.log && y.value.records == same.value.records &&
+      previous.value.history.length == steps-1 &&
+      App.DenseEightKeys.keys y.log == [ordinaryKey,ordinaryKey] &&
+      App.DenseEightKeys.keys y.value.other == [ordinaryKey,ordinaryKey] &&
+      (y.log.filterMap App.DenseCharges.shortKey).length == 6+winner &&
+      (y.log.filterMap App.DenseCharges.longKey).length == 6 &&
+      !(y.log.filterMap App.DenseCharges.longKey).contains k do
+    throw (IO.userError "mixed clock, hidden reply, winner or stop mismatch")
+
+private def mixedControl : IO Unit := do
+  let k := App.DenseDispatch.key (mixSeed 4) 0
+  let table := fun (low high : BitVec 32) => fun (x : Words) (i : Fin 8) =>
+    if x != k then 0 else if i.val == 0 then low else high
+  let run := fun n lo hi => App.DenseMix.run mixedPolicy n App.DenseMix.boot (table lo hi)
+  let mut bins := Array.replicate 2 0
+  for low in ([0,1,2047,2048,2049,4294967295] : Words) do
+    let retry := low.toNat >= 2048
+    let steps := if retry then 38 else 36
+    let winner := if retry then 1 else 0
+    for high in ([0,1,4294967295] : Words) do
+      let y := run 64 low high
+      let early := run 31 low high
+      let baseline := run 31 0 0
+      checkMixed k winner steps y early baseline (run steps low 0) (run (steps-1) low high)
+      bins := bins.modify winner (·+1)
+  unless bins == #[9,9] do throw (IO.userError "mixed branch counts")
+  IO.println "PASS 18 mixed schedules, 9 at 36 and 9 at 38, 2 ordinary calls, 2 pending probes"
+
 private def readKeys (reads : Words) (s : App.DenseWhir.State) : IO Unit := do
   let cut := reads.take 1013
   let some (xs,last) := chains cut | throw (IO.userError "prior chains")
@@ -679,6 +774,7 @@ def main (args : List String) : IO Unit := do
   smallJournal
   postSelection
   cachedChains
+  mixedControl
   readKeys reads cutState
   let mut cur := f
   for k in App.DenseWhir.schedule do

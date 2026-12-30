@@ -3543,6 +3543,79 @@
     "unique",
     "policy_independent"
   ],
+  "NativeWorkAppDenseMix": [
+    "completion",
+    "admitted",
+    "checked",
+    "stable"
+  ],
+  "NativeWorkAppDenseMixBound": [
+    "increase",
+    "length",
+    "distinct",
+    "aggregate",
+    "capped",
+    "room"
+  ],
+  "NativeWorkAppDenseMixChoice": [
+    "checked",
+    "projection",
+    "count",
+    "units"
+  ],
+  "NativeWorkAppDenseMixCross": [
+    "split_full",
+    "recorded",
+    "replace",
+    "next_read"
+  ],
+  "NativeWorkAppDenseMixCut": [
+    "split_at",
+    "locate",
+    "eighth",
+    "state",
+    "extract",
+    "align"
+  ],
+  "NativeWorkAppDenseMixFork": [
+    "shared",
+    "incompatible",
+    "hidden"
+  ],
+  "NativeWorkAppDenseMixLaunch": [
+    "gate",
+    "fold",
+    "through",
+    "earlier",
+    "first_five"
+  ],
+  "NativeWorkAppDenseMixProjection": [
+    "split_once",
+    "cumulative",
+    "exact_keys"
+  ],
+  "NativeWorkAppDenseMixReceipt": [
+    "align",
+    "classified",
+    "cached"
+  ],
+  "NativeWorkAppDenseMixSchedule": [
+    "independent",
+    "transfer",
+    "charged"
+  ],
+  "NativeWorkAppDenseMixStop": [
+    "reported",
+    "read",
+    "unique",
+    "before",
+    "stopped"
+  ],
+  "NativeWorkAppDenseMixTrace": [
+    "final_event",
+    "single",
+    "bridge"
+  ],
   "NativeWorkAppDenseMixing": [
     "value",
     "exchange",
@@ -4083,6 +4156,12 @@
     "step2",
     "step4",
     "step8"
+  ],
+  "NativeWorkAppDenseSegment": [
+    "ten",
+    "checked",
+    "project",
+    "actual"
   ],
   "NativeWorkAppDenseSelected": [
     "boundary",

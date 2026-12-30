@@ -1579,6 +1579,81 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Worker scheduling and ordinary reads through the first query
+
+[MixLaunch](proofs/NativeWorkAppDenseMixLaunch.lean) reconstructs the
+first five launch seeds and widths. The first uses the initial view
+and external words. The others use 9,294, 9,314, 9,444 and 9,452 proof
+words respectively. Each prefix ends before its own nonce. Given a
+verified component and admitted worker inputs, `first_five` proves
+agreement in order. Earlier nonces and the concrete transcript are
+inputs to this reconstruction.
+
+[Mix](proofs/NativeWorkAppDenseMix.lean) runs one fixed policy on the
+history of public notices. Ordinary calls return a full digest. A
+worker issue announces the lane and nonce. The packet in the audit
+file contains a word and flag filled in at completion. Neither is
+available to the policy at issue. The completion notice carries the
+ticket and flag and masks the raw word. Ordinary calls do not advance
+the worker clock. Any invalid command retains earlier charges.
+
+[MixTrace.bridge](proofs/NativeWorkAppDenseMixTrace.lean) compares
+each actual command to the policy before executing it. The input log
+supplies no ordinary replies. The worker projection must independently
+pass the worker state machine. [MixCut](proofs/NativeWorkAppDenseMixCut.lean)
+locates the mixed prefix ending at the fifth join, before the digest.
+The interpreter stops there with any remaining fuel. It can reach that
+point at different times on different tables. No stop position is
+selected after counting. [MixCross](proofs/NativeWorkAppDenseMixCross.lean)
+proves that an earlier full exposure of this root is either an ordinary
+full request or one of the first four worker digests.
+
+[MixReceipt](proofs/NativeWorkAppDenseMixReceipt.lean) derives agreement
+on the submitted nonce and root from the joined state. This uses a
+public offer matching the jobs, view, external data and first 9,452
+words. For a nonzero discrepancy cleared at this correction, the
+alternatives remain a cap mismatch, an authentication conflict, or a
+compatible cancellation.
+
+[MixChoice.count](proofs/NativeWorkAppDenseMixChoice.lean) applies the
+first-correction count below to the original table population. The
+distinct eight-word addresses are taken from the ordinary projection
+with all earlier attempts included. [MixBound](proofs/NativeWorkAppDenseMixBound.lean)
+bounds this count on each table by the shared fuel limit n.
+The noncached contribution fits a units of 2⁻²⁰⁹ when
+`22599 × 2^32 + 31 × n ≤ a × 2^15`. Cached cancellations remain
+explicit. No allowance has been added.
+
+**Observed scheduling difference.** The three registered recordings
+share the same first five launch inputs. For two pairs, the first
+different worker decision follows 7,965 identical worker records. The
+other pair agrees for 7,987 records. The alternatives are a poll on
+lane zero and completion of the immediately preceding probe.
+[MixFork.incompatible](proofs/NativeWorkAppDenseMixFork.lean) excludes
+these two decisions for a deterministic policy on the same mixed prefix
+and table. The recordings contain the worker sequence separately from
+the ordinary calls. They do not determine the interleaving or the
+external scheduling choices.
+
+[MixSchedule](proofs/NativeWorkAppDenseMixSchedule.lean) combines
+independent schedule weights without multiplying the rate by the number
+of schedules. If the joint schedule and table weights differ from the
+independent reference with the same total mass, `charged` additionally
+charges the sum of positive weight differences. This comparison requires
+production weights or a defensible bound. The recordings supply neither.
+
+Run the [schedule comparison](check_standalone_schedule.py) with two or
+more private capture directories. It first checks each complete worker
+stream. The Lean component inspector checks each launch against its
+truncated prefix and runs 18 small mixed schedules with two outstanding
+tickets, two ordinary calls, and two different stopping times.
+
+**Remaining evidence.** The actual policy, its external inputs, a
+complete ordered capture including ordinary reads and earlier attempts,
+its agreement with the executable on other tables, and a production
+fuel bound remain open. So do the cached and alternative events, the
+fixed-hash comparison, later rounds and deployment correspondence.
+
 #### What the workers know before the first query digest
 
 [WorkerFront.extract](proofs/NativeWorkAppDenseWorkerFront.lean) stops an
