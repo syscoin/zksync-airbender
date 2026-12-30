@@ -639,6 +639,57 @@ def extract(dest):
     check_layout(data)
 
 
+def check_standalone(source, ordered):
+    """Pin the two-bank path separately from the larger unified verifier."""
+    directory = "verifier/src/generated/inits_and_teardowns/native140/"
+    entry = source("full_statement_verifier/src/imports/ethproofs_soundcalc/inits_and_teardowns.rs")
+    ordered(entry, "standalone import", directory + 'mod.rs"', "pub use generated_gkr::verify;")
+    ordered(source(directory + "mod.rs"), "standalone dispatch",
+            "pub fn verify<", "verifier_common::verify_impl::<", "gkr::VerifierImplementation")
+    ordered(source(directory + "constants.rs"), "standalone geometry",
+            "GKR_ROUNDS: usize = 24usize;", "GKR_ADDRS: usize = 34usize;", "GKR_EVALS: usize = 32usize;",
+            "INIT_AND_TEARDOWN_SETS: usize = 8usize;",
+            "EXTERNAL_CHALLENGES_FLATTENED_SIZE: usize = EXT_DEGREE * (6usize + 1);",
+            "CAP_SIZE: usize = 16usize;", "NUM_MEMORY_COMMITS: usize = 1usize;",
+            "NUM_WITNESS_COMMITS: usize = 0usize;", "NUM_SETUP_COMMITS: usize = 0usize;",
+            "LOOKUP_CHALLENGES_POW_BITS: u32 = 0u32;")
+    body = source(directory + "gkr.rs").partition("pub(crate) fn verify_gkr<")[2]
+    ordered(body, "standalone initialization",
+            "read_and_verify_pow::<I>(ts, LOOKUP_CHALLENGES_POW_BITS, nd_source);",
+            "draw_field_els_into_after_pow::<DRAW_BUF_CAPACITY>(ts, &mut init_challenges);",
+            "let evals_data_words = 32usize * EXT_DEGREE;",
+            "ts.commit(&mut evals_commit_buf, evals_data_words);",
+            "all_challenges.set_len(5usize);", "evals_slice[0usize..16usize]",
+            "evals_slice[16usize..32usize]")
+    require(re.findall(r"const DIM_REDUCE_INDICES_(\d+): \[usize; 2usize\] = \[0usize, 1usize\];", body)
+            == [str(i) for i in range(3, 23)], "standalone read and write order")
+    pieces = body.split("let (final_claim, final_eq_prefactor) = ")
+    require(len(pieces) == 24, "standalone sumcheck schedule")
+    for i, block in zip(range(22, -1, -1), pieces[1:]):
+        n = min(26 - i, 24)
+        label = f"standalone layer {i}"
+        first = (f"verify_sumcheck_rounds::<I, E, {n}usize, GKR_COMMIT_BUF>(",
+                 f"state.prev_point.as_mut_slice(), {i}usize,")
+        commit = "ts.commit(&mut eval_buf, data_words);"
+        if i >= 3:
+            ordered(block, label, *first, f"let mut fc_len = {n}usize;",
+                    "let data_words = 2usize * 2 * EXT_DEGREE;",
+                    "dim_reducing_final_step_accumulator(", f"&DIM_REDUCE_INDICES_{i},",
+                    f"verify_final_step_check::<E>(f, final_eq_prefactor, final_claim, {i}usize)?;",
+                    commit, "let r_last = *draw_buf.get(0);", "let next_batching = *draw_buf.get(1);",
+                    "state.prev_point.set_unchecked(0, r_last);",
+                    "state.prev_claims.push(dot_eq(e, eq2_arr));")
+        else:
+            outputs = [34, 8, 4][i]
+            ordered(block, label, *first, f"const NUM_AT_POINT_EVALS: usize = {outputs}usize;",
+                    f"layer_{i}_final_step_accumulator(",
+                    f"verify_final_step_check::<E>(f[0], final_eq_prefactor, final_claim, {i}usize)?;",
+                    commit, "let next_batching = draw_single_field_el(ts);")
+    ordered(pieces[-1], "standalone handoff", "check_virtual_setup_inits_and_teardowns::<E>(&state)?;",
+            "read_and_verify_pow::<I>(ts, BATCHED_PROXIMITY_POW_BITS, nd_source);")
+    print("PASS standalone ordered two-bank schedule and proximity boundary")
+
+
 def check_draws(pinned):
     """Ordered source sites for DrawLayout. This checks syntax, not Rust execution or randomness."""
     def source(name):
@@ -649,6 +700,7 @@ def check_draws(pinned):
             _, found, text = text.partition(site)
             require(found, f"{label} missing or reordered {site}")
 
+    check_standalone(source, ordered)
     check_cpu_pipeline(source, ordered)
     check_registrations(source, ordered)
     check_deliveries(source, ordered)

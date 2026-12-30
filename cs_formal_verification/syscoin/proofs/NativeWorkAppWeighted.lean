@@ -154,18 +154,35 @@ def memoryTerms (d : Masks.Jobs) (tops e : Words) (i : Slot) (wr : Bool) :=
 
 variable {d : Masks.Jobs} {tops e : Words} {xs : Slot → Words} {cols : Column}
 
-theorem component (ok : compareSlices xs cols = true) (rows : RowsMatch d tops e cols)
-    (i : Slot) (wr : Bool) (p : List Ext.Elem) (len : p.length = 4) :
-    Host.Tower.decode (claim (xs i) wr p) =
+def Matches (d : Masks.Jobs) (tops e : Words) (i : Slot) (s : Words) :=
+  ∀ wr j, Host.Tower.decode (element s wr j) = table16 d tops e wr i j
+
+theorem matches_reference {s : Words} {i : Slot} (rows : RowsMatch d tops e cols)
+    (ok : ∀ wr, check s i wr (reference i (cols i wr)) = true) :
+    Matches d tops e i s := by
+  intro wr j
+  rw [checked (ok wr),reference_value,table16]
+  exact congrArg (fun f => reduced i f j) (funext (rows i wr))
+
+theorem component_of_match {s : Words} {i : Slot} (ok : Matches d tops e i s)
+    (wr : Bool) (p : List Ext.Elem) (len : p.length = 4) :
+    Host.Tower.decode (claim s wr p) =
       NativeSampler.Layer.weighted (p.map Host.Tower.decode) (Local.remainingFn (memoryTerms d tops e i wr) []) := by
-  rw [(consume ok rows i wr p len).2,memoryTerms,← weighted_step,← depths i,finite]
-  have n := (initial_claim (xs i) wr p len).1
+  rw [(initial_claim s wr p len).2, show (fun j => Host.Tower.decode (element s wr j)) =
+    table16 d tops e wr i from funext (ok wr),memoryTerms,← weighted_step,← depths i,finite]
+  have n := (initial_claim s wr p len).1
   congr 1
   apply List.ext_getElem
   · simp only [List.length_ofFn,n]
   intro j left right
   rw [List.getElem_ofFn,List.getElem_ofFn]
   rfl
+
+theorem component (ok : compareSlices xs cols = true) (rows : RowsMatch d tops e cols)
+    (i : Slot) (wr : Bool) (p : List Ext.Elem) (len : p.length = 4) :
+    Host.Tower.decode (claim (xs i) wr p) =
+      NativeSampler.Layer.weighted (p.map Host.Tower.decode) (Local.remainingFn (memoryTerms d tops e i wr) []) :=
+  component_of_match (at_slot ok rows i) wr p len
 
 /-- The two memory claims are consecutive. Keep other claims separate
 when this is the prefix of a wider batch. -/
@@ -192,9 +209,9 @@ theorem combine (p : List L) (f g : List L → L) (z : L) :
     rw [step,step]
     ring
 
-theorem pair (ok : compareSlices xs cols = true) (rows : RowsMatch d tops e cols)
-    (i : Slot) (p : List Ext.Elem) (len : p.length = 4) (b : Ext.Elem) :
-    Local.correct (batch d tops e i b) [] p (request (xs i) p b) := by
+theorem pair_of_match {s : Words} {i : Slot} (ok : Matches d tops e i s)
+    (p : List Ext.Elem) (len : p.length = 4) (b : Ext.Elem) :
+    Local.correct (batch d tops e i b) [] p (request s p b) := by
   have split : Local.remainingFn (batch d tops e i b) [] =
       fun x => Local.remainingFn (memoryTerms d tops e i false) [] x +
         Local.remainingFn (memoryTerms d tops e i true) [] x * Host.Tower.decode b := by
@@ -205,7 +222,12 @@ theorem pair (ok : compareSlices xs cols = true) (rows : RowsMatch d tops e cols
   rw [split,combine]
   simp only [request,Ext.horner,List.foldr_cons,List.foldr_nil,Reduction.model_add,
     Host.Tower.model_mul,Reduction.model_zero,Reduction.model_one,zero_mul,add_zero,mul_one]
-  rw [component ok rows i false p len,component ok rows i true p len]
+  rw [component_of_match ok false p len,component_of_match ok true p len]
+
+theorem pair (ok : compareSlices xs cols = true) (rows : RowsMatch d tops e cols)
+    (i : Slot) (p : List Ext.Elem) (len : p.length = 4) (b : Ext.Elem) :
+    Local.correct (batch d tops e i b) [] p (request (xs i) p b) :=
+  pair_of_match (at_slot ok rows i) p len b
 
 theorem dense_pair {ws : Words} (cap : Masks.capture ws tops d = true)
     (issued : Compiled.Emits d tops e cols) (ok : compareSlices xs cols = true)
@@ -238,6 +260,9 @@ end
 #print axioms pair
 #print axioms combine
 #print axioms component
+#print axioms pair_of_match
+#print axioms component_of_match
+#print axioms matches_reference
 #print axioms depths
 #print axioms weighted_step
 #print axioms basis_claim

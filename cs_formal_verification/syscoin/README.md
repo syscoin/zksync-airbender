@@ -1188,6 +1188,75 @@ results still require matching rows and checked slices. They do not
 authenticate a proof, identify an actual challenge or establish that
 a transmitted polynomial agrees with the reference.
 
+#### Standalone proof from the registered columns
+
+[The isolated CPU test](../../cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs)
+restores the 32 physical memory columns of family 255 at height 2²⁴.
+It uses the registered eight window indices and all seven external
+Ext6 challenges. It runs the standard CPU prover with the native140
+configuration and flattens the complete component for an ordinary
+word reader. This is an uncompressed component, independent of the
+historical 320-transfer archive.
+
+Use the same private host and inputs as the full-height test above.
+Set `FF09_ALL_CAPS` to the 3,085-word commitment file and
+`FF09_STANDALONE` to a fresh absolute directory. The proof, column
+data and audit logs are private. Two workers were used for this run.
+
+```sh
+umask 077
+export RUST_MIN_STACK=1073741824
+export RAYON_NUM_THREADS=2
+export CARGO_PROFILE_TEST_OPT_LEVEL=2
+cargo test --locked -p cpu_execution_prover --features delivery-test --lib jobs::baby_bear::standalone_replay::prove_component -- --exact --ignored --nocapture --test-threads=1
+cargo test --locked -p cpu_execution_prover --features delivery-test --lib jobs::baby_bear::standalone_replay::verify_component -- --exact --ignored --nocapture --test-threads=1
+cd cs_formal_verification/lean
+lean --run ../syscoin/inspect_app_standalone.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+The ordinary and observing readers both accepted the 141,692-word
+component. They consumed the entire proof, agreed on both memory
+products and matched all recorded transcript actions and draws.
+The observing reader logs each sumcheck request and supplies no
+inferred coefficients. At generation, Rust checks all 36 searches
+against the verifier by occurrence, including seed, winner and width.
+The recorded run had 13,497,349 candidate checks and 36 passes. A
+previous run produced identical proof bytes with 13,562,885 checks.
+Parallel workers can do different amounts of discarded work. The saved
+proof alone cannot certify those counts.
+
+[The Lean inspector](inspect_app_standalone.lean) checks the registered
+owner, memory draw and ordered 192-word product frame. It reconstructs
+the ten-round initialization, the lookup work transition including the
+zero-bit nonce, the four raw challenge blocks, the subsequent commitments
+and the full digest views. It matches all 342 weighted requests, all 708
+transcript actions and 50 reader records through the first 9,294 words.
+This includes unused draw words, the claim and weight at each request,
+all cubic endpoint checks and the 20 terminal product equations.
+Controls cover altered limbs, missing or duplicated requests, truncated
+inputs and a permutation preserving the read product. The prefix also
+passes in isolation with no WHIR suffix.
+
+[NativeWorkAppDenseGkr](proofs/NativeWorkAppDenseGkr.lean) proves the
+prefix boundary for successful replay. `reference_request` links the
+two actual slices to the initial weighted reference under the row,
+emission and slice hypotheses. `one_down` carries a wrong scalar to a
+round loss, split cancellation, batch cancellation or the next wrong
+request. It keeps all four ordered children even if their products
+agree. `separation` proves that different children can be distinguished
+by a split and different split results by a batch. Neither lemma gives
+a probability bound for an adaptive caller.
+
+The three standard layers' terminal gate equations, virtual setup and
+the WHIR suffix (including 23 unweighted requests) are checked by Rust
+in this run. The Lean prefix checker does not decide them. It checks
+the standard layers' weighted rounds and exact committed evaluations.
+A full proof still needs the production correspondence of the captured
+rows and requests, the other ten components, global permutation and
+receipt checks, work histories, protocol soundness, and the concrete
+hash and Fiat–Shamir assumptions. This result does not establish
+a deployment security level.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the
