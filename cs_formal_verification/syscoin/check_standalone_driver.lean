@@ -1,6 +1,7 @@
 import NativeWorkAppDenseControl
 import NativeWorkAppDenseSerialRun
 import NativeWorkAppDenseSerialWire
+import NativeWorkAppDenseBill
 
 /-! Check real worker prefixes and vary answers with the same scheduling decisions. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -199,6 +200,69 @@ private def ticketEdges : IO Unit := do
     "checked ticket boundaries"
   IO.println "PASS maximum ticket round trip and both oversized ticket rejections"
 
+private def parallelSchedules (c : Spec) : IO Unit := do
+  let mut both := 0
+  let mut stopped := 0
+  for pattern in [:256] do
+    let policy : App.DensePump.Selector := fun t _ => (pattern >>> (t-98)) % 2
+    let H := programmed c 0 0 11
+    let run := App.DenseCaller.execute H c 97 42 (fun _ => policy)
+    let some (t,s) := App.DensePump.pump H c 97 42 policy
+      | throw (IO.userError "streaming controller")
+    let .report r :: .digest ws :: .join n :: _ := run.signals.reverse
+      | throw (IO.userError "parallel finalization")
+    check (n == 0 && s.best == n && r.best == n && r.counts == s.lanes.map Lane.count &&
+      r.hits == s.lanes.map Lane.hit && run.reason == .stopped && run.state.tick == t+3 &&
+      run.state.sid == 43 && run.reads.length == r.counts.sum + 1 &&
+      ws == List.ofFn (H (App.DenseDispatch.key c n))) "policy disagreement"
+    if r.counts == [1,1] then
+      both := both + 1
+      check (r.hits == [some 0,some 65536]) "omitted losing publication"
+    else
+      stopped := stopped + 1
+      check (r.counts == [1,0] && r.hits == [some 0,none]) "invalid poll stop"
+  check (both > 0 && stopped > 0 && both+stopped == 256) "policy coverage"
+  IO.println s!"PASS 256 policies with common winner, {both} two-hit runs and {stopped} early stops"
+  let H : Oracle := fun k _ =>
+    if k == App.DenseDispatch.key c 2 || k == App.DenseDispatch.key c 65536 then 0 else 4294967295
+  let run := App.DenseCaller.execute H c 0 0 (fun _ t _ => t%2)
+  let .report r :: _ := run.signals.reverse | throw (IO.userError "delayed hit")
+  check (r.best == 2 && r.counts == [3,1] && r.hits == [some 2,some 65536] &&
+    run.reads.length == 5) "later smaller hit or discarded probes"
+  let short := App.DenseDriver.run H (App.DenseCaller.control c 0 (fun _ t _ => t%2))
+    5 App.DenseDriver.boot []
+  let .live _ pool := short.state.mode | throw (IO.userError "missing busy workers")
+  let some (tick,view) := App.DenseNotices.recover c 0 short.signals.reverse
+    | throw (IO.userError "public reconstruction")
+  check (tick == 5 && pool.pending.length == 2 && view.pending.length == 2 &&
+    view.pending.all (fun p => p.2.raw == 0 && !p.2.passed) &&
+    pool.pending.any (fun p => p.2.passed) && pool.pending.any (fun p => p.2.raw != 0) &&
+    App.DenseEnabled.choices view.lanes == [.complete 4,.complete 3]) "hidden answers"
+  IO.println "PASS public choices for two outstanding probes and later lower publication"
+
+private def finalParallelBlock (c : Spec) : IO Unit := do
+  let lane : Lane := ⟨.ready,c.cap-1,none⟩
+  let s : Pool := ⟨[lane,lane],App.DenseMinimum.sentinel,[]⟩
+  let run := fun (H : Oracle) (fuel : Nat) =>
+    App.DensePump.loop H c 3 (fun t _ => t%2) fuel 88 s
+  let pass : Oracle := fun _ _ => 0
+  let some (t,u) := run pass 7 | throw (IO.userError "last block pass")
+  let lo := App.DenseMinimum.endIndex - 65537
+  let hi := App.DenseMinimum.endIndex - 1
+  check ((run pass 6).isNone && u.best == lo && t == 94 &&
+    u.lanes.map Lane.hit == [some lo,some hi] && App.DenseDriver.close c u)
+    "final block both hits and fuel"
+  for yes in [false,true] do
+    let H : Oracle := fun k _ =>
+      if yes && k == App.DenseDispatch.key c App.DenseMinimum.sentinel then 0 else 4294967295
+    let some (last,q) := run H 5 | throw (IO.userError "last block miss")
+    let z := App.DenseCaller.terminal H c 3 last q
+    check ((run H 4).isNone && q.best == App.DenseMinimum.sentinel && last == 92 &&
+      q.lanes.map Lane.hit == [none,none] && z.reads.length == 1 &&
+      App.DenseDriver.close c q && z.reason == (if yes then .stopped else .rejected) &&
+      z.state.sid == (if yes then 4 else 3)) "sentinel verification branch"
+  IO.println "PASS last two physical candidates, terminal fuel, no-hit sentinel rejection and acceptance"
+
 private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   let raw ← IO.FS.withFile (dir/"observations.le32") .read fun h => h.read 327491
   let some (os,_) := ObservationWire.feed ObservationWire.initial
@@ -223,6 +287,8 @@ private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   IO.println s!"PASS first serial job and {xs.length} parallel events including two live issues"
   let some j := jobs[4]? | throw (IO.userError "missing parallel input")
   outcomes (App.DenseDispatch.input j)
+  parallelSchedules (App.DenseDispatch.input j)
+  finalParallelBlock (App.DenseDispatch.input j)
   alternateTables (App.DenseDispatch.input j)
   autonomous dir jobs
   ticketEdges

@@ -1579,6 +1579,79 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Parallel work on every table
+
+The model covers one deterministic two-worker launch at 17 to 32 work
+bits. Its inputs are the seed, width, launch position, job index and
+a public scheduling policy. A policy can use earlier notices and the
+visible worker state. It has no interface to pending hash answers. Fix
+the policy, including any external scheduling randomness, before varying
+the table. The realized order can still change after a completion.
+
+- [Locks](proofs/NativeWorkAppDenseLocks.lean) maintains the correspondence
+  between busy lanes and unique live tickets. [Enabled](proofs/NativeWorkAppDenseEnabled.lean)
+  proves that the public lane phases identify exactly the admissible worker
+  commands. Either of two pending tickets may complete first.
+- [Notices](proofs/NativeWorkAppDenseNotices.lean) reconstructs this state
+  from public notices. An issue installs a blank word and flag. Completion
+  discloses the actual result for that ticket.
+- [Rank](proofs/NativeWorkAppDenseRank.lean) charges each poll, issue,
+  completion and publication. Every permitted step strictly decreases the
+  sum over the lanes. [Caller](proofs/NativeWorkAppDenseCaller.lean)
+  proves finite termination on every shared table. Finalization always
+  reads all eight digest words, including on a rejected result.
+- [Minimum](proofs/NativeWorkAppDenseMinimum.lean) proves that a
+  nonsentinel result is a passing candidate and every smaller nonce
+  was issued and failed. All public policies agree on the final digest
+  input and outcome. They can differ on which losing candidates they
+  issue. The two lanes cover complete blocks of 65,536, so the search
+  domain ends at `2^64 - 131072` exclusive. This leaves 131,070 nonces
+  below the serial limit outside the parallel domain.
+- [Pump](proofs/NativeWorkAppDensePump.lean) implements a loop that
+  retains the current pool for policies using only its public view and
+  tick. Its result agrees with the full driver for every table.
+  [Bill](proofs/NativeWorkAppDenseBill.lean) proves that the issued
+  keys within one launch are distinct and their number is the sum of
+  lane counts. The final digest adds seven word cells for a winning
+  probe and eight for the unissued sentinel. The count of matching
+  assignments uses the original finite table.
+- [Correspond](proofs/NativeWorkAppDenseCorrespond.lean) links this
+  result to every parallel job in an accepted worker stream. Replacing
+  its scheduling choices by any public policy preserves the checked
+  winner and digest for the same concrete launch. Recompute the lane
+  counts for the chosen policy.
+
+The symbolic bound of 36,893,769,622,395,551,749 fuel units includes the
+stop check. This is a natural-number bound. Absolute event positions can
+exceed the audit codec's 64-bit ticket field. Exhaustion leaves the
+sentinel `u64::MAX`. The model follows the verification read and threshold
+check in [the transcript](../../transcript/src/blake2s.rs), keeping both
+possible outcomes. An accepted sentinel supplies no issued winning probe.
+Neither an exhaustion rate nor an exception allowance follows from these
+results.
+
+After preparing the registered inputs, the following command runs the
+28 parallel launches with a fixed alternating policy. It obtains seeds
+and widths from verification of the standalone proof and compares the
+derived winners and digests. It never reads the component's worker start,
+event or observation files. Optional trailing job indices select a subset.
+
+```sh
+cd cs_formal_verification/lean
+lean --run ../syscoin/inspect_app_standalone_parallel.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+The driver checks below also vary 256 scheduling patterns and exercise
+both outcomes at the exhaustion boundary. They start the latter tests
+at the last eligible candidates. The full-range proof is by induction.
+
+**Production boundary.** This covers the controlled interleaving model
+for a supplied launch. The actual Rust scheduler, timing and atomic
+observations still need correspondence evidence. An observed execution
+does not identify a fixed policy valid across tables. Adaptive production
+of the launch inputs, cross-job key reuse, other prover paths, concrete
+hash comparison and the numerical residual bounds remain separate.
+
 #### Serial correspondence with the observation file
 
 [SerialWire](proofs/NativeWorkAppDenseSerialWire.lean) proves when a
@@ -1609,8 +1682,8 @@ inspector below to verify every event in the recorded order.
 On the registered two-core CPU capture with 13,497,349 probes the full
 streaming inspector regenerated 26,995,118 observations and matched
 all 36 reports and digest reads. This executable test uses the recorded
-schedule stripped of the answers. The class of parallel schedules on
-all tables and production extraction remain open.
+schedule stripped of the answers. The model above covers public scheduling
+policies across tables. Production extraction remains open.
 
 #### What the serial caller determines on every table
 

@@ -2562,6 +2562,27 @@
     "single",
     "zero_challenge"
   ],
+  "NativeWorkAppDenseBill": [
+    "initial",
+    "increment",
+    "add",
+    "unchanged",
+    "next",
+    "path",
+    "footprint",
+    "support",
+    "tally",
+    "exact_count",
+    "measured"
+  ],
+  "NativeWorkAppDenseCaller": [
+    "chooses",
+    "decision",
+    "any_worker",
+    "close",
+    "terminate",
+    "all_tables"
+  ],
   "NativeWorkAppDenseCharges": [
     "step",
     "order",
@@ -2581,6 +2602,14 @@
     "recovery",
     "precisely",
     "full"
+  ],
+  "NativeWorkAppDenseCorrespond": [
+    "transition",
+    "process",
+    "every",
+    "agreement",
+    "stream",
+    "counts"
   ],
   "NativeWorkAppDenseDispatch": [
     "split_nonce",
@@ -2629,6 +2658,18 @@
     "unobserved",
     "private_issue",
     "complete"
+  ],
+  "NativeWorkAppDenseEnabled": [
+    "mem",
+    "masked",
+    "empty",
+    "join",
+    "bit_index",
+    "legal",
+    "selected",
+    "legal_iff",
+    "invariant",
+    "pending_enabled"
   ],
   "NativeWorkAppDenseExposure": [
     "empty",
@@ -2730,6 +2771,49 @@
     "consistent",
     "full_eq"
   ],
+  "NativeWorkAppDenseLocks": [
+    "resumed",
+    "start",
+    "available",
+    "find_ticket",
+    "popped",
+    "update",
+    "internal",
+    "issued",
+    "completed",
+    "advance",
+    "preserve"
+  ],
+  "NativeWorkAppDenseMinimum": [
+    "bound",
+    "monotone",
+    "coordinates",
+    "initial",
+    "update",
+    "offer",
+    "halted",
+    "resume",
+    "minimum",
+    "finish",
+    "issue_read",
+    "advance",
+    "ending",
+    "closed",
+    "first",
+    "unique",
+    "policy_independent"
+  ],
+  "NativeWorkAppDenseNotices": [
+    "removal",
+    "clean_count",
+    "clean_hit",
+    "free",
+    "resume",
+    "initial",
+    "receive_step",
+    "begin_search",
+    "more"
+  ],
   "NativeWorkAppDenseOccurrence": [
     "bind_at",
     "initial_words",
@@ -2772,6 +2856,10 @@
     "start_iff",
     "actual"
   ],
+  "NativeWorkAppDensePump": [
+    "simulation",
+    "correct"
+  ],
   "NativeWorkAppDenseQuadratic": [
     "factor_value",
     "bind_value",
@@ -2791,6 +2879,14 @@
     "nonzero",
     "branch",
     "block"
+  ],
+  "NativeWorkAppDenseRank": [
+    "initial",
+    "constants",
+    "change_one",
+    "block",
+    "resumed",
+    "decreases"
   ],
   "NativeWorkAppDenseResume": [
     "last",
