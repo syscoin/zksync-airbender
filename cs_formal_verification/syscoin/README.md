@@ -4653,6 +4653,23 @@ be enabled at once, so checking legality alone does not determine
 the next command. A recorded execution cannot establish prior choice
 of a calendar or its use on other tables.
 
+[FoldCapture](proofs/NativeWorkAppDenseFoldCapture.lean) locates the
+application lookup and WHIR positions in the chronological journal and
+recovers the comparison from a registered invocation and a typed archive.
+For one stopped history the recovered application contributes at most
+297 comparison positions and at most one first discrepancy. Unresolved
+histories retain their charge. The archive contents, host execution,
+independent producer alignment and numerical event prices still require
+evidence.
+
+[ReleaseSymbolic](proofs/NativeWorkReleaseSymbolic.lean) checks the
+symbolic release census and the retry policy on the pinned control
+engine. Success, success after retry and rejection consume respectively
+three, four and two visible answers. Rejection retains both issued starts.
+For the control engine the proof derives the obstruction for an active
+registered selection at width at least 32. This test cannot certify
+production engine or registration provenance.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
