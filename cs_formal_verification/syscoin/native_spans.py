@@ -891,6 +891,30 @@ def check_draws(pinned):
     # Both consumers take seed[0..8] first, then hash the preceding eight words.
     ordered(source("blake2s_u32/src/lib.rs"), "digest width", "BLAKE2S_DIGEST_SIZE_U32_WORDS: usize = 8;")
     transcript = source("transcript/src/blake2s.rs")
+    ordered(transcript, "full-round draw interval", "unsafe fn draw_randomness_inner(",
+            '#[cfg(feature = "pow_audit")] crate::pow::audit::advances::begin::<REDUCED_ROUNDS>(*seed);',
+            "hasher.reset();", "seed.0.as_ptr()", "hasher.spec_run_single_round_into_destination",
+            "hasher.run_round_function::<REDUCED_ROUNDS>(BLAKE2S_DIGEST_SIZE_U32_WORDS, true);",
+            "seed.0 = hasher.read_state_for_output();",
+            '#[cfg(feature = "pow_audit")] crate::pow::audit::advances::end::<REDUCED_ROUNDS>(*seed);')
+    ordered(source("transcript/src/pow/audit/advances.rs"), "worker offsets at both endpoints",
+            "fn begin<const REDUCED: bool>", "if REDUCED", "ACTIVE.lock()",
+            "u32::try_from(rec.observations.len())", "draws.owner != std::thread::current().id()",
+            "draws.rows.len() >= draws.limit", "draws.pending.is_some()", "log.truncated = true;",
+            "draws.pending = Some((tick, seed));",
+            "fn end<const REDUCED: bool>", "if REDUCED", "ACTIVE.lock()", "draws.pending.take()",
+            "draws.owner != std::thread::current().id()", "tick as usize != rec.observations.len()",
+            "log.truncated = true;", "row[0] = tick;", "row[1..9].copy_from_slice(&key.0);",
+            "row[9..].copy_from_slice(&seed.0);", "draws.rows.push(row);",
+            "pub fn capture_advances", "capture_probes(max_events, max_probes, || {",
+            "owner: std::thread::current().id()", "let result = run();",
+            "log.truncated |= draws.pending.is_some();")
+    ordered(source("cpu_execution_prover/src/jobs/baby_bear/standalone_replay.rs"),
+            "registered prover advances precede separate verifier replay",
+            "audit::capture_advances(256, 1 << 25, 1 << 16, || {",
+            "prove_configured_with_gkr_with_storage_and_backend::<",
+            'save(dir.join("advances.le32"), advances.as_flattened());',
+            "probes.write_records(", "let replay = check(&v, &tape, Some(&probes));")
     ordered(transcript, "work digest", "POW_NONCE_SIZE_U32_WORDS: usize = 2;",
             "POW_PREIMAGE_SIZE_U32_WORDS: usize = BLAKE2S_DIGEST_SIZE_U32_WORDS + POW_NONCE_SIZE_U32_WORDS;",
             "fn pow_threshold", "u32::MAX.checked_shr(pow_bits).unwrap_or(0)", "fn verify_pow(",

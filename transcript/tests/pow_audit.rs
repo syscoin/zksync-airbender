@@ -82,6 +82,7 @@ fn counts_full_round_calls() {
     native_reader(seed);
     detailed_reader(seed);
     verifier_occurrences(seed, &worker);
+    observe_advances(seed, &worker);
 }
 
 // Replay only the final program's lookup and memory draws. The archive
@@ -885,4 +886,50 @@ fn detailed_reader(seed: Seed) {
     })
     .unwrap();
     assert!(reads.is_empty() && log.words().is_empty());
+}
+
+fn observe_advances(seed: Seed, worker: &Worker) {
+    use transcript::pow::audit::capture_advances;
+    let draw = || {
+        let mut value = seed;
+        Full::draw_randomness(&mut value, &mut [0; 16]);
+        value
+    };
+    assert!(matches!(
+        capture_advances(2, 1, 0, draw),
+        Err(AttemptError::Capture(CaptureError::Truncated))
+    ));
+    assert!(matches!(
+        capture_advances(2, 1, 1, || std::thread::scope(|s| s
+            .spawn(draw)
+            .join()
+            .unwrap())),
+        Err(AttemptError::Capture(CaptureError::Truncated))
+    ));
+    let (winner, probes, rows) = capture_advances(2, 1, 3, || {
+        assert!(matches!(
+            capture_advances(2, 1, 1, draw),
+            Err(AttemptError::Capture(CaptureError::Busy))
+        ));
+        Full::draw_randomness(&mut { seed }, &mut [0; 8]);
+        Blake2sTranscript::<true>::draw_randomness(&mut { seed }, &mut [0; 16]);
+        draw();
+        let _scope = lookup_scope();
+        let (winner, _) = Full::search_pow(&seed, 0, worker);
+        Full::draw_randomness(&mut { winner }, &mut [0; 24]);
+        winner
+    })
+    .unwrap();
+    let cursor = probes.observations().len();
+    assert_ne!(cursor, 0);
+    assert_eq!(rows.len(), 3);
+    let second = Full::commit_initial(&winner.0);
+    for ((tick, key), row) in [(0, seed), (cursor, winner), (cursor, second)]
+        .into_iter()
+        .zip(rows)
+    {
+        assert_eq!(row[0] as usize, tick);
+        assert_eq!(row[1..9], key.0);
+        assert_eq!(row[9..], Full::commit_initial(&key.0).0);
+    }
 }

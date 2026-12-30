@@ -326,6 +326,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         hasher: &mut blake2s_u32::DelegatedBlake2sState,
         seed: &mut Seed,
     ) {
+        #[cfg(feature = "pow_audit")]
+        crate::pow::audit::advances::begin::<REDUCED_ROUNDS>(*seed);
         hasher.reset();
         // every pointer into the buffer comes from `buffer_ptr`: borrowing the buffer again
         // would invalidate the ones already derived
@@ -353,6 +355,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
 
             seed.0 = hasher.read_state_for_output();
         }
+        #[cfg(feature = "pow_audit")]
+        crate::pow::audit::advances::end::<REDUCED_ROUNDS>(*seed);
     }
 
     #[inline(always)]

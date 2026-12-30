@@ -312,7 +312,7 @@ fn prove_component() {
     let twiddles = jobs.twiddles(N, &worker);
     let trace = restore(&v);
     println!("PASS restored 536870912 memory cells, standard standalone CPU profile");
-    let (proof, probes) = audit::capture_probes(256, 1 << 25, || {
+    let (proof, probes, advances) = audit::capture_advances(256, 1 << 25, 1 << 16, || {
         let _job = chain::job_scope(|| (chain::Family::Standalone, 0));
         prove_configured_with_gkr_with_storage_and_backend::<
             BF,
@@ -346,6 +346,11 @@ fn prove_component() {
     );
     fs::create_dir(&dir).unwrap();
     save(dir.join("proof.le32"), &tape);
+    save(dir.join("advances.le32"), advances.as_flattened());
+    println!(
+        "PASS {} prover draw advances at worker offsets",
+        advances.len()
+    );
     let starts = probes.start_rows().unwrap();
     save(dir.join("starts.le32"), starts.as_flattened());
     let mut events =

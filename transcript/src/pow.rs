@@ -57,6 +57,8 @@ pub fn whir_scope() -> WorkScope {
 /// key freshness, test identity or a bound on other executions.
 #[cfg(feature = "pow_audit")]
 pub mod audit {
+    pub(crate) mod advances;
+    pub use advances::capture_advances;
     pub mod owners;
     pub(super) mod packets;
     pub(crate) mod reader;
@@ -122,6 +124,7 @@ pub mod audit {
     }
 
     struct Pending {
+        draws: Option<advances::Draws>,
         owners: Option<owners::Book>,
         recorder: Option<packets::Recorder>,
         events: Vec<Event>,
@@ -277,6 +280,7 @@ pub mod audit {
         }
         let before = snapshots();
         *slot = Some(Pending {
+            draws: None,
             owners: None,
             recorder: max_probes.map(|left| packets::Recorder {
                 observations: Vec::new(),

@@ -137,6 +137,7 @@ def replay(directory):
             (directory / "events.le32").open("rb") as events, \
             (directory / "observations.le32").open("rb") as stream, \
             (directory / "reads.le32").open("rb") as reads:
+        stops = []
         pos = total = successes = 0
         prefixes, winners = {}, set()
         verified, gated, separate = draws(reads)
@@ -154,6 +155,7 @@ def replay(directory):
             digest = blake2s(seed + NONCE.pack(winner)).digest()
             expect(stream, MARK.pack(5, check) + MARK.pack(6, check) + digest + MARK.pack(5, report))
             pos += 3
+            stops.append(pos)
             expected = VERIFY.pack(0, seed, winner, bits) + digest
             require(next(verifications, None) == expected, "Verifier work occurrence")
             include_prefixes(prefixes, seed, records)
@@ -175,6 +177,7 @@ def replay(directory):
     print(f"PASS {len(separate)} additional links, {len(set(gated + separate))} distinct links overall")
     print(f"PASS {len(WIDTHS)} searches and verifier work checks, {pos} observations")
     print(f"PASS {total} candidate hashes, {total-len(WIDTHS)} discarded, {successes} passing")
+    return stops
 
 
 if __name__ == "__main__":

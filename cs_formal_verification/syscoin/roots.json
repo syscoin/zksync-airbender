@@ -2951,6 +2951,20 @@
     "exact_count",
     "captured"
   ],
+  "NativeWorkAppDenseDrawOrder": [
+    "lower",
+    "width",
+    "roundtrip",
+    "accepted",
+    "corresponds",
+    "unique",
+    "appended",
+    "prior",
+    "cut",
+    "ledger",
+    "decode_slice",
+    "joined"
+  ],
   "NativeWorkAppDenseDriver": [
     "worker_step",
     "exact_read",

@@ -1579,6 +1579,49 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Prover draw advances in worker order
+
+With `pow_audit`, [capture_advances](../../transcript/src/pow/audit/advances.rs)
+wraps probe capture in the standalone CPU test. At each ten-round
+`draw_randomness_inner` call the recorder reads the current number of
+worker observations under the worker log lock, before hashing and after
+hashing. A changed count, an unfinished advance, an exceeded limit or
+a different caller thread invalidates the capture. The new file
+`advances.le32` contains one 17-word row per advance. Each row gives
+the preceding worker count, the eight input words and the eight output
+words. Row order distinguishes repeated counts. Worker tickets and the
+existing proof format are unchanged. The file contains private inputs
+and must stay with the other private capture files.
+
+Run the following in this directory after the registered standalone
+CPU test. A recording made before this change has no advance evidence.
+
+```sh
+python3 -B check_standalone_advances.py "$FF09_STANDALONE"
+```
+
+The checker first verifies the worker stream and the separate verifier
+read log. It then compares the recorded prover calls to verifier demand,
+including the exact worker offsets, and recomputes each answer. It treats
+the gate digest as the first draw block without charging a new call.
+The registered run had 77 advances. The first 24 precede the fifth search.
+After that search, 30 links extend the gate digest to 31 blocks. The
+next advance at zero-based index 54 supplies the first correction.
+
+[DenseDrawOrder](proofs/NativeWorkAppDenseDrawOrder.lean) proves that
+recorded worker offsets and input words determine a unique interleaving
+of these calls with the worker observations, including repetitions. It
+recovers the prefix through a worker record using a strict inequality.
+`joined` applies that result to a checked fifth join under the public
+policy and fuel premises. The interpreter derives the billed answers
+from the input keys. The saved answers are checked separately.
+
+The extraction covers draw advances in this instrumented caller. Seeded
+absorptions, other ordinary hash sites, earlier or discarded invocations,
+and scheduler inputs still need their own coverage. Matching one run
+does not establish agreement on all tables, correspondence to a deployed
+binary, a probability distribution or a bound on the exceptional cases.
+
 #### Worker scheduling and ordinary reads through the first query
 
 [MixLaunch](proofs/NativeWorkAppDenseMixLaunch.lean) reconstructs the
