@@ -2497,6 +2497,22 @@
     "causal_iff",
     "hidden_choice"
   ],
+  "NativeWorkAppWitness": [
+    "caller",
+    "original_piece",
+    "recovered",
+    "preimage",
+    "unique_file",
+    "unique_flat",
+    "slots",
+    "exact_file",
+    "full_cap",
+    "keyed",
+    "coverage",
+    "total_cells",
+    "distinct_tags",
+    "tag_order"
+  ],
   "NativeWorkAppWorkers": [
     "exact_workers",
     "exact_observations",

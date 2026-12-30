@@ -430,12 +430,14 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
             "num_memory_columns.div_ceil(pack)")
     files = ["unrolled_circuits/" + n for n in machines + ["inits_and_teardowns"]]
     files += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
+    widths = []
     total = 33
     for name, folder in zip(kinds, files, strict=True):
         data = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))
         layout = data["memory_layout"]
         steps = data["trace_len"]
         width = layout["total_width"]
+        widths.append(width)
         ram = len(layout["ram_access_sets"])
         sets = len(layout["teardown_sets"])
         standalone = name == "inits_and_teardowns"
@@ -457,6 +459,36 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
         pack = 1 << int(packing[0]) if packing else 1
         cols = re.findall(r"const ORACLE_NUM_COLS: \[usize; \d+usize\] = \[(\d+)usize", constants)
         require(cols == [str((width + pack - 1) // pack)], "memory oracle width " + name)
+    witness = " ".join((ROOT / "proofs/NativeWorkAppWitness.lean").read_text().split())
+    keys = tags + [255, 1991, 1996, 1997, 1998]
+    ordered(witness, "full witness geometry",
+            "def tag : Index → Word := ![" + ",".join(map(str, keys)) + "]",
+            "def width : Index → Nat := ![" + ",".join(map(str, widths)) + "]")
+    jobs = "cpu_execution_prover/src/jobs/baby_bear/"
+    guard = '#[cfg(all(test, feature = "delivery-test"))]'
+    ordered(source(jobs + "mod.rs"), "witness test module", guard + " mod full_replay;")
+    ordered(source(jobs + "memory.rs"), "full witness from the same memory job",
+            "let merkle_tree_caps = split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);",
+            guard + " if super::full_replay::enabled(batch_id) {",
+            "let witness = super::proof::build_witness( &precomputations, circuit_type, "
+            "inits_and_teardowns.as_ref(), tracing_data.as_ref(), worker, );",
+            "super::full_replay::check( &precomputations, circuit_type, sequence_id, profile, "
+            "witness, &merkle_tree_caps, worker, ); } MemoryCommitmentResult {")
+    diagnostic = source(jobs + "full_replay.rs")
+    ordered(diagnostic, "witness replay", f"const ORDER: [u32; 11] = {keys};",
+            "let (w, tops) = witness; (w.column_major_memory_trace, tops)",
+            "let mut replay = BabyBearJobs::default();",
+            "let inputs: Vec<_> = columns.iter().map(|c| &c[..]).collect();",
+            "let mem = commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(",
+            "let flat = mem.get_cap().cap;", "assert!(equal(&flat, caps, lde));",
+            "assert!(locked.as_mut().unwrap().insert(tag, entry).is_none());",
+            "fn all_commitments()", "let result = prover.commit_memory(",
+            "let words = owner(&result, &entries);", ".eq(words.iter().copied())",
+            "File::create_new(output)", "for id in ORDER",
+            "entry.shape.iter().chain(entry.flat.as_flattened())", "for word in words",
+            "out.sync_all()")
+    require(".external_challenges(" not in diagnostic and ".prove(" not in diagnostic,
+            "witness replay must stop before the search and proof")
     require(f"theorem row_limit : rows (trace11 d) ≤ {total} :=" in replay,
             "Unrolled memory row bound")
     print("PASS 11 Unrolled layouts, tags, memory oracle widths and", total, "positions per side")

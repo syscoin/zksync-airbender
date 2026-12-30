@@ -835,9 +835,47 @@ offset has exactly one column and row and relates it to four LE32 bytes
 under the tape scan. It proves that using the matching cap in the
 Unrolled transcript preserves the checked work and all external challenge
 words. The result applies to this family and assumes faithful capture.
-The replay shares the Rust implementation with the prover. Its algebraic
-correctness, the other ten commitments and end-to-end correspondence
-remain open.
+The offline replay uses the prover's commitment implementation. The
+following test extends the comparison to the other ten families.
+
+#### Comparing all eleven memory commitments with the full witness
+
+The [CPU diagnostic](../../cpu_execution_prover/src/jobs/baby_bear/full_replay.rs)
+reruns the registered application through `commit_memory`. After each
+memory-only job splits its cap, a test-only hook calls the proof job's
+witness builder on the same inputs. It commits the resulting memory
+columns with fresh twiddles, then compares every cap word in the two
+orders. It also checks the standalone top bits and compares all 1,589
+words of the fresh owner against the earlier capture. It stops before
+the work search. It generates no new proof.
+
+Keep `FF09_APP_GUEST`, `FF09_APP_WORDS`, the completed `FF09_APP_OUTPUT`
+and the offline `FF09_RECOMPUTED_CAP` above. Choose a new private file
+for `FF09_ALL_CAPS`. Run on a dedicated high-memory CPU host.
+
+```sh
+umask 077
+RUST_MIN_STACK=1073741824 cargo test --locked -p cpu_execution_prover --lib --features delivery-test jobs::baby_bear::full_replay::all_commitments -- --exact --ignored --test-threads=1
+cd cs_formal_verification/syscoin
+lean --run inspect_app_witness.lean "$FF09_APP_OUTPUT" "$FF09_RECOMPUTED_CAP" "$FF09_ALL_CAPS"
+```
+
+[AppWitness](proofs/NativeWorkAppWitness.lean) proves that the recorded
+owner determines at most one accepted file. It recovers all eleven
+tagged slots, including the eight cosets of family 1991, and proves
+equality of the entire 1,712-word message before hashing. With a passing
+worker replay, the resulting seed links to the original modeled draw
+and the fixed scheduler theorem. The inspector checks the recorded draw
+and tests changed words, truncation, extension and crossed family slots.
+Run the separate worker inspector above to check the search observations.
+
+The 4,233,101,312 memory cells count the dimensions of these eleven
+jobs. Matching commitments does not establish cell-by-cell equality
+or the algebraic correctness of the shared commitment routine. Only
+family 1991 has a separate offline replay from saved columns here.
+Equality of recorded values across runs cannot identify a dispatch
+occurrence, establish faithful capture or generalize to arbitrary
+inputs, other schedules, recursion, GPU execution or deployment.
 
 ### Checking the fixed-input receipt bound
 

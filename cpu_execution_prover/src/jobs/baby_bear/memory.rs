@@ -345,6 +345,25 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
         }
     };
     let merkle_tree_caps = split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);
+    #[cfg(all(test, feature = "delivery-test"))]
+    if super::full_replay::enabled(batch_id) {
+        let witness = super::proof::build_witness(
+            &precomputations,
+            circuit_type,
+            inits_and_teardowns.as_ref(),
+            tracing_data.as_ref(),
+            worker,
+        );
+        super::full_replay::check(
+            &precomputations,
+            circuit_type,
+            sequence_id,
+            profile,
+            witness,
+            &merkle_tree_caps,
+            worker,
+        );
+    }
     MemoryCommitmentResult {
         batch_id,
         circuit_type,

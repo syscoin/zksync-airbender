@@ -1,3 +1,5 @@
+#[cfg(all(test, feature = "delivery-test"))]
+mod full_replay;
 pub(super) mod memory;
 pub(super) mod proof;
 #[cfg(all(test, feature = "delivery-test"))]
