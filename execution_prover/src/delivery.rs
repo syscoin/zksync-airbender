@@ -524,11 +524,13 @@ fn observe(log: &Log, layout: Layout, part: &Part<'_>) -> bool {
 #[cfg(feature = "delivery-test")]
 #[doc(hidden)]
 pub fn test_submission<B: crate::backend::ExecutionBackend>(
-    backend: &B,
+    configuration: crate::ExecutionProverConfiguration<B::Configuration>,
+    backend: B,
+    worker: Arc<worker::Worker>,
+    state: &riscv_transpiler::vm::State<riscv_transpiler::vm::DelegationsAndFamiliesCounters>,
     request: WorkRequest<B::Allocator, B::Precomputations>,
     handler: impl for<'a> Fn(Layout, Part<'a>) -> bool + Send + Sync + 'static,
-) -> Row {
-    use crate::messages::{WorkBatch, WorkerResult};
+) -> (Row, Vec<u32>) {
     use prover::transcript::pow::audit::{self, owners};
     let quota = Quota {
         programs: 1,
@@ -536,50 +538,35 @@ pub fn test_submission<B: crate::backend::ExecutionBackend>(
         lookups: 0,
     };
     let batch_id = request.batch_id();
-    let (capture, receipts) = capture(quota, handler, || {
-        let ((), log) = audit::capture(2, || {
-            owners::enable(1).unwrap();
+    let ((capture, stored), receipts) = capture(quota, handler, || {
+        let (stored, log) = audit::capture(2, || {
+            owners::enable(251).unwrap();
             dispatch(0, batch_id, 0);
-            let ticket = owners::reserve().unwrap();
-            let owner = attach(ticket.origin(), batch_id, 0).unwrap();
-            let (tx, receiver) = crossbeam_channel::unbounded();
-            let (sender, rx) = crossbeam_channel::unbounded();
-            backend.submit_recorded(
-                WorkBatch {
-                    batch_id,
-                    receiver,
-                    sender,
-                },
-                owner.clone(),
+            let stored = crate::ExecutionProver::test_commitment(
+                configuration,
+                backend,
+                worker,
+                state,
+                request,
             );
-            let sent = owner.issue(&request).unwrap();
-            tx.send(request).unwrap();
-            sent.confirm();
-            drop(tx);
-            let WorkerResult::BackendWorkResult(WorkResult::MemoryCommitment(r)) =
-                rx.recv().unwrap()
-            else {
-                panic!("expected CPU memory commitment");
-            };
-            assert!(rx.recv().is_err());
-            let mut slots = std::collections::BTreeMap::new();
-            assert!(slots.insert(r.sequence_id, r.merkle_tree_caps).is_none());
-            owner.inserted(
-                r.batch_id,
-                r.circuit_type,
-                r.sequence_id,
-                &slots[&r.sequence_id],
-            );
-            // This test has no program endpoints and never invokes a search.
-            ticket.seal(vec![0]).unwrap();
             finish_dispatch(0);
+            stored
         })
         .unwrap();
-        log
+        (log, stored)
     })
     .unwrap();
     let [row]: [Row; 1] = receipts.checked(&capture).unwrap().try_into().unwrap();
-    row
+    assert_eq!(&row[16..], stored.as_slice());
+    let records = capture.registrations().unwrap();
+    assert!(records.starts().is_empty());
+    let mut snapshots = records.snapshots();
+    let (0, words) = snapshots.next().unwrap() else {
+        panic!("wrong owner index")
+    };
+    assert!(snapshots.next().is_none());
+    assert_eq!(words.len(), 251);
+    (row, words.to_vec())
 }
 
 #[cfg(test)]

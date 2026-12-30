@@ -675,6 +675,53 @@ def check_deliveries(source, ordered):
             "g.circuit_rows != g.rows", "Family::Unified => (38, 3, 2, 4),",
             "Family::Blake2WithCompression => (225, 43, 0, 8),", "Arc::ptr_eq(&log.0, &slot.log.0)",
             "slot.apply(|e| e.record(layout, part))")
+    ordered(source(base + "pipeline/results.rs"), "production delegation result path",
+            "let precomputations = match circuit_type", "prover.common_precomputations[&circuit_type].clone()",
+            "fn handle_work_result", "WorkerResult::TracingData(data)",
+            ".is_subset(&self.processed_snapshots)", "self.uninitialized_tracing_data.insert(key, data)",
+            "WorkerResult::SnapshotReplayed(sequence_id)", "self.processed_snapshots.insert(sequence_id)",
+            "self.uninitialized_tracing_data.remove(&key).unwrap()", "enqueue_ready_tracing_data(",
+            "WorkerResult::BackendWorkResult(result)", "self.pending_requests_count -= 1;",
+            "self.consume_backend_work_result(prover, cache, request_context.proving, result);",
+            "fn consume_backend_work_result", "WorkResult::MemoryCommitment(commitment)",
+            ".delegation_circuits_memory_caps .entry(circuit_type as u32)",
+            "assert!(caps.insert(sequence_id, merkle_tree_caps).is_none());",
+            "batch.inserted(batch_id, circuit_type, sequence_id, &caps[&sequence_id]);")
+    ordered(source(base + "pipeline/results/delivery_test.rs"), "standalone CPU accumulator exercise",
+            "let mut acc = ResultAccumulator::new();", "acc.deliveries = Some(owner);",
+            "let data = WorkerResult::TracingData", "participating_snapshot_indexes: BTreeSet::from([0, 1])",
+            "for pending in [data, WorkerResult::SnapshotReplayed(1)]",
+            ".handle_work_result(&prover, &mut cache, pending, &context)",
+            "let requests = acc.handle_work_result(", "WorkerResult::SnapshotReplayed(0)",
+            "assert_eq!(requests.len(), 1);", "dispatch_backend_requests(",
+            "assert_eq!((sent, acc.pending_requests_count), (1, 1));",
+            "let returned = rx.recv().unwrap();",
+            ".handle_work_result(&prover, &mut cache, returned, &context)",
+            "assert_eq!(acc.pending_requests_count, 0);",
+            "let family = &acc.delegation_circuits_memory_caps[&1991];",
+            "let caps = &family[&seq];", "caps.iter().all(|x| x.cap.len() == 2)")
+    ordered(source("common_constants/src/timestamps.rs"), "RV32 cycle clock",
+            "INITIAL_TIMESTAMP: TimestampScalar = 4;", "NUM_EMPTY_BITS_FOR_RAM_TIMESTAMP: u32 = 2;",
+            "TIMESTAMP_STEP: TimestampScalar = 1 << NUM_EMPTY_BITS_FOR_RAM_TIMESTAMP;")
+    ordered(source("riscv_transpiler/src/replayer/delegations/blake2_round_function.rs"),
+            "delegation timestamp even without machine trace",
+            "let timestamp_on_entry = state.timestamp;", "let x0_timestamp = state.registers[0].timestamp;",
+            "state.registers[0].timestamp = state.timestamp | 2;",
+            "state.timestamp += ((num_rounds - 1) as TimestampScalar) * TIMESTAMP_STEP;",
+            "state.registers[0].timestamp = state.timestamp | 2;",
+            "if needs_delegation_data", "let mut current_timestamp = timestamp_on_entry;")
+    ordered(source("riscv_transpiler/src/replayer/mod.rs"), "RV32 cycle advance",
+            "InstructionName::ZicsrDelegation =>", "state.timestamp += TIMESTAMP_STEP;")
+    ordered(source(base + "pipeline/results/delivery_test.rs"), "physical exit and ownership",
+            "ownership::Producer::begin(", "producer.deliveries(0).unwrap();",
+            "let endpoint = SimulationResult {", "state.registers.map(", "last_access_timestamp: r.timestamp",
+            "final_pc: state.pc,", "final_timestamp: state.timestamp,",
+            "WorkerResult::SimulationResult(endpoint.clone())", "let returned = rx.recv().unwrap();",
+            "assemble_result(acc, false, 0, 0, input.profile)", "producer.finish(&mut result, dense);",
+            ".checked_owner(", ".is_some()", ".checked_owner(", "ExecutionKind::Unified", ".is_none()")
+    ordered(d, "stored delivery comparison",
+            "pub fn test_submission", "let stored = crate::ExecutionProver::test_commitment(",
+            "receipts.checked(&capture)", "assert_eq!(&row[16..], stored.as_slice());")
     print("PASS scoped CPU request, callback dimensions, result channel, insertion and owner sites")
 
 

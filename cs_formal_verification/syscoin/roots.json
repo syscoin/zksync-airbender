@@ -2824,6 +2824,14 @@
     "Example.positive",
     "Example.controls"
   ],
+  "NativeWorkDelegationExit": [
+    "zero_access",
+    "received",
+    "exact_halves",
+    "exact_image",
+    "separate",
+    "final_registers"
+  ],
   "NativeWorkDeliveries": [
     "at_delivery",
     "launch",

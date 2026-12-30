@@ -641,11 +641,25 @@ The focused Rust test `distinct_repeated_cpu_deliveries` takes an
 optional fresh absolute path in `FF09_TEST_DELIVERY_FILE`. Use the
 result and the earlier snapshot as the two arguments to
 `lean --run inspect_deliveries.lean`. This small test checks repeated
-owners with identical data. The full-size delegation test uses the
-real CPU manager with a standalone request, a test reservation and
-an independent result map. It does not exercise the program proof
-accumulator. Run from the repository root with a fresh existing
-directory in `FF09_TEST_DELIVERY_DIR`.
+owners with identical data. The full-size delegation test uses a
+standalone trace and the production result accumulator. Its constructed
+snapshot dependencies are 0 and 1. After receiving the trace, then
+snapshot 1, the accumulator must still withhold the request. Snapshot 0
+releases one request through the normal builder and dispatcher. The CPU
+manager sends its result back through the original channel. The same
+accumulator handles that message, closes its pending count and retains
+exactly one BLAKE2s slot. All 128 stored cap words must match the delivery.
+
+The test supplies a common delegation setup, an empty machine holder
+and synthetic snapshot notifications. The uncached handler also consumes
+the final register and clock state from the public fixture. The test
+calls the production result assembler and seals a reservation with the
+resulting 251-word F09C record. It invokes no search. The deployment,
+program simulation, construction of the snapshot dependencies and
+inclusion of a machine trace remain outside this test. The code lives in
+`execution_prover/src/prover/baby_bear/pipeline/results/delivery_test.rs`.
+Run from the repository root with a fresh existing directory specified
+by the exported variable `FF09_TEST_DELIVERY_DIR`.
 
 ```sh
 RUST_MIN_STACK=1073741824 cargo test --locked -p cpu_execution_prover --features delivery-test --test delivery -- --ignored --test-threads=1
@@ -660,6 +674,23 @@ Lean modules to check both streams separately.
 ```sh
 lean --run inspect_deliveries.lean --empty "$FF09_TEST_DELIVERY_DIR/empty"
 lean --run inspect_deliveries.lean --active "$FF09_TEST_DELIVERY_DIR/active"
+```
+
+Run the supplemental exit check on each `owner.le32` in the same
+directories. It checks the original cap groups, final register and PC
+values with timestamps, and all 251 single-word changes. These fixtures
+start with zero registers other than the active tape's three arguments.
+[DelegationExit](proofs/NativeWorkDelegationExit.lean) recovers x10, x11
+and x12 from the last delegation writes. The replayer updates the
+timestamp of x0 even though its value remains zero. For a nonempty
+segment the last cycle starts one tick before the last invocation.
+The x0 access uses that cycle timestamp with bit 1 set. The snapshot
+cannot pass the terminal Unified owner decoder for any program index
+or handle.
+
+```sh
+lean --run inspect_delegation_exit.lean --empty "$FF09_TEST_DELIVERY_DIR/empty"
+lean --run inspect_delegation_exit.lean --active "$FF09_TEST_DELIVERY_DIR/active"
 ```
 
 The inspector checks packet coverage, the cap join and the semantic

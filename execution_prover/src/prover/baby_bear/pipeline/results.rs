@@ -601,3 +601,6 @@ pub(super) fn maybe_close_request_sender_after_progress<B: ExecutionBackend>(
         }
     }
 }
+
+#[cfg(feature = "delivery-test")]
+mod delivery_test;

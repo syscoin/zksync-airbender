@@ -57,7 +57,10 @@ impl WitnessTracer for Rounds {
 
 // Replay a full-round delegation on separate, aligned public state and
 // message buffers. Every row consumed below is written by the RV32 replayer.
-fn active_rows() -> ChunkedTraceHolder<Round, CpuTraceAllocator> {
+fn active_rows() -> (
+    ChunkedTraceHolder<Round, CpuTraceAllocator>,
+    State<DelegationsAndFamiliesCounters>,
+) {
     use common_constants::blake2s_with_control::{BLAKE2S_MAX_ROUNDS, BLAKE2S_NUM_CONTROL_BITS};
     use common_constants::rom::{ROM_BYTE_SIZE, ROM_SECOND_WORD_BITS};
     let mut state = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
@@ -94,9 +97,12 @@ fn active_rows() -> ChunkedTraceHolder<Round, CpuTraceAllocator> {
         .0
         .windows(2)
         .all(|a| a[1].write_timestamp == a[0].write_timestamp + common_constants::TIMESTAMP_STEP));
-    ChunkedTraceHolder {
-        chunks: vec![Arc::new(out.0)],
-    }
+    (
+        ChunkedTraceHolder {
+            chunks: vec![Arc::new(out.0)],
+        },
+        state,
+    )
 }
 
 use cpu_execution_prover::{CpuBackend, CpuBackendConfiguration};
@@ -118,22 +124,27 @@ use worker::Worker;
 #[test]
 #[ignore = "materializes the 2^20-row delegation circuit and commits all 225 memory columns"]
 fn full_delegation_delivery() {
-    run(ChunkedTraceHolder { chunks: Vec::new() }, 0);
+    let mut initial = State::initial_with_counters(DelegationsAndFamiliesCounters::default());
+    initial.pc = 0;
+    run(ChunkedTraceHolder { chunks: Vec::new() }, 0, &initial);
 }
 
 #[test]
 #[ignore = "commits a full delegation domain with ten active rounds"]
 fn replayed_delegation_delivery() {
-    run(active_rows(), 10);
+    let (rows, state) = active_rows();
+    run(rows, 10, &state);
 }
 
-fn run(trace: ChunkedTraceHolder<Round, CpuTraceAllocator>, active: u32) {
+fn run(
+    trace: ChunkedTraceHolder<Round, CpuTraceAllocator>,
+    active: u32,
+    state: &State<DelegationsAndFamiliesCounters>,
+) {
     let mode = SoundnessMode::EthproofsSoundnessCalc;
     let worker = Arc::new(Worker::new_with_num_threads(2));
-    let backend = CpuBackend::initialize(
-        &CpuBackendConfiguration::execution_defaults(mode),
-        worker.clone(),
-    );
+    let configuration = CpuBackendConfiguration::execution_defaults(mode);
+    let backend = CpuBackend::initialize(&configuration, worker.clone());
     let kind = DelegationCircuitType::Blake2WithCompression;
     let circuit_type = CircuitType::Delegation(kind);
     let profile = ProofProfile::Standard;
@@ -154,8 +165,11 @@ fn run(trace: ChunkedTraceHolder<Round, CpuTraceAllocator>, active: u32) {
             BufWriter::new(File::create_new(d.join("packets.le32")).unwrap())
         })));
     let sink = file.clone();
-    let row = test_submission(
-        &backend,
+    let (row, snapshot) = test_submission(
+        configuration,
+        backend,
+        worker,
+        state,
         WorkRequest::MemoryCommitment(MemoryCommitmentRequest {
             batch_id: 0x1122334455667788,
             circuit_type,
@@ -201,6 +215,10 @@ fn run(trace: ChunkedTraceHolder<Round, CpuTraceAllocator>, active: u32) {
     );
     if let Some(d) = dir {
         file.lock().unwrap().as_mut().unwrap().flush().unwrap();
+        let mut owner = File::create_new(d.join("owner.le32")).unwrap();
+        for w in snapshot {
+            owner.write_all(&w.to_le_bytes()).unwrap();
+        }
         let mut out = File::create_new(d.join("delivery.le32")).unwrap();
         for w in row {
             out.write_all(&w.to_le_bytes()).unwrap();
