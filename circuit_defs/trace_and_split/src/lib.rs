@@ -91,7 +91,11 @@ pub fn commit_memory_tree_for_unrolled_nonmem_circuits<
         .map(|el| &el[..])
         .collect();
     #[cfg(feature = "cell-replay")]
-    cell_replay::observe(cell_replay::Origin::NonMemory, &mem_inputs);
+    cell_replay::observe(
+        cell_replay::Origin::NonMemory,
+        &mem_inputs,
+        Some(witness_chunk.len()),
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -162,7 +166,11 @@ pub fn commit_memory_tree_for_unrolled_mem_circuits<
         .map(|el| &el[..])
         .collect();
     #[cfg(feature = "cell-replay")]
-    cell_replay::observe(cell_replay::Origin::Memory, &mem_inputs);
+    cell_replay::observe(
+        cell_replay::Origin::Memory,
+        &mem_inputs,
+        Some(witness_chunk.len()),
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -217,7 +225,7 @@ pub fn commit_memory_tree_for_inits_and_teardowns<
 
     let mem_inputs: Vec<_> = witness_inner.iter().map(|el| &el[..]).collect();
     #[cfg(feature = "cell-replay")]
-    cell_replay::observe(cell_replay::Origin::Standalone, &mem_inputs);
+    cell_replay::observe(cell_replay::Origin::Standalone, &mem_inputs, None);
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -395,6 +403,7 @@ pub fn commit_memory_tree_for_delegation_circuit<
     cell_replay::observe(
         cell_replay::Origin::Delegation(u32::from(D::DELEGATION_TYPE)),
         &mem_inputs,
+        Some(witness_chunk.len()),
     );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,

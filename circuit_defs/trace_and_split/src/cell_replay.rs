@@ -38,6 +38,7 @@ struct Slot {
     job: Job,
     token: Rc<()>,
     words: Option<Vec<Vec<u32>>>,
+    used: Option<usize>,
 }
 
 thread_local! {
@@ -58,9 +59,20 @@ impl Guard {
                 job,
                 token: token.clone(),
                 words: None,
+                used: None,
             });
         });
         Self(token)
+    }
+
+    /// Length of the originating trace before padding. Standalone
+    /// initialization and teardown sets have no execute column.
+    pub fn used(&self) -> Option<usize> {
+        SLOT.with_borrow(|cell| {
+            let slot = cell.as_ref().expect("no memory replay");
+            assert!(Rc::ptr_eq(&self.0, &slot.token) && slot.words.is_some());
+            slot.used
+        })
     }
 
     pub fn compare<F: PrimeField>(self, job: Job, columns: &[&[F]]) -> u64 {
@@ -115,13 +127,16 @@ fn first_difference<F: PrimeField>(words: &[u32], values: &[F]) -> Option<usize>
         .position(|(a, b)| *a != b.as_u32_raw_repr())
 }
 
-pub(crate) fn observe<F: PrimeField>(origin: Origin, columns: &[&[F]]) {
+pub(crate) fn observe<F: PrimeField>(origin: Origin, columns: &[&[F]], used: Option<usize>) {
     SLOT.with_borrow_mut(|cell| {
         let Some(slot) = cell else { return };
         assert!(slot.words.is_none(), "duplicate memory callback");
         assert_eq!(slot.job.origin(), origin);
         assert!(slot.job.rows > 0 && slot.job.width > 0);
         assert_eq!(columns.len(), slot.job.width);
+        assert_eq!(used.is_none(), origin == Origin::Standalone);
+        assert!(used.is_none_or(|n| n <= slot.job.rows));
+        slot.used = used;
         slot.words = Some(
             columns
                 .iter()
@@ -156,7 +171,8 @@ mod tests {
         let data = inputs();
         let cols = [&data[0][..], &data[1][..]];
         let guard = Guard::begin(JOB);
-        observe(Origin::NonMemory, &cols);
+        observe(Origin::NonMemory, &cols, Some(3));
+        assert_eq!(guard.used(), Some(3));
         assert_eq!(guard.compare(JOB, &cols), 10);
     }
 
@@ -169,7 +185,7 @@ mod tests {
             wrong[i / 5][i % 5] = F::from_u32_unchecked(99);
             assert!(catch_unwind(|| {
                 let guard = Guard::begin(JOB);
-                observe(Origin::NonMemory, &cols);
+                observe(Origin::NonMemory, &cols, Some(3));
                 guard.compare(JOB, &[&wrong[0], &wrong[1]]);
             })
             .is_err());
@@ -179,7 +195,7 @@ mod tests {
 
     #[test]
     fn reject_missed_repeated_crossed_and_unwound_jobs() {
-        for failure in 0..10 {
+        for failure in 0..12 {
             assert!(catch_unwind(|| {
                 let data = inputs();
                 let cols = [&data[0][..], &data[1][..]];
@@ -192,14 +208,16 @@ mod tests {
                     1 => {
                         drop(Guard::begin(JOB));
                     }
-                    2 => observe(Origin::Memory, &cols),
-                    3 => observe(Origin::NonMemory, &cols[..1]),
-                    4 => observe(Origin::NonMemory, &[cols[0], &cols[1][..4]]),
+                    10 => observe(Origin::NonMemory, &cols, None),
+                    11 => observe(Origin::NonMemory, &cols, Some(6)),
+                    2 => observe(Origin::Memory, &cols, Some(3)),
+                    3 => observe(Origin::NonMemory, &cols[..1], Some(3)),
+                    4 => observe(Origin::NonMemory, &[cols[0], &cols[1][..4]], Some(3)),
                     _ => (),
                 }
-                observe(Origin::NonMemory, &cols);
+                observe(Origin::NonMemory, &cols, Some(3));
                 match failure {
-                    5 => observe(Origin::NonMemory, &cols),
+                    5 => observe(Origin::NonMemory, &cols, Some(3)),
                     6 => panic!("interrupted replay"),
                     7 => return,
                     8 => {
@@ -231,7 +249,7 @@ mod tests {
                     data[0][0] = F::from_u32_unchecked(id);
                     let cols = [&data[0][..], &data[1][..]];
                     let guard = Guard::begin(job);
-                    observe(Origin::NonMemory, &cols);
+                    observe(Origin::NonMemory, &cols, Some(3));
                     start.wait();
                     assert_eq!(guard.compare(job, &cols), 10);
                 });

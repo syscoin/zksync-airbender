@@ -2494,6 +2494,27 @@
     "register_join_iff",
     "scalar_iff"
   ],
+  "NativeWorkAppMasks": [
+    "registered",
+    "fixture",
+    "total",
+    "mask_domain",
+    "projections",
+    "side_count",
+    "activeEquiv",
+    "window_entry",
+    "unique_address",
+    "address",
+    "windows",
+    "at_lane",
+    "source",
+    "Stripe.canonical",
+    "executed",
+    "metadata",
+    "Stripe.exact",
+    "montgomery",
+    "geometry"
+  ],
   "NativeWorkAppRecommit": [
     "reproduced",
     "column_roundtrip",
@@ -3518,6 +3539,11 @@
     "Main.sample_at",
     "Main.journal_case",
     "recorded_ports"
+  ],
+  "NativeWorkGkrPrefix": [
+    "Main.older_calls",
+    "restrict_ports",
+    "decode_drop"
   ],
   "NativeWorkGkrReads": [
     "count",
@@ -5926,6 +5952,12 @@
     "prequery_prefix",
     "prequery_source",
     "prequery_observed"
+  ],
+  "NativeWorkWhirPrefix": [
+    "earlier_chronological",
+    "prequery_keys",
+    "boundary",
+    "observed_at_cut"
   ],
   "NativeWorkWhirSampling": [
     "at_field",

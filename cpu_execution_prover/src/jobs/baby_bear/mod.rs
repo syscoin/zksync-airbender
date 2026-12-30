@@ -1,4 +1,6 @@
 #[cfg(all(test, feature = "delivery-test"))]
+mod app_columns;
+#[cfg(all(test, feature = "delivery-test"))]
 mod full_replay;
 pub(super) mod memory;
 pub(super) mod proof;

@@ -19,7 +19,7 @@ use std::sync::Mutex;
 use trace_and_split::cell_replay::{Guard, Job};
 use worker::Worker;
 
-const BATCH: u64 = 0x1020304050607080;
+pub(super) const BATCH: u64 = 0x1020304050607080;
 const ORDER: [u32; 11] = [1, 2, 3, 4, 16, 17, 255, 1991, 1996, 1997, 1998];
 
 struct Entry {
@@ -110,6 +110,7 @@ pub(super) fn check(
     let inputs: Vec<_> = columns.iter().map(|c| &c[..]).collect();
     let original =
         (tag == 1991).then(|| super::recommit::compare_file(&path("FF09_APP_OUTPUT"), &inputs));
+    let used = guard.used();
     let checked = guard.compare(job, &inputs);
     let mem = commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(
         &replay.backend,
@@ -146,6 +147,13 @@ pub(super) fn check(
         "PASS proof witness {shape:?}, {} cells, 128 cap words and edits",
         rows * columns.len()
     );
+    let mask = match (&layout.machine_state, &layout.delegation_state) {
+        (Some(m), None) => Some(m.execute),
+        (None, Some(d)) => Some(d.execute),
+        (None, None) if tag == 255 => None,
+        _ => panic!("unexpected application layout"),
+    };
+    super::app_columns::save(shape, mask, used, &inputs, &flat, &tops);
     let entry = Entry {
         shape,
         flat,
@@ -260,6 +268,7 @@ fn all_commitments() {
     )[0];
     assert_eq!(handle.audit_index(), 0);
     prover.finalize_setup();
+    super::app_columns::start();
     assert!(BOOK.lock().unwrap().replace(BTreeMap::new()).is_none());
     let result = prover.commit_memory(
         BATCH,
@@ -295,4 +304,5 @@ fn all_commitments() {
         out.write_all(&word.to_le_bytes()).unwrap();
     }
     out.sync_all().unwrap();
+    super::app_columns::finish();
 }

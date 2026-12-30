@@ -431,6 +431,7 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
     files = ["unrolled_circuits/" + n for n in machines + ["inits_and_teardowns"]]
     files += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
     widths = []
+    selectors = []
     total = 33
     for name, folder in zip(kinds, files, strict=True):
         data = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))
@@ -446,6 +447,19 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
         log, arity = factors[name]
         require(steps == 1 << log and arity == (0 if standalone else ram + 1),
                 "physical factor count " + name)
+        states = [layout[k] for k in ("machine_state", "delegation_state") if layout[k] is not None]
+        if standalone:
+            def pair(n):
+                return [{"BaseLayerMemory": n}, {"BaseLayerMemory": n+1}]
+
+            require(not states and layout["teardown_sets"] == [[pair(4*w+2), pair(4*w)] for w in range(8)],
+                    "teardown columns " + name)
+            selectors.append(0xffffffff)
+        else:
+            state = layout["machine_state" if name in base else "delegation_state"]
+            require(len(states) == 1 and state and 0 <= state["execute"] < width,
+                    "execute column " + name)
+            selectors.append(state["execute"])
         total += (arity + sets) * steps
         constants = source(f"verifier/src/generated/{name}/native140/constants.rs")
         ordered(constants, "memory commitment " + name, "CAP_SIZE: usize = 16usize;",
@@ -461,12 +475,25 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
         require(cols == [str((width + pack - 1) // pack)], "memory oracle width " + name)
     witness = " ".join((ROOT / "proofs/NativeWorkAppWitness.lean").read_text().split())
     keys = tags + [255, 1991, 1996, 1997, 1998]
+    masks = " ".join((ROOT / "proofs/NativeWorkAppMasks.lean").read_text().split())
+    ordered(masks, "execute columns",
+            "def selector : Slot → Nat := ![" + ",".join(map(str, selectors)) + "]")
     ordered(witness, "full witness geometry",
             "def tag : Index → Word := ![" + ",".join(map(str, keys)) + "]",
             "def width : Index → Nat := ![" + ",".join(map(str, widths)) + "]")
     jobs = "cpu_execution_prover/src/jobs/baby_bear/"
     guard = '#[cfg(all(test, feature = "delivery-test"))]'
-    ordered(source(jobs + "mod.rs"), "witness test module", guard + " mod full_replay;")
+    ordered(source(jobs + "mod.rs"), "witness test module",
+            guard + " mod app_columns;", guard + " mod full_replay;")
+    ordered(source(jobs + "app_columns.rs"), "private column replay",
+            'std::env::var_os("FF09_COLUMN_OUTPUT")', 'File::create_new(dir.join("complete"))',
+            "fn prefix(", "used <= column.len()", "column[..used].iter().all(|x| x.0 == ONE)",
+            "column[used..].iter().all(|x| x.0 == 0)", "fn emit(", "fn agrees(",
+            "for x in &column[start..start + BLOCK]", "if v >= P || v != x.0",
+            "if constant && word == LITERAL", "r.read(&mut [0]).unwrap() == 0", "fn save(",
+            "prefix(columns[i], n)", "assert_eq!(tops.len(), 8)", "header.extend(shape);",
+            "header.extend([selector, active])", "header.extend(cap.as_flattened())",
+            "header.extend(tops)", "emit(&mut out, columns);", "agrees(&mut input, columns)")
     ordered(source(jobs + "memory.rs"), "full witness from the same memory job",
             guard + " let comparison = super::full_replay::start(batch_id, circuit_type, sequence_id, &precomputations);",
             "let flat_cap = match circuit_type",
@@ -481,16 +508,21 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
             "let (w, tops) = witness; (w.column_major_memory_trace, tops)",
             "let mut replay = BabyBearJobs::default();",
             "let inputs: Vec<_> = columns.iter().map(|c| &c[..]).collect();",
-            "(tag == 1991).then(|| super::recommit::compare_file(", "let checked = guard.compare(job, &inputs);",
+            "(tag == 1991).then(|| super::recommit::compare_file(", "let used = guard.used();",
+            "let checked = guard.compare(job, &inputs);",
             "let mem = commit_trace_part_for_config::<BF, EF, DefaultTreeConstructor, _>(",
             "&replay.backend, &inputs,", "let flat = mem.get_cap().cap;",
             "assert!(flat.as_flattened() == expected);", "assert!(equal(&flat, caps, lde));",
+            "let mask = match (&layout.machine_state, &layout.delegation_state)",
+            "(Some(m), None) => Some(m.execute)", "(None, Some(d)) => Some(d.execute)",
+            "(None, None) if tag == 255 => None",
+            "super::app_columns::save(shape, mask, used, &inputs, &flat, &tops);",
             "assert!(locked.as_mut().unwrap().insert(tag, entry).is_none());",
-            "fn all_commitments()", "let result = prover.commit_memory(",
+            "fn all_commitments()", "super::app_columns::start();", "let result = prover.commit_memory(",
             "let words = owner(&result, &entries);", ".eq(words.iter().copied())",
             "File::create_new(output)", "for id in ORDER",
             "entry.shape.iter().chain(entry.flat.as_flattened())", "for word in words",
-            "out.sync_all()")
+            "out.sync_all()", "super::app_columns::finish();")
     require(".external_challenges(" not in diagnostic and ".prove(" not in diagnostic,
             "witness replay must stop before the search and proof")
     split = "circuit_defs/trace_and_split/"
@@ -507,8 +539,10 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
         require(body.count("cell_replay::observe(") == 1, "memory callback count " + name)
         ordered(body, "memory-only input " + name, "let mem_inputs: Vec<_> =", hook,
                 "cell_replay::observe(", "cell_replay::Origin::" + origin, "&mem_inputs",
+                "None" if origin == "Standalone" else "Some(witness_chunk.len())",
                 "let mem = commit_trace_part_for_config::<", "backend, &mem_inputs,")
     ordered(source(split + "src/cell_replay.rs"), "column comparison",
+            "pub fn used(&self)", "Rc::ptr_eq(&self.0, &slot.token) && slot.words.is_some()", "slot.used",
             "let slot = SLOT.take()", "Rc::ptr_eq(&self.0, &slot.token) && slot.job == job",
             "assert_eq!(columns.len(), job.width);", "assert_eq!(original.len(), job.width);",
             "original.iter().zip(columns).enumerate()", "assert_eq!(left.len(), job.rows);",
@@ -516,6 +550,8 @@ def check_app_layouts(pinned, source, ordered, factors, base, delegations):
             "checked += left.len() as u64;", "fn first_difference", "assert_eq!(words.len(), values.len());",
             ".zip(values)", ".position(|(a, b)| *a != b.as_u32_raw_repr())",
             "fn observe", "slot.words.is_none()", "assert_eq!(slot.job.origin(), origin);",
+            "assert_eq!(used.is_none(), origin == Origin::Standalone);",
+            "assert!(used.is_none_or(|n| n <= slot.job.rows));", "slot.used = used;",
             "assert_eq!(c.len(), slot.job.rows);", "c.iter().map(|v| v.as_u32_raw_repr()).collect()")
     ordered(source(jobs + "recommit.rs"), "original 1991 columns", "fn compare_file(",
             "for k in 0..ROWS / HEIGHT", "chunk(&mut file, &mut buf, k * HEIGHT);",

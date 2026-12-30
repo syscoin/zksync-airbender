@@ -571,6 +571,15 @@ prefix. The evidence still has to identify the keys available before
 the first reserved query. Reference oracles and proximity lists remain
 separate obligations.
 
+[GkrPrefix](proofs/NativeWorkGkrPrefix.lean) recovers the older calls
+from the matched journal before a selected round. It counts classified
+occurrences at the journal's own offset. Repeated keys occupy separate
+positions. [WhirPrefix](proofs/NativeWorkWhirPrefix.lean) derives key
+availability from indexed occurrences in a chronological prefix ending
+before any reserved request. The first reserved key excludes the entire
+suffix. Both results still require faithful journal data. Neither prices
+uncovered events or establishes a production error rate.
+
 [CommitmentBook](proofs/NativeWorkCommitmentBook.lean) checks the
 ordered memory commitment records. These results require evidence that
 the records came from the same execution. Event coverage, numerical
@@ -875,8 +884,7 @@ feature enables the [comparison hook](../../circuit_defs/trace_and_split/src/cel
 The executing thread retains one memory-only input until that job's full
 witness is ready. The hook checks the shape, kind and sequence. It tests
 a one-word change at the very last position of each job in scratch space
-and compares the unchanged columns in order. No fresh raw cells are
-written to the output file. For family 1991 it also compares every word
+and compares the unchanged columns in order. The cap file contains no raw cells. For family 1991 it also compares every word
 against the previously saved 256 packets and checks the trailing cap.
 
 Run the hook tests separately from the repository root.
@@ -910,6 +918,60 @@ It cannot authenticate request issuance or the full dispatch history.
 Only family 1991 has this separate offline replay and factor transfer.
 These checks do not establish that the witness is correct for all
 circuits, arbitrary inputs, recursion, GPU execution or deployment.
+
+#### Counting active positions in the registered CPU run
+
+The same opt-in test can save all eleven memory inputs in a fresh private
+directory. Set `FF09_COLUMN_OUTPUT` before the run above. Keep the files
+with the private witness on the proof host. The diagnostic writes the
+completion marker only after checking every file against the live input.
+For a completed run, use the supplemental Lean import path and run from
+`cs_formal_verification/syscoin`.
+
+```sh
+lean --run inspect_app_columns.lean "$FF09_APP_OUTPUT" "$FF09_ALL_CAPS" "$FF09_COLUMN_OUTPUT"
+```
+
+The [writer](../../cpu_execution_prover/src/jobs/baby_bear/app_columns.rs)
+records each physical column in blocks of 4,096 words. A constant block
+stores a single raw Montgomery residue. A nonconstant block uses the
+marker 0xffffffff and all 4,096 residues. The inspector checks the batch,
+slot, shape, cap, standalone assignments, column order, canonical
+representation and exact end of each file. It checks all ten execute
+columns against lengths captured from the original unpadded inputs.
+The standalone job has no execute column. The tests exchange an active
+and inactive position without changing the number of active rows.
+
+| Family | Active rows | Ordinary positions per active row |
+| --- | ---: | ---: |
+| 1 | 110,064 | 4 |
+| 2 | 49,146 | 4 |
+| 3 | 60,795 | 4 |
+| 4 | 346 | 4 |
+| 16 | 448,431 | 4 |
+| 17 | 8,349 | 4 |
+| 1991 | 4,090 | 44 |
+| 1996 | 2,040 | 17 |
+| 1997 | 2,057 | 15 |
+| 1998 | 2,040 | 13 |
+
+[AppMasks](proofs/NativeWorkAppMasks.lean) proves that each active row
+is present exactly once and no physical coordinate of a checked job
+uses a missing block. It derives the same position count for both
+multiset projections, keeping repeated values. The 2,980,539 ordinary
+positions, 134,217,728 standalone words, 32 registers and PC give
+**137,198,300 positions per side**. The eight distinct top words give
+disjoint address ranges. The measured lengths apply only to the
+registered 5757 run. The production budget is unchanged.
+
+The theorem starts with the parsed jobs. File parsing and the Rust
+comparison loops are outside the kernel. The number of positions holds
+for any ordinary leaf decoder, so it cannot establish correctness of
+the emitted values or equality of the read and write multisets. The
+worker replay uses the same fixed list of turns on every oracle table.
+An actual adaptive scheduler needs separate correspondence evidence.
+This is a pre-proof CPU run. Keep the historical 320-transfer archive
+separate from this release evidence.
 
 ### Checking the fixed-input receipt bound
 
