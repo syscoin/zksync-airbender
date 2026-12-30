@@ -5507,6 +5507,25 @@
     "charges",
     "audited"
   ],
+  "NativeWorkValueReplay": [
+    "read_iff",
+    "rechunk",
+    "positions",
+    "occurrence",
+    "probe_at",
+    "digest_at",
+    "probe_read",
+    "full_digest",
+    "verification_read",
+    "sample",
+    "nonce_vectors",
+    "recorded_failure",
+    "published_wrong",
+    "counted",
+    "all_digests",
+    "checked_iff",
+    "complete_digests"
+  ],
   "NativeWorkVerifierReads": [
     "valid_iff",
     "lengths",

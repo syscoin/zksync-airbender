@@ -575,7 +575,8 @@ pub mod audit {
             use AttemptError::*;
             let mut attempts = Attempts::default();
             let mut roles = BTreeMap::new();
-            let mut finalizers = vec![false; self.events.len()];
+            // Each launch has its own finalizer and report, even for repeated keys.
+            let mut claimed = vec![false; self.events.len()];
             let mut weighted_components = 0usize;
             for s in &self.starts {
                 let end = s.report.ok_or(Incomplete)?;
@@ -586,12 +587,15 @@ pub mod audit {
                 if seed != &s.seed
                     || report.bits != s.bits
                     || check >= end
+                    || claimed[check]
+                    || claimed[end]
                     || !matches!(self.events[check], Event::Verification { seed, bits, nonce }
                         if seed == s.seed && bits == s.bits && nonce == report.winner)
                 {
                     return Err(Incomplete);
                 }
-                finalizers[check] = true;
+                claimed[check] = true;
+                claimed[end] = true;
                 let serial = s.bits <= BLAKE2S_ROUNDS_PER_INVOCAITON.trailing_zeros();
                 let workers = if serial { 1 } else { s.workers };
                 if !(1..=Worker::MAX_WORKER_SIZE).contains(&s.workers)
@@ -642,7 +646,7 @@ pub mod audit {
                         reports += 1;
                     }
                     Event::Verification { seed, bits, nonce } => {
-                        if !finalizers[i]
+                        if !claimed[i]
                             && !issued
                                 .get(&(seed.0, *bits))
                                 .is_some_and(|logs| logs.iter().any(|r| r.issued(*nonce)))

@@ -947,7 +947,8 @@ def check_search(source, ordered):
             "winner: report.position(report.winner).0,", "counts: self.counts, searches,",
             "pub fn checked_attempts(",
             "for s in &self.starts", "s.report.ok_or(Incomplete)?", "s.verification.ok_or(Incomplete)?",
-            "seed != &s.seed", "check >= end", "nonce == report.winner", "finalizers[check] = true;",
+            "seed != &s.seed", "check >= end", "claimed[check]", "claimed[end]",
+            "nonce == report.winner", "claimed[check] = true;", "claimed[end] = true;",
             "1..=Worker::MAX_WORKER_SIZE", "report.prefixes.len() != workers",
             "report.passing_nonces.len() != workers", "report.passing_nonces.contains(&Some(report.winner))",
             "worker != i || k.checked_add(1) != Some(report.prefixes[i])",
@@ -955,7 +956,7 @@ def check_search(source, ordered):
             "Role::Memory(Some(components)) if s.bits == 19 && components > 0",
             "attempts.memory.push(MemoryAttempt", "_ => return Err(InvalidRole),",
             "roles.insert(s.seed.0, tag).is_some_and(|old| old != tag)",
-            "for (i, event) in self.events.iter().enumerate()", "if !finalizers[i]",
+            "for (i, event) in self.events.iter().enumerate()", "if !claimed[i]",
             ".get(&(seed.0, *bits))", "logs.iter().any(|r| r.issued(*nonce))",
             "return Err(UnmatchedVerification);", "if reports != self.starts.len()",
             "let report = Search { bits, prefixes, passing_nonces, winner, }; "
@@ -1029,6 +1030,24 @@ def check_search(source, ordered):
             "audit::passing_candidate(threshold.leading_zeros()); } passed }",
             "fn finalize_pow_result(", "Self::verify_pow(&mut new_seed, challenge_u64, pow_bits);")
 
+    ordered(source("transcript/src/pow/audit/packets.rs"), "post-capture CPU value replay",
+            "pub fn capture_probes", "super::capture_inner(max_events, Some(max_probes), run)",
+            "log.checked_attempts()?;", "capture.check()?;", "capture.check_values()?;",
+            "Ok((value, capture))", "fn work_digest(", "let mut input = [0; 10];",
+            "input[..8].copy_from_slice(&seed.0);", "input[8] = lo;", "input[9] = hi;",
+            "crate::Blake2sTranscript::<false>::commit_initial(&input).0",
+            "fn check_values(&self)", "for obs in &self.observations", "match *obs",
+            "Observation::Probe", "packet: [_, lo, hi, raw, flag]", "self.log.starts.get(start)",
+            "work_digest(&launch.seed, lo, hi)[0]", "u32::MAX.checked_shr(launch.bits).unwrap_or(0)",
+            "launch.bits > 32 || raw != word || flag != u32::from(word <= threshold)",
+            "return Err(Incomplete);", "Observation::Digest { event, words }",
+            "let Some(Event::Verification { seed, nonce, bits }) = self.log.events.get(event)",
+            "return Err(Incomplete);", "*bits > 32",
+            "words != work_digest(seed, *nonce as u32, (*nonce >> 32) as u32)", "return Err(Incomplete);")
+    ordered(source("transcript/src/blake2s.rs"), "initial transcript digest",
+            "pub fn commit_initial(input: &[u32]) -> Seed", "DelegatedBlake2sState::new();",
+            "Self::commit_inner(&mut hasher, input, &mut offset);", "Self::flush(&mut hasher, offset);",
+            "Seed(hasher.read_state_for_output())")
     ordered(source("transcript/src/pow/audit/packets.rs"), "CPU probe observation",
             "fn atomic(", "let mut slot = ACTIVE.lock().unwrap();", "let old = op();",
             "Observation::Publish {", "previous: old,", "Observation::Poll {", "observed: old,",

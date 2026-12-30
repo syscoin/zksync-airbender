@@ -136,8 +136,17 @@ selection, and all eight verification words before the work assertion.
 The checker matches each worker's ordered prefix and pass status, requires
 all completions before finalization and compares the winning word with
 the finalizer before the report. Repeated launches receive separate indices.
+Each finalizer and report position can belong to only one start.
 A missing observation or exhausted limit invalidates the capture. Storage
 grows with the number of probes. Keep private inputs and traces local.
+
+After the capture closes, the opt-in checker recomputes each recorded
+probe word and flag using the seed and width at that launch index. It
+also checks all eight digest words against the verification event at
+the recorded index, even for a rejected check. This costs one extra
+ten-round hash per probe and per verification. Replay does not call a
+search, feed the work counters or release a new challenge. The smaller
+`capture` API does not collect or rehash the individual probes.
 
 The [example](../../transcript/examples/ff09_probes.rs) exports only the
 candidate packets for a fresh public fixture search in issue order. Each
@@ -1081,6 +1090,21 @@ The large observation stream is read in bounded chunks. This regression
 counts one outstanding issue at a time, as in the single-worker test.
 It checks record formats and ticket order. It does not recompute every
 probe or validate an execution against a deployed caller.
+
+[ValueReplay](proofs/NativeWorkValueReplay.lean) joins the three byte
+streams and checks every recorded value by position. Arbitrary chunk
+boundaries preserve the result. Its `checked` function keeps all
+`WorkerRecords.combined` checks. The resulting digest sequence exactly
+matches all verification events, including their order and multiplicity.
+The kernel checks the complete small export and three nonce vectors
+across the 32-bit boundary. A native read still requires a source binding.
+
+The count lemma applies only when replay can suppress publication of a
+completed result and leaves every other outcome unchanged on the original
+sample space. It grants no retry, change of denominator or new oracle
+access. The Lean model does not establish that a particular deployment
+implements this policy, that capture is complete, or that the compiled
+Rust code refines the model.
 
 [WorkerSample](proofs/NativeWorkWorkerSample.lean) checks the smaller
 public test directly, including the unsuccessful verification between

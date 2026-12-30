@@ -405,7 +405,55 @@ pub fn capture_probes<T>(
     log.checked_attempts()?;
     let capture = ProbeCapture { log, observations };
     capture.check()?;
+    capture.check_values()?;
     Ok((value, capture))
+}
+
+// No instrumented verifier or worker calls here. This is a read-only
+// replay after capture teardown, including failed assertions and all
+// workers that finished a probe without publishing the selected nonce.
+fn work_digest(seed: &Seed, lo: u32, hi: u32) -> [u32; 8] {
+    let mut input = [0; 10];
+    input[..8].copy_from_slice(&seed.0);
+    input[8] = lo;
+    input[9] = hi;
+    crate::Blake2sTranscript::<false>::commit_initial(&input).0
+}
+
+impl ProbeCapture {
+    fn check_values(&self) -> Result<(), AttemptError> {
+        use AttemptError::Incomplete;
+        for obs in &self.observations {
+            match *obs {
+                Observation::Probe {
+                    start,
+                    packet: [_, lo, hi, raw, flag],
+                } => {
+                    let launch = self.log.starts.get(start).ok_or(Incomplete)?;
+                    let word = work_digest(&launch.seed, lo, hi)[0];
+                    let threshold = u32::MAX.checked_shr(launch.bits).unwrap_or(0);
+                    if launch.bits > 32 || raw != word || flag != u32::from(word <= threshold) {
+                        return Err(Incomplete);
+                    }
+                }
+                Observation::Digest { event, words } => {
+                    let Some(Event::Verification { seed, nonce, bits }) =
+                        self.log.events.get(event)
+                    else {
+                        return Err(Incomplete);
+                    };
+                    // A rejected verifier call still records its entire digest.
+                    if *bits > 32
+                        || words != work_digest(seed, *nonce as u32, (*nonce >> 32) as u32)
+                    {
+                        return Err(Incomplete);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 const BLOCK: u64 = 1 << 16;
@@ -645,6 +693,157 @@ mod tests {
     use super::*;
     use crate::pow::audit::{Counts, Start as LaunchStart};
     use crate::pow::Role;
+
+    #[test]
+    fn digest_uses_both_nonce_limbs() {
+        let seed = Seed([0, 1, 2, 3, 4, 5, 6, 7]);
+        // Python hashlib.blake2s over struct.pack("<8IQ", *range(8), nonce).
+        for (nonce, expected) in [
+            (
+                0xffff_ffff_u64,
+                [
+                    2959807207, 462837673, 32493310, 415772666, 2862804851, 2194428009, 132126406,
+                    3173483733,
+                ],
+            ),
+            (
+                0x1_0000_0000,
+                [
+                    978958291, 3321593211, 624448376, 878703731, 3012959868, 2711746401, 820682926,
+                    759100642,
+                ],
+            ),
+            (
+                0x1_0000_0001,
+                [
+                    917723956, 3693215282, 2616150804, 2548853592, 1887843554, 1157056354,
+                    1476381475, 874518968,
+                ],
+            ),
+        ] {
+            let lo = nonce as u32;
+            let hi = (nonce >> 32) as u32;
+            assert_eq!(work_digest(&seed, lo, hi), expected);
+            assert_ne!(work_digest(&seed, lo, hi ^ 1), expected);
+        }
+    }
+
+    #[test]
+    fn replay_keeps_every_occurrence_and_rejected_digest() {
+        use super::Event as Entry;
+        use Observation::*;
+        // Two callers use the same key. They complete and report in reverse
+        // order. A separate failed check refers to the first discarded nonce.
+        let seed = Seed([0, 1, 2, 3, 4, 5, 6, 7]);
+        let launch = |v| LaunchStart {
+            caller: std::thread::current().id(),
+            job: None,
+            seed,
+            bits: 9,
+            workers: 1,
+            role: Role::Lookup,
+            verification: Some(v),
+            report: Some(v + 1),
+        };
+        let mut counts = [Counts::default(); 33];
+        counts[9] = Counts {
+            candidates: 228,
+            passing_candidates: 2,
+            verifications: 3,
+        };
+        let mut events = vec![];
+        let mut observations = vec![Start(0), Start(1)];
+        for n in 0..=113 {
+            let raw = work_digest(&seed, n, 0)[0];
+            let ticket = observations.len();
+            for start in 0..2 {
+                observations.push(Probe {
+                    start,
+                    packet: [0, n, 0, raw, u32::from(n == 113)],
+                });
+            }
+            observations.extend([Complete(ticket + 1), Complete(ticket)]);
+        }
+        for _ in 0..2 {
+            let v = events.len();
+            events.push(Entry::Verification {
+                seed,
+                nonce: 113,
+                bits: 9,
+            });
+            events.push(Entry::Search {
+                seed,
+                report: Search {
+                    bits: 9,
+                    prefixes: vec![114],
+                    passing_nonces: vec![Some(113)],
+                    winner: 113,
+                },
+            });
+            observations.extend([
+                Event(v),
+                Digest {
+                    event: v,
+                    words: work_digest(&seed, 113, 0),
+                },
+                Event(v + 1),
+            ]);
+        }
+        events.push(Entry::Verification {
+            seed,
+            nonce: 0,
+            bits: 9,
+        });
+        observations.extend([
+            Event(4),
+            Digest {
+                event: 4,
+                words: work_digest(&seed, 0, 0),
+            },
+        ]);
+        let mut trace = ProbeCapture {
+            log: Capture {
+                starts: vec![launch(2), launch(0)],
+                counts,
+                events,
+                markers: vec![],
+                jobs: 0,
+            },
+            observations,
+        };
+        trace.log.checked_attempts().unwrap();
+        trace.check().unwrap();
+        trace.check_values().unwrap();
+        // The altered discarded word still fails the predicate. Structural
+        // checks and the other occurrence of the same key cannot detect it.
+        let flip = |item: &mut Observation| {
+            let Probe { packet, .. } = item else { panic!() };
+            packet[3] ^= 1;
+        };
+        flip(&mut trace.observations[3]);
+        trace.check().unwrap();
+        assert_eq!(trace.check_values(), Err(AttemptError::Incomplete));
+        flip(&mut trace.observations[3]);
+        let last = trace.observations.len() - 1;
+        for (index, from) in [(last - 3, 1), (last, 0)] {
+            for limb in from..8 {
+                let change = |item: &mut Observation| {
+                    let Digest { words, .. } = item else { panic!() };
+                    words[limb] ^= 1;
+                };
+                change(&mut trace.observations[index]);
+                trace.check().unwrap();
+                assert_eq!(trace.check_values(), Err(AttemptError::Incomplete));
+                change(&mut trace.observations[index]);
+            }
+        }
+        trace.check_values().unwrap();
+        trace.log.starts[0].verification = Some(0);
+        assert_eq!(trace.log.checked_attempts(), Err(AttemptError::Incomplete));
+        trace.log.starts[0].verification = Some(2);
+        trace.log.starts[1].report = Some(3);
+        assert_eq!(trace.log.checked_attempts(), Err(AttemptError::Incomplete));
+    }
 
     #[test]
     fn separate_workers_must_complete_before_finalization() {

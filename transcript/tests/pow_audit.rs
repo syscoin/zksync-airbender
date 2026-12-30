@@ -534,6 +534,7 @@ fn observe_packets(seed: Seed, worker: &Worker) {
     ));
     // Two identical launches must remain separate. A rejected check of a
     // previously issued candidate still contributes its pre-assertion digest.
+    let before: [Counts; 33] = std::array::from_fn(|i| snapshot(i as u32));
     let ((advanced, nonce), trace) = capture_probes(5, 228, || {
         let first = search();
         #[cfg(panic = "unwind")]
@@ -542,6 +543,18 @@ fn observe_packets(seed: Seed, worker: &Worker) {
         first
     })
     .unwrap();
+    // Post-capture replay must leave the search and verifier counters alone.
+    for (bits, prior) in before.into_iter().enumerate() {
+        let after = snapshot(bits as u32);
+        assert_eq!(
+            trace.log().counts[bits],
+            Counts {
+                candidates: after.candidates - prior.candidates,
+                passing_candidates: after.passing_candidates - prior.passing_candidates,
+                verifications: after.verifications - prior.verifications,
+            }
+        );
+    }
     assert_eq!(nonce, 113);
     let starts = trace.start_rows().unwrap();
     assert_eq!(starts.len(), 2);
