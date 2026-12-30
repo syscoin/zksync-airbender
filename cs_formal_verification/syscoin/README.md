@@ -4598,6 +4598,52 @@ following checks separate.
 Standalone replay does not establish these conditions. Rejected paths
 and the ledger of the physical caller retain their original semantics.
 
+[MerkleReadback](proofs/NativeWorkMerkleReadback.lean) reconstructs
+the authentication paths of the standalone component, including repeated
+queries and cached siblings. The 594 openings account for 4,147 leaf
+compressions and 8,110 explicit sibling digests. Each stack pop adds
+one parent compression. The replay fixture had 469 pops and 12,726
+Merkle compressions in total. The 851 action compressions are separate.
+
+```sh
+lean -j1 -s524288 --run inspect_merkle_readback.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+This standalone inspector checks the reconstructed paths and exercises
+the boundary comparison with synthetic length changes. Worker execution
+and independently observed compression boundaries require separate
+evidence.
+
+[ReducedRecorded](proofs/NativeWorkReducedRecorded.lean) checks the
+standalone sequence at slot six against the recorded producer inputs.
+The fixture consumed 141,692 words. Its occurrence in a particular
+parent additionally requires the parent tape, the trusted bank and
+the other components.
+
+```sh
+lean -j1 -s524288 --run inspect_reduced_recorded.lean "$FF09_APP_OUTPUT" "$FF09_ALL_CAPS" "$FF09_PRODUCTS" "$FF09_STANDALONE"
+```
+
+[FirstAgreement](proofs/NativeWorkFirstAgreement.lean) relates the
+first receipt comparison to the earlier worker returns, header and
+opening path. The numerical sample charge still needs an independently
+declared plan of at most 4,095 entries. Missed sources and residual
+events keep their separate terms.
+
+[MemoryStops](proofs/NativeWorkMemoryStops.lean) counts completed and
+outstanding checks on interrupted worker paths. It distinguishes a
+winner check from an unmatched verification. The automatic numerical
+case covers a nonempty audited interruption of the initial two-component
+memory search. Other paths, unowned starts, reservations and outstanding
+name charges still require evidence.
+
+[SourceReads](proofs/NativeWorkSourceReads.lean) separates the per-height
+ancient-store check from the membership path that tries an ancient read
+first and falls back on an empty result. The startup deletion scan only
+observes keys. A complete snapshot needs independent values, coherent
+point reads and iterator semantics. The adapter checks supplied
+observations. Deployment and binary correspondence are still external.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
