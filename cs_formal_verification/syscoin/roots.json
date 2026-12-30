@@ -8799,6 +8799,25 @@
     "rechecks_iff",
     "sample_positions"
   ],
+  "NativeWorkInputHex": [
+    "digit_lt",
+    "number_lt",
+    "parse_iff",
+    "eight",
+    "decode_iff",
+    "exact_size",
+    "symbol_spec",
+    "rendered",
+    "roundtrip",
+    "input_iff",
+    "unreadable",
+    "no_default",
+    "preflight",
+    "selected",
+    "same_json",
+    "same_selection",
+    "controls"
+  ],
   "NativeWorkIntegrated": [
     "room_iff",
     "paid_of_simulation",

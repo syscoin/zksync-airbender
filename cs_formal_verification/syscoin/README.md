@@ -4775,6 +4775,28 @@ decoded index and recorded inputs. The compiled adapter, independent
 sender evidence, chain selection and coherent storage observations
 still require deployment evidence.
 
+[InputHex](proofs/NativeWorkInputHex.lean) checks the default input
+format after the CLI reads and trims the file. Each eight-byte group
+represents a hexadecimal word. The guest receives its four bytes in
+little-endian order. Upper-case letters and a leading plus within a
+group can denote the same word, so compare the decoded bytes. An
+unreadable or malformed file fails preflight. The observed absence of
+an input argument is separate. The equivalence with the JSON path starts
+after base64 decoding. It does not authenticate either input.
+
+```sh
+lean -j1 -s524288 --run inspect_input_hex.lean "$TRIMMED_HEX" "$INPUT_LE32"
+```
+
+The sample round trip encoded 3,886 LE32 words as 31,088 hex bytes.
+The pinned Rust function and Lean agreed on the decoded bytes and all
+1,024 replacements of one byte in `12345678` with an ASCII value. The
+optional third file contains one record for every position in order
+and, within each position, for values 0 through 127. Use five zero
+bytes for a rejected chunk or a one byte followed by the four LE32
+bytes for success. The generated sample tests conversion only. It is
+not an independent pre-dispatch observation.
+
 [ReleaseBinding](proofs/NativeWorkReleaseBinding.lean) checks the audited
 route, pending batch number, input decoding, configuration and guest pins
 together. The inventory CLI defaults to zero if the batch ID is omitted.
