@@ -1101,6 +1101,38 @@ The executable checks do not discharge `RowsMatch` or the
 5757 receipt here. The proof producer, serialized claims, intermediate
 sumcheck identities and authenticated openings still need correspondence.
 
+#### From compiler addresses to verifier positions
+
+[NativeWorkAppCompiled](proofs/NativeWorkAppCompiled.lean) checks the
+prover subgraphs against the generated verifier paths. The extractor
+starts at the two `PermutationProduct` outputs in each pinned circuit.
+It visits 334 gate occurrences over the 22 paths. It retains physical
+compiler addresses and marks holes as unsupported. For example, the
+theta/rho family copies the last read and write factors to physical
+offsets 18 and 20 in layer one. They occupy consecutive positions 17
+and 18 among emitted destinations.
+
+`same_path` checks the ordered leaves with the mask wire before any
+multiplication. `gate_values` gives equality for every assignment of
+values to these leaves. `row` specializes to the captured table.
+`full_slices` still requires that the executed columns agree with the
+compiler model and that the two complete frame slices pass the checks.
+
+The private reduction test above now deserializes the eleven pinned
+circuit layouts and checks the global output addresses, memory cache
+order and dependency bounds. On each active ordinary lane it compares
+the production `evaluate_memory_query` result with the independent
+layout expression. On the dense windows it compares `evaluate_init`
+and `evaluate_teardown` against the physical address and data limbs.
+It passes the production factors into a reconstructed row product.
+All 352 final Ext6 entries matched the previous reconstruction byte for
+byte on this capture. To run just the compiled address test without
+private inputs, use `cargo test --locked -p prover --lib app_reduction::compiled_slots`.
+
+The production query functions receive individual rows in this test.
+This checks their values. It leaves full-column producer execution,
+memory placement, scheduling and linkage to a proof open.
+
 ### Checking the fixed-input receipt bound
 
 [Certificates.receipt_140](proofs/NativeWorkCertified.lean) specializes the

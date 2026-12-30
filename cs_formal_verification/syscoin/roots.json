@@ -2494,6 +2494,15 @@
     "register_join_iff",
     "scalar_iff"
   ],
+  "NativeWorkAppCompiled": [
+    "full_slices",
+    "rows_match",
+    "row",
+    "gate_values",
+    "same_path",
+    "ordered",
+    "ports"
+  ],
   "NativeWorkAppFactors": [
     "registered",
     "coefficient",

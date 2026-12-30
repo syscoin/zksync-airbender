@@ -173,6 +173,14 @@ def gates(dest, data):
     print("PASS four shared gate dispatch families")
 
 
+def app_folders():
+    slots = ["unrolled_circuits/" + name for name in (
+        "add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binary", "mul_div_unsigned",
+        "load_store_word_only", "load_store_subword_only", "inits_and_teardowns")]
+    slots += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
+    return slots
+
+
 def app_rows(pinned):
     """Translate the physical memory layouts independently of generated GKR code."""
     modulus = 2013265921
@@ -244,10 +252,7 @@ def app_rows(pinned):
         else:
             yield [col(), col(tag), None] + stamp(current), [col(), col(tag)]
 
-    slots = ["unrolled_circuits/" + name for name in (
-        "add_sub_lui_auipc_mop", "jump_branch_slt", "shift_binary", "mul_div_unsigned",
-        "load_store_word_only", "load_store_subword_only", "inits_and_teardowns")]
-    slots += ["blake2_with_compression", "keccak_theta_rho", "keccak_column_parity", "keccak_chi5"]
+    slots = app_folders()
     tags = [1, 2, 3, 4, 16, 17, 255, 1991, 1996, 1997, 1998]
     for folder, tag in zip(slots, tags, strict=True):
         m = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))["memory_layout"]
@@ -447,6 +452,104 @@ def product_ports(src, size):
     return [list(map(int, re.findall(r"(\d+)usize", row)))[:2] for row in reversed(ports)]
 
 
+def check_compiled(circuit, stages, ports, slot, rows):
+    """Independently descend from the two outputs in the prover artifact."""
+    layers = circuit["layers"]
+    require(len(layers) == len(stages), "compiled product depth")
+    outputs = circuit["global_output_map"]["PermutationProduct"]
+    require(len(outputs) == 2, "compiled memory ports")
+    slots = {}
+    order = {}
+    by_level = [{} for _ in layers]
+    for step, layer in enumerate(layers):
+        require(layer["layer"] == step, "compiled layer index")
+        order[step+1] = []
+        for gate in layer["gates"] + layer["gates_with_external_connections"]:
+            [(op, body)] = gate["enforced_relation"].items()
+            if op == "EnforceSingleMaxQuadraticConstraint":
+                continue
+            dest = body["output"]
+            for output in dest if isinstance(dest, list) else [dest]:
+                loc = output["InnerLayer"]
+                require(loc["layer"] == step+1, "compiled destination")
+                order[step+1].append(loc["offset"])
+            if op not in ("CopyInBaseField", "CopyInExtensionField", "InitialGrandProductFromCaches",
+                          "TrivialProduct", "MaskIntoIdentityProduct", "InitsOrTeardownsInitialPair"):
+                continue
+            out = body["output"]["InnerLayer"]
+            key = step + 1, out["offset"]
+            require(out["layer"] == gate["output_layer"] == step + 1 and key not in slots,
+                    "compiled output address")
+            slots[key] = op, body
+
+        # InnerLayer offsets can have gaps. Only the emitted destinations
+        # receive claim coordinates, in their original order.
+        require(order[step+1] == sorted(set(order[step+1])) and
+                len(order[step+1]) == len(stages[-1-step][2]), f"compiled output order {slot} {step}")
+
+    def operand(addr):
+        if "BaseLayerMemory" in addr:
+            return addr["BaseLayerMemory"]
+        if "Cached" in addr:
+            return stages[-1][0] + addr["Cached"]["offset"]
+        return addr["InnerLayer"]["offset"]
+
+    def descend(addr, level, label):
+        if not level:
+            if "BaseLayerMemory" in addr:
+                require(addr == {"BaseLayerMemory": label} and label < circuit["memory_layout"]["total_width"],
+                        "compiled mask column")
+            else:
+                idx = label - stages[-1][0]
+                require(idx >= 0 and addr == {"Cached": {"layer": 0, "offset": idx}},
+                        "compiled memory cache")
+                key, rel = layers[0]["cached_relations"][idx]
+                require(key == addr and list(rel) == ["MemoryTuple"], "compiled memory input")
+            return 0
+        require(addr == {"InnerLayer": {"layer": level, "offset": order[level][label]}}, "compiled output placement")
+        loc = addr["InnerLayer"]["offset"]
+        op, body = slots[level, loc]
+        active = by_level[level-1]
+        _, route, gates = stages[-level]
+        tag, a, b = gates[label]
+        if tag == 4:
+            require(slot == 6 and level == 1 and op == "InitsOrTeardownsInitialPair"
+                    and body["set_idxes"] == [a, a+1]
+                    and body["setup"] == [{"VirtualSetup": "InitsAndTeardowns" + s}
+                                         for s in ("Low", "High")], "compiled window address")
+            v = 4*a
+            data = {"Teardown": {"lhs_timestamp": [v+2, v+3], "lhs_value": [v, v+1],
+                                 "rhs_timestamp": [v+6, v+7], "rhs_value": [v+4, v+5]}}
+            require(body["timestamp_and_value"] == ("Init" if b else data), "compiled window side")
+            active[loc] = (4, body["set_idxes"][0], int(body["timestamp_and_value"] == "Init"))
+            return 1
+        if tag == 1:
+            require(op in ("CopyInBaseField", "CopyInExtensionField"), "compiled copy")
+            active[loc] = (1, operand(body["input"]), 0)
+            return 1 + descend(body["input"], level-1, route[a])
+        if tag == 2:
+            require(op in ("InitialGrandProductFromCaches", "TrivialProduct"), "compiled product")
+            left, right = body["input"]
+        else:
+            require(tag == 3 and op == "MaskIntoIdentityProduct", "compiled mask")
+            left, right = body["input"], body["mask"]
+        active[loc] = (2 if op != "MaskIntoIdentityProduct" else 3, operand(left), operand(right))
+        return 1 + descend(left, level-1, route[a]) + descend(right, level-1, route[b])
+
+    count = sum(descend(addr, len(layers), pos) for addr, pos in zip(outputs, ports[-1], strict=True))
+
+
+    rows.append([slot, *(a["InnerLayer"]["offset"] for a in outputs), len(layers)])
+    for level in reversed(range(len(layers))):
+        active = by_level[level]
+        n = max(active) + 1
+        d = max((max(a, b) + 1 for op, a, b in active.values() if op != 4), default=0)
+        rows.append([level, d, n, *range(d),
+                     *(v for j in range(n) for v in active.get(j, (0, 0, 0)))])
+    return count
+
+
+
 def app_products(pinned, dest):
     slots = runpy.run_path(str(ROOT / "main_slots.py"))
     profile = slots["profile"]
@@ -455,7 +558,8 @@ def app_products(pinned, dest):
         "mem_word_only", "mem_subword_only", "inits_and_teardowns", "blake2_with_extended_control",
         "keccak_theta_rho", "keccak_column_parity", "keccak_chi5",
     )
-    rows, dispatch = [], []
+    rows, dispatch, compiled = [], [], []
+    visits = 0
     for i, name in enumerate(families):
         folder = "verifier/src/generated/" + name + "/native140"
         src = pinned(folder + "/gkr.rs").decode()
@@ -467,9 +571,10 @@ def app_products(pinned, dest):
         profile.main_schedule(root, size, details=details)
         check_frame(src, size)
         ports = product_ports(src, size)
+        ordered = []
         rows.append([i, len(ports), *(n for row in ports for n in row), len(stages)])
         for step, part in zip(stages, details, strict=True):
-            level, _, n, d, x, _, route, _, _, raw, _ = step
+            level, _, n, d, x, u, route, _, _, raw, _ = step
             gates = []
             for block in part[2]:
                 if "const SIMPLE_GATES:" in block:
@@ -489,7 +594,14 @@ def app_products(pinned, dest):
                 else:
                     gates.append((0, 0, 0))
             require(len(gates) == len(raw) and n <= len(raw), "active slots")
+            ordered.append((u, route[:d], gates[:n]))
             rows.append([level, d, n, *route[:d], *(v for gate in gates[:n] for v in gate)])
+        folder = app_folders()[i]
+        circuit = json.loads(pinned(f"circuit_defs/{folder}/generated/layout.json"))
+        visits += check_compiled(circuit, ordered, ports, i, compiled)
+    require(visits == 334, "compiled memory path length")
+    (dest / "app_compiled.txt").write_text("".join(" ".join(map(str, row)) + "\n" for row in compiled))
+    print("PASS 22 compiled product paths and 334 ordered gate visits")
     require(len(dispatch) == 60 and len(set(dispatch)) == 1, "application gate dispatch")
     (dest / "app_products.txt").write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
     print("PASS application gate routing", len(rows)-len(families), "layers", len(dispatch), "dispatch sites")

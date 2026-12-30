@@ -2,8 +2,18 @@
 //! are reconstructed rows, not polynomials taken from a proof.
 use super::forward::forward_pairwise_specialized;
 use crate::allocation_pool::GenericAllocationPool;
+use crate::gkr::prover::{
+    forward_loop::{
+        inits_and_teardowns::{evaluate_init, evaluate_teardown},
+        utils::evaluate_memory_query,
+    },
+    GKRExternalChallenges,
+};
 use crate::gkr::sumcheck::access_and_fold::{ExtensionFieldPoly, GKRStorage};
 use cs::definitions::GKRAddress;
+use cs::gkr_compiler::{
+    GKRCacheRelation, GKRCircuitArtifact, OutputType, SpecialMemoryContributionRelation,
+};
 use field::baby_bear::{base::BabyBearField as F, ext6::BabyBearExt6 as E};
 use field::{Field, FieldExtension};
 use std::{env, fs, io::Write, path::PathBuf};
@@ -24,6 +34,89 @@ const JOBS: [(u32, usize, usize); 11] = [
     (1997, 22, 15),
     (1998, 22, 13),
 ];
+
+const CIRCUITS: [&str; 11] = [
+    "unrolled_circuits/add_sub_lui_auipc_mop",
+    "unrolled_circuits/jump_branch_slt",
+    "unrolled_circuits/shift_binary",
+    "unrolled_circuits/mul_div_unsigned",
+    "unrolled_circuits/load_store_word_only",
+    "unrolled_circuits/load_store_subword_only",
+    "unrolled_circuits/inits_and_teardowns",
+    "blake2_with_compression",
+    "keccak_theta_rho",
+    "keccak_column_parity",
+    "keccak_chi5",
+];
+
+fn load_circuit(i: usize, trace_len: usize) -> GKRCircuitArtifact<F> {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../circuit_defs")
+        .join(CIRCUITS[i])
+        .join("generated/layout.json");
+    let circuit: GKRCircuitArtifact<F> = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(circuit.trace_len, trace_len);
+    let layer = circuit.layers.len();
+    let first = [2, 2, 4, 6, 2, 2, 0, 2, 0, 0, 0][i];
+    assert_eq!(
+        circuit.global_output_map[&OutputType::PermutationProduct],
+        [
+            GKRAddress::InnerLayer {
+                layer,
+                offset: first
+            },
+            GKRAddress::InnerLayer {
+                layer,
+                offset: first + 1
+            },
+        ]
+    );
+    circuit
+}
+
+fn relations(
+    circuit: &GKRCircuitArtifact<F>,
+    lanes: usize,
+) -> Vec<&SpecialMemoryContributionRelation> {
+    let mut queries = Vec::new();
+    let width = circuit.memory_layout.total_width;
+    for (address, relation) in &circuit.layers[0].cached_relations {
+        if let GKRCacheRelation::MemoryTuple(query) = relation {
+            // The CPU reader relies on the compiled dependency bounds.
+            for input in relation.dependencies() {
+                assert!(matches!(input,GKRAddress::BaseLayerMemory(col) if col<width));
+            }
+            assert_eq!(
+                *address,
+                GKRAddress::Cached {
+                    layer: 0,
+                    offset: queries.len()
+                }
+            );
+            queries.push(query);
+        }
+    }
+    assert_eq!(queries.len(), 2 * lanes);
+    queries
+}
+
+fn cache_slot(lane: usize, side: usize, lanes: usize) -> usize {
+    let first = lane / 2 * 2;
+    2 * first + lane % 2 + side * (lanes - first).min(2)
+}
+
+#[test]
+fn compiled_slots() {
+    for (i, (_, log, lanes)) in JOBS.into_iter().enumerate() {
+        let c = load_circuit(i, 1 << log);
+        let queries = relations(&c, lanes);
+        let mut slots: Vec<_> = (0..2 * lanes)
+            .map(|k| cache_slot(k / 2, k % 2, lanes))
+            .collect();
+        slots.sort_unstable();
+        assert_eq!(slots, (0..queries.len()).collect::<Vec<_>>());
+    }
+}
 
 fn path(key: &str) -> PathBuf {
     PathBuf::from(env::var_os(key).expect(key))
@@ -146,11 +239,13 @@ fn ordinary(
     used: usize,
     forms: &[Form],
     e: &[E; 7],
+    queries: &[&SpecialMemoryContributionRelation],
 ) -> [Vec<E>; 2] {
     let n = cols[0].len() * CHUNK;
     assert!(used <= n);
     let mut out = [vec![E::ONE; n], vec![E::ONE; n]];
     let mut v = vec![F::ZERO; cols.len()];
+    let ch = GKRExternalChallenges::from_slice(e);
     for r in 0..n {
         let (b, j) = (r / CHUNK, r % CHUNK);
         let mask = cols[selector][b].get(j);
@@ -162,8 +257,16 @@ fn ordinary(
         for (x, col) in v.iter_mut().zip(cols) {
             *x = col[b].get(j);
         }
+        let refs: Vec<_> = v.iter().map(std::slice::from_ref).collect();
         for (k, f) in forms.iter().enumerate() {
-            out[k % 2][r].mul_assign(&f.factor(&v, e));
+            let pos = cache_slot(k / 2, k % 2, forms.len() / 2);
+            let actual = evaluate_memory_query(queries[pos], 0, &refs, &ch);
+            assert!(
+                actual == f.factor(&v, e),
+                "ordinary cache disagreement at lane {}",
+                k / 2
+            );
+            out[k % 2][r].mul_assign(&actual);
         }
     }
     out
@@ -172,6 +275,7 @@ fn ordinary(
 fn dense(cols: &[Vec<Block<'_>>], tops: &[u32], e: &[E; 7]) -> [Vec<E>; 2] {
     assert_eq!((cols.len(), tops.len()), (32, 8));
     let n = 1 << 24;
+    let ch = GKRExternalChallenges::from_slice(e);
     let mut out = [vec![E::ONE; n], vec![E::ONE; n]];
     for (k, &top) in tops.iter().enumerate() {
         assert!(top < 32 && !tops[..k].contains(&top));
@@ -192,8 +296,18 @@ fn dense(cols: &[Vec<Block<'_>>], tops: &[u32], e: &[E; 7]) -> [Vec<E>; 2] {
                     last.add_assign(&term);
                 }
             }
-            out[0][r].mul_assign(&last);
-            out[1][r].mul_assign(&initial);
+            let lo = [F::new((4 * r as u32) % 65536)];
+            let hi = [F::new((r / 16384) as u32)];
+            let local: [F; 4] = std::array::from_fn(|j| cols[4 * k + j][r / CHUNK].get(r % CHUNK));
+            let sources = local.each_ref().map(std::slice::from_ref);
+            let write = evaluate_init(0, top, 10, &lo, &hi, &ch);
+            let read = evaluate_teardown(0, top, 10, [2, 3], [0, 1], &sources, &lo, &hi, &ch);
+            assert!(
+                read == last && write == initial,
+                "standalone factor disagreement"
+            );
+            out[0][r].mul_assign(&read);
+            out[1][r].mul_assign(&write);
         }
     }
     out
@@ -285,6 +399,9 @@ fn app_memory() {
         assert_eq!((h[0], h[2]), (tag, height as u32));
         let size = h[3] as usize;
         assert!((1..=225).contains(&size));
+        let circuit = load_circuit(i, height);
+        assert_eq!(size, circuit.memory_layout.total_width);
+        let queries = relations(&circuit, width);
         let sides = if tag == 255 {
             assert_eq!(&words[11..13], &[u32::MAX, 0]);
             assert_eq!(&words[141..149], &owner[111..119]);
@@ -299,6 +416,7 @@ fn app_memory() {
                 words[12] as usize,
                 &forms,
                 &e,
+                &queries,
             )
         };
         for rows in sides {
@@ -309,7 +427,9 @@ fn app_memory() {
             }
             count += height - 16;
         }
-        println!("PASS ordered reduction family {tag}, height {height}, both sides");
+        println!(
+            "PASS CPU factors and ordered reduction family {tag}, height {height}, both sides"
+        );
     }
     assert!(lines.next().is_none());
     assert_eq!(buf.len(), 11 * 2 * 16 * 24);
