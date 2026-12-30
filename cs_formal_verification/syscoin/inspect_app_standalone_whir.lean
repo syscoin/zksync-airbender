@@ -1,7 +1,7 @@
 import NativeWorkAppDenseWhir
 import NativeWorkAppDenseTapeCut
 import NativeWorkAppDenseRateEnd
-import NativeWorkAppDenseAbsorbs
+import NativeWorkAppDensePrefixProject
 
 /-! Independent standalone WHIR replay from the verified component prefix. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -305,10 +305,11 @@ private def checkCut (branches : Option System.FilePath) (cur next : App.DenseWh
 
 def main (args : List String) : IO Unit := do
   controls
-  let (a,b,t,branches) ← match args with
-    | [a,b,t] => pure (a,b,t,none)
-    | [a,b,t,f] => pure (a,b,t,some (System.FilePath.mk f))
-    | _ => throw (IO.userError "expected application, reduced products, component and optional branch file")
+  let (a,b,t,branches,generated) ← match args with
+    | [a,b,t] => pure (a,b,t,none,none)
+    | [a,b,t,f] => pure (a,b,t,some (System.FilePath.mk f),none)
+    | [a,b,t,f,g] => pure (a,b,t,some (System.FilePath.mk f),some (System.FilePath.mk g))
+    | _ => throw (IO.userError "expected application, reduced products, component and optional branch file and generated directory")
   let app : System.FilePath := a
   let dir : System.FilePath := t
   unless (← (dir/"complete").pathExists) && (← (app/"complete").pathExists) do
@@ -328,6 +329,38 @@ def main (args : List String) : IO Unit := do
   let actions ← readWords (dir/"actions.le32") 18509
   let some g := App.DenseWhir.front v e xs tape calls reads actions
     | throw (IO.userError "GKR prefix")
+  let reconstructed := App.DensePrefixOnly.recover v e tape
+  let encode := fun (a : Gkr.Layer) =>
+    (List.ofFn a.seed,a.point.map Ext.toList,a.claims.map Ext.toList,Ext.toList a.base)
+  unless encode reconstructed == encode g.layer && reconstructed.point.length == 24 &&
+      reconstructed.claims.length == 34 && g.rest.tape == tape.drop 9294 &&
+      g.rest.calls == calls.drop 4788 && g.rest.reads == reads.drop 559 &&
+      g.rest.actions == actions.drop 16944 do
+    throw (IO.userError "GKR projection or suffix")
+  let marker : Words := [13,17,19,23,29,31,37]
+  let some shifted := App.DenseWhir.front v e xs (tape.take 9294 ++ marker.take 1)
+      (calls.take 4788 ++ marker.take 2) (reads.take 559 ++ marker.take 3)
+      (actions.take 16944 ++ marker)
+    | throw (IO.userError "unread suffixes affected the GKR reader")
+  unless encode reconstructed == encode shifted.layer && shifted.rest.pos == 9294 &&
+      shifted.rest.prior == 50 && shifted.rest.tape == marker.take 1 &&
+      shifted.rest.calls == marker.take 2 && shifted.rest.reads == marker.take 3 &&
+      shifted.rest.actions == marker do
+    throw (IO.userError "GKR cursor or unread data")
+  IO.println "PASS reconstructed GKR layer and 9294, 4788, 559, 16944 cuts with four different suffixes"
+  if let some gen := generated then
+    let body ← readWords (gen/"gkr.le32") 9294
+    let seed ← readWords (gen/"batch-input.le32") 8
+    let point ← readWords (gen/"fold-point.le32") 144
+    let b := App.DensePrefixOnly.recover v e body
+    unless body == tape.take 9294 && body[136]? == some 0 && body[137]? == some 0 &&
+        encode b == encode g.layer && List.ofFn b.seed == seed &&
+        b.point.flatMap Ext.toList == point &&
+        b.claims.flatMap Ext.toList == body.drop 9090 do
+      throw (IO.userError "generated GKR boundary")
+    if encode b == encode (App.DensePrefixOnly.recover v e (alterWord body 9293)) then
+      throw (IO.userError "last claim edit")
+    IO.println "PASS CPU body, zero header, eight seed words, 24 coordinates, 34 claims and last claim edit"
   let lo := tape[136]?.getD 0
   let hi := tape[137]?.getD 0
   let trace := App.DenseAbsorbs.prefixRun v e (tape.take 9294) lo hi

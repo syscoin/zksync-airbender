@@ -3278,6 +3278,53 @@
     "group",
     "conservation"
   ],
+  "NativeWorkAppDenseKeptAlignment": [
+    "align"
+  ],
+  "NativeWorkAppDenseKeptFold": [
+    "issue",
+    "agree"
+  ],
+  "NativeWorkAppDenseKeptPort": [
+    "begin_eq",
+    "length",
+    "batch"
+  ],
+  "NativeWorkAppDenseKeptReceived": [
+    "retained",
+    "aligned",
+    "pick",
+    "chosen",
+    "selector"
+  ],
+  "NativeWorkAppDenseKeptShipment": [
+    "empty",
+    "shipped"
+  ],
+  "NativeWorkAppDenseKeptStreams": [
+    "cuts",
+    "header",
+    "lifted"
+  ],
+  "NativeWorkAppDenseKeptTail": [
+    "trim",
+    "fields",
+    "shape"
+  ],
+  "NativeWorkAppDenseKeptTransfer": [
+    "equivalent",
+    "counted",
+    "replay"
+  ],
+  "NativeWorkAppDenseKeptUpdate": [
+    "splice"
+  ],
+  "NativeWorkAppDenseKeptWire": [
+    "size",
+    "split",
+    "extend",
+    "whole"
+  ],
   "NativeWorkAppDenseLabels": [
     "top",
     "leaf",
@@ -3615,6 +3662,16 @@
   "NativeWorkAppDensePrefixError": [
     "through",
     "inclusion"
+  ],
+  "NativeWorkAppDensePrefixOnly": [
+    "walk",
+    "single"
+  ],
+  "NativeWorkAppDensePrefixProject": [
+    "total",
+    "all",
+    "reconstruct",
+    "local_to_prefix"
   ],
   "NativeWorkAppDensePrior": [
     "source",

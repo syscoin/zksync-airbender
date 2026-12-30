@@ -1579,6 +1579,55 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### First correction inside a received replay
+
+[DensePrefixProject.reconstruct](proofs/NativeWorkAppDensePrefixProject.lean)
+proves that every successful standalone GKR front returns the layer
+computed by [DensePrefixOnly.recover](proofs/NativeWorkAppDensePrefixOnly.lean)
+from the view, external challenges and first 9,294 proof words. This
+projection uses no request, read or action log. It recovers the seed,
+point, claims and base. The projection can also run on invalid input.
+Only the checked reader tests acceptance.
+
+[DenseKeptTransfer.replay](proofs/NativeWorkAppDenseKeptTransfer.lean)
+connects a six-round replay to the first correction of the generated
+serial job. For valid top words, successful workers and the returned
+payload, it uses two explicit checks in
+[DenseKeptStreams](proofs/NativeWorkAppDenseKeptStreams.lean).
+
+* `matchesBody` checks the zero header nonce and compares the
+  reconstructed seed, point and first 32 claims to the generated layer.
+* `streams` checks that the proof contains the transmitted words
+  followed by the remaining proof. It compares the requests after word
+  4,788 and checks the read and action tapes against the GKR logs and
+  the generated continuation with the specified residual streams.
+
+The checks mention no intermediate received verifier state.
+`DenseKeptWire` derives the proof split at the batch nonce.
+`DenseKeptPort` and `DenseKeptFold` transfer the projected layer through
+the batch gate and first fold. `DenseKeptTail`, `DenseKeptShipment`
+and `DenseKeptUpdate` preserve all four residual streams at the base
+update. `DenseKeptAlignment` and `DenseKeptReceived` identify the
+received polynomial, draw and opening bytes. Under these conditions
+a nonzero incoming discrepancy that becomes zero on the received
+first correction implies the existing `DenseOrdinaryEvent.event`
+at the concrete oracle. No empty suffix is required.
+
+The [inspector](inspect_app_standalone_whir.lean) checks all four
+remainders at offsets 9,294, 4,788, 559 and 16,944. It replays with
+different trailing markers and compares every layer field. With the
+optional generated directory after the branch file, it checks the
+generated GKR body, header, batch seed, 24 coordinates, 34 transmitted
+claims and a last-word edit. These are fixture checks on three
+recordings of one input. They do not prove either check above for
+all executions.
+
+A proof of generated GKR correspondence, coverage of arbitrary
+submissions and other rounds, the earlier-winner rate and the
+fixed-hash comparison remain open. Pointwise transfer gives no
+probability estimate for a fixed digest function and supplies no
+production bit count. No parameter or modeled budget changes.
+
 #### Repeated keys at the first correction
 
 [DenseRateEnd.first_update](proofs/NativeWorkAppDenseRateEnd.lean)
