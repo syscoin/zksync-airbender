@@ -5322,6 +5322,38 @@ addresses. No small probability for those cases is inferred from replay.
 Both estimates use the original population. They do not establish a
 production sender, concrete hash comparison or final union bound.
 
+### GKR transcript and Core history
+
+[CompressionRounds](proofs/NativeWorkCompressionRounds.lean) follows the
+slot-six caller from the 178-word initial input through the 20 product
+and three standard GKR layers. Requests are chosen from the preceding
+answers. A completed schedule has 342 weighted coefficient requests,
+26 ordinary digest requests and 791 rows in the separate compression
+experiment. The proof cursor is 9,294. Counts include repeated inputs.
+An early exit charges the executed prefix. The model retains the final
+commit before the layer-zero virtual column check.
+
+This segment ends before the 11-bit WHIR batch work check. The two
+experiments have distinct baselines and the cost is for this caller
+alone. Noncanonical encodings outside the modeled reader, physical
+capture provenance and concrete hash transfer remain separate.
+
+[CorePersist](proofs/NativeWorkCorePersist.lean) follows one block's
+index entry through the supplied calls, edits, saves and reloads.
+From a clean initial store and a successful replay, prior checked status
+for a stored occurrence requires an earlier checked occurrence with
+the same transaction and tag at the same position. Witness bytes are
+allowed to differ between visits. For a post-download connection the
+missing-data branch retains the strict age test and distinguishes a
+prior check from coverage by the authenticated prefix.
+
+Under the certificate checks, both selected views have an entry for
+the requested receipt within the journal window. The conclusion still
+permits an unchecked indexed carrier on the covered branch. It does not
+require a newly executed verifier for every lookup. Complete authentic
+history, the branch and finality observations, physical persistence and
+correspondence to the deployed node remain assumptions.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
