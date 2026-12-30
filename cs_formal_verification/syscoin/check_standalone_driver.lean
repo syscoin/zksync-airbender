@@ -1,5 +1,6 @@
 import NativeWorkAppDenseControl
 import NativeWorkAppDenseSerialRun
+import NativeWorkAppDenseSerialWire
 
 /-! Check real worker prefixes and vary answers with the same scheduling decisions. -/
 open Ledger.NativeAdaptiveOracle.WorkStops
@@ -139,6 +140,65 @@ private def alternateTables (input : Spec) : IO Unit := do
     exhausted.reads.length == 1 && exhausted.records.length == 2) "last trial"
   IO.println "PASS nonzero tickets, changed tables, truncation, last-candidate success and exhaustion"
 
+private def skipFragment (h : IO.FS.Handle) (bytes : Nat) : IO Unit := do
+  let mut left := bytes
+  while left > 0 do
+    let block ← h.read (min left 1048576).toUSize
+    if block.size == 0 then throw (IO.userError "short parallel fragment")
+    left := left - block.size
+
+/-- Locate the serial segments using the parallel job reports. Only
+the full streaming inspector checks the skipped parallel byte ranges. -/
+private def serialSegments (dir : System.FilePath) (jobs : List Job) : IO Unit := do
+  let h ← IO.FS.Handle.mk (dir/"observations.le32") .read
+  let mut tick := 0
+  let mut total := 0
+  let mut matched := 0
+  let mut serial := 0
+  for j in jobs, sid in [:jobs.length] do
+    let c := App.DenseDispatch.input j
+    if c.bits > 16 then
+      check (j.lengths.length == 2 && j.passing.length == 2) "lane count"
+      let mut atomics := 0
+      for n in j.lengths, hit in j.passing do
+        check (n ≤ c.cap) "lane cap"
+        if hit.isSome then
+          check (n > 0) "empty hit"
+          atomics := atomics + (n-1)/65536 + 2
+        else
+          check (n % 65536 == 0) "unfinished block"
+          atomics := atomics + n/65536 + (if n < c.cap then 1 else 0)
+      let span := 64 + 40*j.lengths.sum + 28*atomics
+      skipFragment h span
+      tick := tick + 4 + 2*j.lengths.sum + atomics
+      total := total + span
+    else
+      let z := App.DenseDriver.run App.DenseDispatch.concrete (App.DenseSerial.pick c tick)
+        App.DenseSerial.Run.fuelBound ⟨tick,sid,.idle⟩ []
+      let some bs := ObservationWire.encode z.records | throw (IO.userError "ticket narrowing")
+      let raw ← h.read bs.length.toUSize
+      let some os := ObservationWire.decode (ArchiveReader.bytes raw)
+        | throw (IO.userError "serial decode")
+      check (z.reason == .stopped && z.state.sid == sid+1 && z.state.tick == tick+z.records.length &&
+        bs.length == 64 + 40*j.lengths.sum && os == z.records && bs == ArchiveReader.bytes raw)
+        "serial wire bytes or absolute tickets"
+      tick := z.state.tick
+      matched := matched + z.records.length
+      serial := serial + 1
+      total := total + bs.length
+  check ((← h.read 1).size == 0 && serial == 8) "trailing capture or serial count"
+  IO.println s!"PASS {serial} serial segments, {matched} matching records at original ticks, {tick} total positions, {total} bytes"
+
+private def ticketEdges : IO Unit := do
+  let t := App.DenseSerial.ticket 0 (2^63-1)
+  let os := [Observed.Observation.work (.complete t)]
+  let some bs := ObservationWire.encode os | throw (IO.userError "max ticket rejected")
+  check (ObservationWire.decode bs == some os &&
+    (ObservationWire.encode [.work (.complete (t+1))]).isNone &&
+    (ObservationWire.encode [.work (.complete (App.DenseSerial.ticket 0 (2^63)))]).isNone)
+    "checked ticket boundaries"
+  IO.println "PASS maximum ticket round trip and both oversized ticket rejections"
+
 private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   let raw ← IO.FS.withFile (dir/"observations.le32") .read fun h => h.read 327491
   let some (os,_) := ObservationWire.feed ObservationWire.initial
@@ -165,6 +225,8 @@ private def controls (dir : System.FilePath) (jobs : List Job) : IO Unit := do
   outcomes (App.DenseDispatch.input j)
   alternateTables (App.DenseDispatch.input j)
   autonomous dir jobs
+  ticketEdges
+  serialSegments dir jobs
 
 def main (args : List String) : IO Unit := do
   let [a,b,t] := args | throw (IO.userError "expected application, reduced products and component")

@@ -1579,6 +1579,39 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Serial correspondence with the observation file
+
+[SerialWire](proofs/NativeWorkAppDenseSerialWire.lean) proves when a
+completed serial run can round trip through the existing observation
+codec. For launch position `a`, search index `s` and endpoint `n`,
+the necessary and sufficient conditions are
+
+- `n < 2^64 - 2` so there is a first hit,
+- `2*s + 1 < 2^32` for both event indices, and
+- `a + 2*n + 1 < 2^64` for the last absolute issue ticket.
+
+A matching segment occupies exactly `64 + 40*(n+1)` bytes. With the
+first launch at position zero and index zero, every such endpoint below
+`2^63` fits. A later endpoint cannot be encoded. In particular a full
+serial exhaustion is a mathematical run outside the codec's range.
+The encoder rejects oversized tickets. This result concerns field
+widths only. Memory availability and runtime execution remain separate.
+
+In addition to the independent-position checks below,
+[`check_standalone_driver.lean`](check_standalone_driver.lean)
+uses the parallel lane reports to locate serial byte ranges. It checks
+all eight serial segments at their actual observation positions against
+the autonomous caller, including the 8,766 serial records across all
+segments. It also exercises the largest valid ticket and two oversized
+tickets. The locator skips parallel ranges. Use the full streaming
+inspector below to verify every event in the recorded order.
+
+On the registered two-core CPU capture with 13,497,349 probes the full
+streaming inspector regenerated 26,995,118 observations and matched
+all 36 reports and digest reads. This executable test uses the recorded
+schedule stripped of the answers. The class of parallel schedules on
+all tables and production extraction remain open.
+
 #### What the serial caller determines on every table
 
 For the single-worker branch of

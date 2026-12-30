@@ -2843,6 +2843,21 @@
     "recorded",
     "charged"
   ],
+  "NativeWorkAppDenseSerialWire": [
+    "pair",
+    "prior",
+    "final",
+    "fits_iff",
+    "fields",
+    "round_trip",
+    "no_narrowing",
+    "zero_offset",
+    "byte_count",
+    "pair_size",
+    "prior_size",
+    "exact_size",
+    "ticket_boundary"
+  ],
   "NativeWorkAppDenseShift": [
     "weight",
     "accounting",
