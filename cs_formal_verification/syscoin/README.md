@@ -4540,6 +4540,49 @@ Unowned probes remain charged separately. The distinct-name bound
 does not replace these occurrence counts. Other schedules, missing
 records and stopped executions retain their existing obligations.
 
+[PhysicalStream](proofs/NativeWorkAppDensePhysicalStream.lean) locates
+the fifth search by the lengths of the preceding worker runs. At each
+race in that search, it compares the recorded command to a supplied
+arbiter on the current tick and enabled menu. A disagreement leaves
+worker validation and losing probes intact. Run the inspector with an
+explicit comparison policy, for example
+
+```sh
+lean -j1 -s524288 --run inspect_physical_stream.lean "$FF09_APP_OUTPUT" "$FF09_PRODUCTS" "$FF09_STANDALONE" first
+```
+
+The exit codes are 0 for agreement, 1 for disagreement, 2 for an
+incomplete capture and 3 for an input or transition error. A match
+cannot establish that the scheduler was chosen independently. The
+generated caller also requires evidence for the owner and issued packet.
+
+[FoldResidual](proofs/NativeWorkAppDenseFoldResidual.lean) distinguishes
+297 comparisons across the later WHIR folds. Repeated queries keep
+their occurrence indices. A first disagreement has a unique position.
+Unpriced submissions and uncovered application events remain in the
+original population. The classification supplies no probability rate.
+
+[ReducedLog](proofs/NativeWorkReducedLog.lean) derives the standalone
+lookup from ordered host captures. It binds producer and bridge dispatch
+positions to proof bytes and worker records. The recorder alone lacks
+the host envelopes, absolute offsets and independent return observations
+needed to establish this match.
+
+[SourceLiveIndex](proofs/NativeWorkSourceLiveIndex.lean) checks ordered
+raw index records, positive counters, separate historical markers and
+retained journal rows against the history model. Authentic snapshot
+reads, physical iterator completeness and deployment correspondence
+are still required.
+
+[ReleaseCensus](proofs/NativeWorkReleaseCensus.lean) checks lower and
+upper debits with separate rounding for each column. A complete panel
+covers the stopped transcripts for one coin by counting compatible
+tables. If every representative reads at least one key, completeness
+requires at least `2^1792` representatives. A smaller panel can rule out
+affordability without proving coverage. The direct control case requires
+the specified engine binding. No deployment population or production
+certificate is supplied here.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
