@@ -5526,6 +5526,29 @@ These checks do not establish fresh proving success, ownership of the
 scope or authenticity of the externally assigned request. The
 diagnostic Lean reader remains specific to that archive.
 
+### Ancestry and earlier WHIR requests
+
+[CoreAncestry](proofs/NativeWorkCoreAncestry.lean) connects skip pointers,
+predecessors, active-tip changes and accepted-branch lookups to the index
+rows selected by the settlement model. The startup path starts with an
+empty store. Its ancestry check distinguishes a verified witness at
+this occurrence from an earlier verification and from an authenticated
+omission. Restart and persisted state preserve these distinctions.
+An applied pair alone does not imply finalized settlement. The physical
+index, store history, authenticated observations, live and catch-up
+admission and independent finality readback remain external.
+
+[WhirVisits](proofs/NativeWorkWhirVisits.lean) derives the four registered
+folds with their ten-word addresses and 31-word read frames. Earlier
+full visits supply their cached reply to the wrong-claim equation.
+When the possible exceptional tuples fixed before the first answer
+fit the union of at most 1,458 entries, the first-visit allowance
+also covers the internal reuse. Otherwise the joint accounting keeps
+the remaining histories disjoint from the paid tables. The selected
+posting still has to agree with the causal one. External and earlier
+full visits, unaccounted tuples and unsupported histories still require
+coverage and numerical bounds.
+
 [InputHex](proofs/NativeWorkInputHex.lean) checks the default input
 format after the CLI reads and trims the file. Each eight-byte group
 represents a hexadecimal word. The guest receives its four bytes in
