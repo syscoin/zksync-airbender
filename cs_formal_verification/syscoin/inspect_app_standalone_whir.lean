@@ -337,6 +337,18 @@ def main (args : List String) : IO Unit := do
       g.rest.calls == calls.drop 4788 && g.rest.reads == reads.drop 559 &&
       g.rest.actions == actions.drop 16944 do
     throw (IO.userError "GKR projection or suffix")
+  let front := fun np nc nr na => App.DenseWhir.front v e xs (tape.take np)
+    (calls.take nc) (reads.take nr) (actions.take na)
+  let some tight := front 9294 4788 559 16944
+    | throw (IO.userError "GKR exact prefixes")
+  unless encode tight.layer == encode reconstructed && tight.rest.pos == 9294 &&
+      tight.rest.prior == 50 && tight.rest.tape.isEmpty && tight.rest.calls.isEmpty &&
+      tight.rest.reads.isEmpty && tight.rest.actions.isEmpty do
+    throw (IO.userError "GKR exact cut left residual input")
+  if (front 9293 4788 559 16944).isSome || (front 9294 4787 559 16944).isSome ||
+      (front 9294 4788 558 16944).isSome || (front 9294 4788 559 16943).isSome then
+    throw (IO.userError "GKR accepted a truncated prefix")
+  IO.println "PASS exact GKR prefixes, empty remainders and four independent one-word truncations"
   let marker : Words := [13,17,19,23,29,31,37]
   let some shifted := App.DenseWhir.front v e xs (tape.take 9294 ++ marker.take 1)
       (calls.take 4788 ++ marker.take 2) (reads.take 559 ++ marker.take 3)

@@ -3123,6 +3123,45 @@
     "inverse",
     "selected"
   ],
+  "NativeWorkAppDenseGenConnect": [
+    "first",
+    "registered",
+    "whole"
+  ],
+  "NativeWorkAppDenseGenIssued": [
+    "transfer"
+  ],
+  "NativeWorkAppDenseGenPass": [
+    "chain",
+    "one",
+    "triple"
+  ],
+  "NativeWorkAppDenseGenPoints": [
+    "cons",
+    "product",
+    "standard"
+  ],
+  "NativeWorkAppDenseGenResult": [
+    "body_ok",
+    "projected",
+    "received"
+  ],
+  "NativeWorkAppDenseGenReturn": [
+    "zeros",
+    "extract",
+    "complete"
+  ],
+  "NativeWorkAppDenseGenSegment": [
+    "single",
+    "join",
+    "products",
+    "plan"
+  ],
+  "NativeWorkAppDenseGenStage": [
+    "projected",
+    "paired",
+    "ordinary"
+  ],
   "NativeWorkAppDenseGkr": [
     "absorb_width",
     "layer_width",

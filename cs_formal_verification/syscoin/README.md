@@ -1579,6 +1579,44 @@ remain outside this exponent. The prefix proof describes deterministic
 replay with a fixed tape. It does not prove that the producer constructs
 the same early messages without later answers across all tables.
 
+#### Deriving the generated GKR layer
+
+[DenseGenReturn.complete](proofs/NativeWorkAppDenseGenReturn.lean)
+proves that the concrete modeled producer writes a zero header nonce
+and that the 9,294 words it emits reconstruct the entire layer it
+returns. This holds whenever the registered job returns a ready layer,
+the top words pass validation and the header has length 138. No
+successful verifier execution is needed to derive this equality.
+
+The proof follows both coefficient producers, the ordinary draws
+at all twenty product splits and the three standard layers with
+4, 8 and 34 outputs. `DenseGenPoints` reconstructs each draw from
+its 24 words. `DenseGenStage` identifies the payload and result.
+`DenseGenSegment` preserves arbitrary following layers and proof words.
+`DenseGenPass` excludes the stopped cases when the final output is ready.
+`DenseGenConnect` joins both schedules to the initial frame.
+
+[DenseGenResult.body_ok](proofs/NativeWorkAppDenseGenResult.lean)
+therefore discharges `matchesBody` below for the modeled concrete
+job. [DenseGenIssued.transfer](proofs/NativeWorkAppDenseGenIssued.lean)
+recovers the worker results and payload from a returned packet.
+For each successful replay with the generated proof prefix, the
+received GKR layer, header nonce and residual proof agree. This
+part uses no equality assumption on the auxiliary tapes. The first
+correction transfer still requires `streams`, including the request,
+read and action comparisons.
+
+The [inspector](inspect_app_standalone_whir.lean) also replays just
+the four exact GKR prefixes and requires empty remainders. It removes
+the last word from each prefix separately and requires all four
+truncated inputs to fail. Three recordings of one input exercise
+these checks. No general production trace or Rust equivalence follows.
+
+This is a concrete-oracle functional result for one job. Arbitrary
+submissions, other jobs, protocol error coverage, numerical exception
+rates, fixed-hash comparison and deployment correspondence remain open.
+No cryptographic parameters or modeled budgets change.
+
 #### First correction inside a received replay
 
 [DensePrefixProject.reconstruct](proofs/NativeWorkAppDensePrefixProject.lean)
