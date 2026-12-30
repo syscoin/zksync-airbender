@@ -4583,6 +4583,21 @@ affordability without proving coverage. The direct control case requires
 the specified engine binding. No deployment population or production
 certificate is supplied here.
 
+[RegisteredPrior](proofs/NativeWorkAppDenseRegisteredPrior.lean)
+checks the transition from the fifth search to the sixth launch. Under
+the stated owner layout conditions, a generated wire longer than 9,452
+words identifies an issued packet. The comparison ties 18 coefficients
+to the registered action, tape suffix and worker input. It keeps the
+following checks separate.
+
+- The recorded owner and prefix must match the generated source.
+- The arbiter must authorize the observed interleaving.
+- The generated coefficients must agree with the received message.
+- Transferring the contest bill requires equal ordered addresses.
+
+Standalone replay does not establish these conditions. Rejected paths
+and the ledger of the physical caller retain their original semantics.
+
 [GuestCoverage](proofs/NativeWorkGuestCoverage.lean) supplies the
 guest premise of `LocalPrices.receipt_140` for each selected class covered
 by a successful cycle check. The image, text, raw tape, original scan limit
