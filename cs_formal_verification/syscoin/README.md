@@ -4944,6 +4944,49 @@ execution obligation explicit. The status projection does not discharge
 those obligations, a concrete transcript reduction, or the correspondence
 between the compiled code and the model. It changes no security budget.
 
+#### From a Core return to the 138-bit target
+
+[CoreDescent](proofs/NativeWorkCoreDescent.lean) uses the same production
+profile model and a registered guest program. Its conclusion addresses a
+specific question. If a receipt verifies for this batch, is there **some**
+input tape on which the guest returns this statement within the budget?
+It does not recover the prover's original tape or establish the history of
+a submitted transaction.
+
+* `descend` follows one child occurrence at a time. A successful terminal
+  call leaves at most nine inner programs. The incoming image is the one
+  supplied by the parent. An inner stop names the depth, occurrence and
+  missing opening or unequal images with the same digest at that edge.
+  The argument needs no comparison between unrelated images.
+* `reduction` starts from the modeled three-state Core check. Given
+  the program inventory, layout and exit code, it yields an independent
+  replay witness or an explicit `Outstanding` case. These cover a mismatch
+  between the two payloads under the receipt digest, a disagreement with
+  the registered terminal image, a missing attached occurrence, an inner
+  stop, and a checked application without the intervening guest execution.
+  The supplied projection and origin relation must describe the actual
+  occurrences for the classification to have operational meaning.
+* `receipt_138` counts accepted statements without such an execution in
+  a nonempty finite population. For each of the 4,095 component slots and
+  ten program slots it requires a bound on the entire assigned event.
+  The events can overlap. Rejections remain in the population. The proof
+  also requires a bound on every outstanding case outside those events.
+
+The [no-lookup-credit subtotal](LOOKUP_BUDGET.md#sensitivity-to-work-assumptions)
+uses 2,136,295,024,442,506,193,850 units of 2⁻²⁰⁹. The target permits
+2⁷¹ units. `allocation` leaves 224,888,216,992,316,412,998 units for the
+combined remainder, about 9.5244% of the target. This preserves the
+19-bit memory work assumption and existing WHIR terms. It does not
+establish that the remaining events fit.
+
+For a production claim the event bounds must cover the complete choice
+and retry process for the specified experiment. Counting submitted
+components supplies no such evidence. The proof requires a justified
+connection from the implementation to the model, including the actual
+GKR and WHIR checks, digest and transcript assumptions, inner openings
+and guest semantics. Any additional transfer cost must also fit the
+overall allowance. This is a conditional classical statement.
+
 #### Historical Core boundary control
 
 [inspect_core_pin.rs](inspect_core_pin.rs) is a test suffix for the

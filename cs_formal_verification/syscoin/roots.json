@@ -8712,6 +8712,17 @@
     "occurrence",
     "pending_ancestor"
   ],
+  "NativeWorkCoreDescent": [
+    "emits",
+    "descend",
+    "binding",
+    "carried_app",
+    "reduction",
+    "covered",
+    "slot_union",
+    "allocation",
+    "receipt_138"
+  ],
   "NativeWorkCoreOmission": [
     "Out",
     "Tx",

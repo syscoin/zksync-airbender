@@ -204,7 +204,7 @@ theorem accepted_trace {path : ThreadPath} {w carrier : Buf}
       tr.answer.statement = (child s.h).statement ∧
       V33.Pinned.imageHash (image s.xs) = (child s.h).digest ∧
       tr.answer.digest = V33.Pinned.imageHash
-        (NativeChain.record (prev (r-1)) (image s.xs) (program V33.Pinned.digest s.h)) := by
+        (NativeChain.record (prev (r-1)) (image s.xs) (RetainedEpilogue.program V33.Pinned.digest s.h)) := by
   obtain ⟨joined,tr,src⟩ := (CoreResult.checked_iff _ _ _).mp ((valid_iff _ _ _).mp pass)
   have normal := FinalImage.to_checked src
   obtain ⟨s,r,n,k,matched,ev,_,profile,prior,total,lt,cap,carry,incoming,outgoing,_⟩ :=
