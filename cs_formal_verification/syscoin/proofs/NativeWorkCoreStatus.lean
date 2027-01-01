@@ -124,7 +124,9 @@ theorem propagate (carrier : Buf) (r : Reply) :
   cases r with
   | valid bytes =>
     unfold compareCarrier
-    split <;> simp [Reply.status]
+    split
+    · exact Iff.rfl
+    · constructor <;> intro h <;> cases h
   | invalid => exact Iff.rfl
   | unavailable => exact Iff.rfl
 
