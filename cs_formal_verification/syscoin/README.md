@@ -4909,6 +4909,41 @@ file comparisons only. Reproducing the 21-bit nonce 1,960,841 does not
 reproduce the worker interleaving. The preselected first policy still
 disagrees at tick 7,829 (expected worker 0, observed worker 1).
 
+#### Core status and exact guest replay
+
+[NativeWorkCoreStatus](proofs/NativeWorkCoreStatus.lean) models the returning
+[worker](https://github.com/syscoin/syscoin/blob/e154b0dbc70b667fcd52fef3f56534f96e001f61/src/native/src/lib.rs#L6-L83)
+and [receipt check](https://github.com/syscoin/syscoin/blob/e154b0dbc70b667fcd52fef3f56534f96e001f61/src/native/proof.h#L16-L25).
+It uses the direct Ext6 profile with a counted NC4 proof. This section
+concerns supplied sidecars. It does not model missing historical data.
+
+* `unavailable_iff` isolates worker creation failure after preflight.
+  `buffer` preserves the initial buffer on both non-success paths.
+  `release_iff` connects the three-way status to the fixed Lean reader
+  for every input and carrier. A successful Rust return still needs
+  the caller's receipt comparison.
+* `accepted_trace` uses that one accepted wire to recover the 64 bytes,
+  an exhausted NC4 expansion, both component walks and the memory message
+  in both encodings. It relates the child's statement and image to the
+  terminal answer. The new calls add one to six components to the inherited
+  count. The total is at most 4,095 and the program count at most ten.
+* `checkReplay` is a separate offline cross-check. It takes a proof,
+  guest image, text, cycle bound, raw input tape and batch. It compares
+  the entire key and statement returned by the modeled worker and runs
+  the independent [guest interpreter](proofs/NativeWorkGuestRun.lean).
+  `replay_iff` ties this test to a checked receipt for that key and
+  statement and an execution on that same tape. It needs no hash
+  injectivity premise. `replay_accepts` gives the direction from a
+  successful cross-check to native acceptance.
+
+Core does not run the offline guest check. A general soundness argument
+must still derive the inner witnesses from recursive verification or
+bound the cases where that derivation fails. The [settlement model](proofs/NativeSettlement.lean)
+keeps child selection, opening evidence, image binding and the guest
+execution obligation explicit. The status projection does not discharge
+those obligations, a concrete transcript reduction, or the correspondence
+between the compiled code and the model. It changes no security budget.
+
 #### Historical Core boundary control
 
 [inspect_core_pin.rs](inspect_core_pin.rs) is a test suffix for the

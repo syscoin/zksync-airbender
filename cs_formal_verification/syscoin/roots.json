@@ -9092,6 +9092,22 @@
     "required_step",
     "omitted"
   ],
+  "NativeWorkCoreStatus": [
+    "fromWorker_output",
+    "outputs",
+    "buffer",
+    "fromWorker_available",
+    "unavailable",
+    "propagate",
+    "unavailable_iff",
+    "comparison",
+    "valid_iff",
+    "release_iff",
+    "payload_of_trace",
+    "accepted_trace",
+    "replay_iff",
+    "replay_accepts"
+  ],
   "NativeWorkCounters": [
     "tally_append",
     "reconcile_iff",
