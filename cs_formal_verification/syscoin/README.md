@@ -4987,6 +4987,34 @@ GKR and WHIR checks, digest and transcript assumptions, inner openings
 and guest semantics. Any additional transfer cost must also fit the
 overall allowance. This is a conditional classical statement.
 
+#### Applying the measured ledger to native returns
+
+[CoreMeasured](proofs/NativeWorkCoreMeasured.lean) starts with the existing
+[bounded caller](proofs/NativeWorkBudgetProjection.lean) and an independently
+supplied Core trial for each point. It keeps the whole population,
+including rejections and local worker failures.
+
+1. `replay_bytes` recovers the selected key and statement and the 64 worker
+   bytes from a successful recorded replay. `matched_iff` relates that
+   replay to a returning worker for the exact batch and NC4 wire.
+2. `sameBatch_iff` compares the full input preimage and output encoding.
+   This test does not rely on an equality of digests to identify batches.
+3. `flag_iff` identifies accepted trials with neither matching history nor
+   an independent replay on the selected guest tape. A failed guest replay
+   leaves that trial in the count. It cannot by itself prove an invalid
+   statement. `count` adds these trials to the existing ledger loss.
+4. `native_138` uses the **scheduled** 140-bit estimate from
+   `BudgetProjection.admitted_140`. If the additional flagged fraction is
+   at most 3 × 2⁻¹⁴⁰, the combined fraction is at most 2⁻¹³⁸.
+   Both terms use the same denominator. No independence assumption enters.
+
+This route requires the existing joined-caller and local evidence, the
+public budget bound and a bound on the flagged population. The measured
+model explicitly prices at most 54 Unified positions and retains other
+costs in its residual. A finite set of successful test runs cannot supply
+the required distribution. This allowance is exclusive to this route.
+It cannot be added to the 9.5244% remainder in the full-cap calculation.
+
 #### Historical Core boundary control
 
 [inspect_core_pin.rs](inspect_core_pin.rs) is a test suffix for the

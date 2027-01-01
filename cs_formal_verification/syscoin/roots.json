@@ -8723,6 +8723,18 @@
     "allocation",
     "receipt_138"
   ],
+  "NativeWorkCoreMeasured": [
+    "replay_bytes",
+    "matched_iff",
+    "no_independent",
+    "recorded_iff",
+    "sameBatch_iff",
+    "flag_iff",
+    "split_loss",
+    "count",
+    "measured",
+    "native_138"
+  ],
   "NativeWorkCoreOmission": [
     "Out",
     "Tx",
