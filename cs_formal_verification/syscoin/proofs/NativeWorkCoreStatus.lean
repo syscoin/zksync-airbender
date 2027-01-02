@@ -123,9 +123,8 @@ theorem propagate (carrier : Buf) (r : Reply) :
     compareCarrier carrier r = .unavailable ↔ r.status = .unavailable := by
   cases r with
   | valid bytes =>
-    by_cases h : carrier.drop 1 = List.ofFn (keccak bytes)
-    · simp [compareCarrier,Reply.status,h]
-    · simp [compareCarrier,Reply.status,h]
+    simp only [compareCarrier, Reply.status]
+    split <;> exact iff_of_false (by intro h; cases h) (by intro h; cases h)
   | invalid => exact Iff.rfl
   | unavailable => exact Iff.rfl
 
