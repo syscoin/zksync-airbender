@@ -26,10 +26,18 @@
 
 mod artifact;
 mod guests;
+#[cfg(feature = "pow_audit")]
+pub mod work_dispatch;
+#[cfg(feature = "pow_audit")]
+pub mod work_history;
+#[cfg(feature = "pow_audit")]
+pub mod work_schedule;
 pub use artifact::{ProofArtifact, ARTIFACT_SCHEMA_VERSION};
 use guests::{fsv_input, FsvPrograms};
 pub use program_prover::{deserialize_from_file, serialize_to_file};
 pub use prover::definitions::SoundnessMode;
+#[cfg(feature = "pow_audit")]
+use prover::transcript::pow::{audit, chain as work};
 
 use clap::ValueEnum;
 use execution_prover::{BinaryHandle, ProofProfile};
@@ -351,6 +359,8 @@ fn handle_key(kind: ExecutionKind, machine: MachineType, bin: &[u32], text: &[u3
 struct RegisteredBinary {
     handle: BinaryHandle,
     role: String,
+    #[cfg(feature = "pow_audit")]
+    input: work_dispatch::Registration,
 }
 
 struct PipelineBackend<B: execution_prover::backend::ExecutionBackend> {
@@ -414,6 +424,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
         let handles =
             self.prover
                 .add_binary_variants(bin.to_vec(), text.to_vec(), &kinds, cycles_bound);
+        // Share the unpadded registration buffers across variants. The audit
+        // must compare the selected handle's own inputs at dispatch.
+        #[cfg(feature = "pow_audit")]
+        let images = (
+            std::sync::Arc::<[u32]>::from(bin),
+            std::sync::Arc::<[u32]>::from(text),
+        );
         for (&(kind, machine, _, role), handle) in variants.iter().zip(handles) {
             log::info!("registered {role} with key {handle:?}");
             assert!(
@@ -423,6 +440,13 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
                         RegisteredBinary {
                             handle,
                             role: role.to_owned(),
+                            #[cfg(feature = "pow_audit")]
+                            input: work_dispatch::Registration {
+                                kind,
+                                machine,
+                                bin: images.0.clone(),
+                                text: images.1.clone(),
+                            },
                         },
                     )
                     .is_none(),
@@ -432,6 +456,8 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
     }
 
     fn prove(&mut self, request: ProveRequest<'_>) -> (ProgramProof, Setups) {
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::begin(&request);
         let ProveRequest {
             batch_id,
             bin,
@@ -452,14 +478,27 @@ impl<B: execution_prover::backend::ExecutionBackend> ProveBackend for PipelineBa
             "producing proof for {} with key {handle:?}",
             registered.role
         );
-        let result = self.prover.commit_memory_and_prove(
+        let source = FlatResponsesSource::new_with_reads(nd_words);
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::consume(
             batch_id,
-            &handle,
-            FlatResponsesSource::new_with_reads(nd_words),
+            handle.audit_index(),
+            &registered.input,
             profile,
+            &source,
         );
+        let result = self
+            .prover
+            .commit_memory_and_prove(batch_id, &handle, source, profile);
         let artifacts = self.prover.program_artifacts(&handle, profile);
         let (proof, setups) = program_prover::assemble_program_proof(&artifacts, result);
+        #[cfg(feature = "pow_audit")]
+        work_dispatch::finish(&proof, &setups, || {
+            (
+                proof.riscv_proofs.values().map(Vec::len).sum(),
+                proof.delegation_proofs.values().map(Vec::len).sum(),
+            )
+        });
         (proof, setups)
     }
 
@@ -888,6 +927,8 @@ fn advance_standard_stages(
         let guest = fsv.get(FsvProgram::UnrolledBaseLayer, SetupMachine::UnrolledReduced);
         let nd_words = fsv_input(guest, &state.setups, &state.proof);
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::Unrolled);
         let (mut new_proof, new_setups) = backend.prove(ProveRequest {
             batch_id,
             bin: guest.bin(),
@@ -897,10 +938,14 @@ fn advance_standard_stages(
             nd_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&new_proof, true);
         state.timings.unrolled_recursion_ms.push(elapsed_ms(start));
         new_proof.set_recursion_chain(&state.chain);
 
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, end_params);
         record_chain_layer(&mut state.chain, SetupMachine::UnrolledReduced, &end_params)
             .unwrap_or_else(|error| panic!("unrolled recursion layer: {error}"));
         state.chain_end_params.push(end_params);
@@ -922,6 +967,8 @@ fn advance_standard_stages(
     let bridge = fsv.get(FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified);
     let nd_words = fsv_input(bridge, &state.setups, &state.proof);
     let start = Instant::now();
+    #[cfg(feature = "pow_audit")]
+    work::begin(work::Stage::Bridge);
     let (mut bridge_proof, bridge_setups) = backend.prove(ProveRequest {
         batch_id,
         bin: bridge.bin(),
@@ -931,9 +978,13 @@ fn advance_standard_stages(
         nd_words,
         profile: ProofProfile::Standard,
     });
+    #[cfg(feature = "pow_audit")]
+    record_work(&bridge_proof, true);
     state.timings.unified_recursion_ms.push(elapsed_ms(start));
     bridge_proof.set_recursion_chain(&state.chain);
     let bridge_end_params = compute_end_params(&bridge_setups, bridge_proof.final_pc);
+    #[cfg(feature = "pow_audit")]
+    work_history::finish(batch_id, bridge_end_params);
     record_chain_layer(&mut state.chain, SetupMachine::Unified, &bridge_end_params)
         .unwrap_or_else(|error| panic!("bridge layer: {error}"));
     state.chain_end_params.push(bridge_end_params);
@@ -952,6 +1003,8 @@ fn advance_standard_stages(
     loop {
         let nd_words = fsv_input(final_guest, &setups, &proof);
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::Loop(rounds));
         let (mut new_proof, new_setups) = backend.prove(ProveRequest {
             batch_id,
             bin: final_guest.bin(),
@@ -961,9 +1014,13 @@ fn advance_standard_stages(
             nd_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&new_proof, true);
         state.timings.unified_recursion_ms.push(elapsed_ms(start));
         new_proof.set_recursion_chain(&state.chain);
         let end_params = compute_end_params(&new_setups, new_proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, end_params);
         record_chain_layer(&mut state.chain, SetupMachine::Unified, &end_params)
             .unwrap_or_else(|error| panic!("unified recursion round {rounds}: {error}"));
         // The history lists repeated rounds of the final program once; the chain counts them.
@@ -1014,6 +1071,38 @@ fn advance_standard_stages(
 // ==============================================================================
 // ProgramProver — the CLI-facing driver
 // ==============================================================================
+
+#[cfg(feature = "pow_audit")]
+fn record_work(proof: &ProgramProof, recursive: bool) {
+    use full_statement_verifier::native_count::Count;
+    use work::Family;
+    // Read the inherited counters before attaching the chain preimage.
+    work_history::dispatched(|| recursive.then(|| proof.recursion_chain_state()));
+    work::finish(|| {
+        let mut lookups = Vec::new();
+        for (&id, proofs) in &proof.riscv_proofs {
+            for (n, p) in proofs.iter().enumerate() {
+                lookups.push(((Family::Machine(id), n), p.lookup_challenges_pow_nonce));
+            }
+        }
+        for (n, p) in proof.inits_and_teardown_proofs.iter().enumerate() {
+            lookups.push(((Family::Standalone, n), p.lookup_challenges_pow_nonce));
+        }
+        for (&id, proofs) in &proof.delegation_proofs {
+            for (n, p) in proofs.iter().enumerate() {
+                lookups.push(((Family::Delegation(id), n), p.lookup_challenges_pow_nonce));
+            }
+        }
+        work::Proof {
+            memory: proof.pow_challenge,
+            lookups,
+            inherited: recursive.then(|| {
+                let (state, components) = Count::decode(proof.recursion_chain_state());
+                (Count::programs(state) as usize, components as usize)
+            }),
+        }
+    });
+}
 
 enum BackendImpl {
     Cpu(PipelineBackend<cpu_execution_prover::CpuBackend>),
@@ -1186,6 +1275,307 @@ impl ProgramProver {
         )
     }
 
+    /// Prove and verify one fresh CPU chain inside a single isolated capture.
+    /// Return the artifact only if every program and lookup is accounted for.
+    /// Start with no outstanding work. Separate runs need separate accounting.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_checked(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Attempts), String> {
+        self.prove_words_with_inventory(batch_id, input_words, max_events, quota)
+            .map(|(artifact, inventory)| (artifact, inventory.attempts))
+    }
+
+    /// Like [Self::prove_words_checked], preserving the reconciled counters
+    /// and launch order from that exact capture. Keep worker data private.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_inventory(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Inventory), String> {
+        if !matches!(self.backend, BackendImpl::Cpu(_)) {
+            return Err("the work audit requires the CPU backend".into());
+        }
+        self.config.validate()?;
+        let (result, log) = audit::capture(max_events, || {
+            let artifact = self.prove_words(batch_id, input_words)?;
+            self.verify(&artifact)?;
+            Ok::<_, String>(artifact)
+        })
+        .map_err(|e| format!("CPU work capture failed: {e:?}"))?;
+        let artifact = result?;
+        let inventory = log
+            .checked_inventory(quota)
+            .map_err(|e| format!("CPU work inventory failed: {e:?}"))?;
+        work_schedule::check_widths(&inventory.searches)?;
+        Ok((artifact, inventory))
+    }
+
+    /// Preserve the distinct trusted and artifact arrays, and the actual
+    /// LE32 parameters of every FF09 launch before collapsing loop repeats.
+    /// Use only inside a fresh single-use work reservation.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_history(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, audit::Inventory, work_history::History), String> {
+        work_history::capture(batch_id, || {
+            self.prove_words_with_inventory(batch_id, input_words, max_events, quota)
+        })
+    }
+
+    /// Full, private alternative to the inventory-only CPU audit.
+    /// Use in an isolated process under a fresh single-use reservation.
+    /// Limits bound storage. A truncated observation fails the entire capture.
+    /// The returned observations still require transcript and draw replay.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_probes(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        max_events: usize,
+        max_probes: usize,
+        max_reads: usize,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, work_history::Trace), String> {
+        self.prove_recorded(
+            batch_id,
+            input_words,
+            [max_events, max_probes, max_reads],
+            None,
+            None,
+            quota,
+        )
+        .map(|(artifact, trace, _)| (artifact, trace))
+    }
+
+    /// Record direct digest views, commitments and advances on the same
+    /// verifier thread as the work and draw records. Keep both logs private.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_transcript(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+    ) -> Result<(ProofArtifact, work_history::Trace, audit::TranscriptLog), String> {
+        let (artifact, trace, steps) = self.prove_recorded(
+            batch_id,
+            input_words,
+            [limits.events, limits.probes, limits.reads],
+            Some(limits.step_words),
+            None,
+            quota,
+        )?;
+        let log = steps
+            .filter(|s| !s.words().is_empty())
+            .ok_or("missing CPU transcript")?;
+        Ok((artifact, trace, log))
+    }
+
+    /// Keep private program images and tapes as submitted to the CPU, in
+    /// addition to the complete transcript capture. The storage limit counts
+    /// u32 words across the requests, returned caps and exit rows, including repeats.
+    /// Use a fresh reservation, just as for the other in-memory audit methods.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_dispatches(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+    ) -> Result<work_dispatch::Evidence, String> {
+        self.record_dispatches(batch_id, input_words, limits, quota, max_words, None)
+    }
+
+    /// Capture the producer's private memory commitments under a separate
+    /// word limit. Includes cap material and registers. Use an isolated
+    /// process with a fresh reservation. Call registrations() on the
+    /// returned trace's probe log to borrow the owner records.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_registrations(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+        owner_words: usize,
+    ) -> Result<work_dispatch::Evidence, String> {
+        self.record_dispatches(
+            batch_id,
+            input_words,
+            limits,
+            quota,
+            max_words,
+            Some(owner_words),
+        )
+    }
+
+    /// Stream the private memory tape for the two supported families
+    /// under the same registration as each CPU request. Discard all
+    /// streamed data on any error. Use a fresh isolated process.
+    #[cfg(feature = "pow_audit")]
+    pub fn prove_words_with_deliveries(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        [max_words, owner_words]: [usize; 2],
+        handler: impl for<'a> Fn(
+                cpu_execution_prover::memory_export::Layout,
+                cpu_execution_prover::memory_export::Part<'a>,
+            ) -> bool
+            + Send
+            + Sync
+            + 'static,
+    ) -> Result<
+        (
+            work_dispatch::Evidence,
+            Vec<execution_prover::delivery::Row>,
+        ),
+        String,
+    > {
+        let (proof, deliveries) = execution_prover::delivery::capture(quota, handler, || {
+            self.prove_words_with_registrations(
+                batch_id,
+                input_words,
+                limits,
+                quota,
+                max_words,
+                owner_words,
+            )
+        })
+        .map_err(|_| "incomplete CPU memory delivery")?;
+        let evidence = proof?;
+        let rows = deliveries
+            .checked(evidence.trace.probes.log())
+            .ok_or("foreign or incomplete CPU registrations")?;
+        Ok((evidence, rows))
+    }
+
+    #[cfg(feature = "pow_audit")]
+    fn record_dispatches(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        limits: work_history::Limits,
+        quota: audit::Quota,
+        max_words: usize,
+        owner_words: Option<usize>,
+    ) -> Result<work_dispatch::Evidence, String> {
+        let ((artifact, trace, steps), calls) =
+            work_dispatch::capture(batch_id, quota.programs, max_words, || {
+                let result = if let Some(owner_limit) = owner_words {
+                    let (artifact, trace, steps) = self.prove_recorded(
+                        batch_id,
+                        input_words,
+                        [limits.events, limits.probes, limits.reads],
+                        Some(limits.step_words),
+                        Some(owner_limit),
+                        quota,
+                    )?;
+                    (
+                        artifact,
+                        trace,
+                        steps
+                            .filter(|s| !s.words().is_empty())
+                            .ok_or("missing CPU transcript")?,
+                    )
+                } else {
+                    self.prove_words_with_transcript(batch_id, input_words, limits, quota)?
+                };
+                let frames = result.1.history.frames.len();
+                Ok((result, frames))
+            })?;
+        work_dispatch::check_artifact(&calls, &artifact)?;
+        if owner_words.is_some() {
+            work_dispatch::check_owners(&calls, &trace)?;
+        }
+        Ok(work_dispatch::Evidence {
+            config: self.config.clone(),
+            artifact,
+            trace,
+            steps,
+            calls,
+        })
+    }
+
+    #[cfg(feature = "pow_audit")]
+    fn prove_recorded(
+        &mut self,
+        batch_id: u64,
+        input_words: Vec<u32>,
+        [max_events, max_probes, max_reads]: [usize; 3],
+        words: Option<usize>,
+        owner_words: Option<usize>,
+        quota: audit::Quota,
+    ) -> Result<
+        (
+            ProofArtifact,
+            work_history::Trace,
+            Option<audit::TranscriptLog>,
+        ),
+        String,
+    > {
+        if !matches!(self.backend, BackendImpl::Cpu(_)) {
+            return Err("the work audit requires the CPU backend".into());
+        }
+        self.config.validate()?;
+        let ((artifact, probes, reader, steps), inventory, history) =
+            work_history::capture(batch_id, || {
+                let (result, probes) = audit::capture_probes(max_events, max_probes, || {
+                    if let Some(limit) = owner_words {
+                        audit::owners::enable(limit)
+                            .map_err(|_| "cannot start commitment recorder".to_owned())?;
+                    }
+                    let artifact = self.prove_words(batch_id, input_words)?;
+                    let verify = || self.verify(&artifact);
+                    let (output, reader, steps) = match words {
+                        Some(limit) => audit::capture_transcript(max_reads, limit, verify)
+                            .map(|(o, r, log)| (o, r, Some(log))),
+                        None => audit::capture_reader(max_reads, verify).map(|(o, r)| (o, r, None)),
+                    }
+                    .map_err(|e| format!("CPU verifier capture failed: {e:?}"))?;
+                    output?;
+                    Ok::<_, String>((artifact, reader, steps))
+                })
+                .map_err(|e| format!("CPU probe capture failed: {e:?}"))?;
+                let (artifact, reader, steps) = result?;
+                let inventory = probes
+                    .log()
+                    .checked_inventory(quota)
+                    .map_err(|e| format!("CPU work inventory failed: {e:?}"))?;
+                work_schedule::check_widths(&inventory.searches)?;
+                probes
+                    .check_verifier_work(&reader)
+                    .map_err(|e| format!("CPU verifier work mismatch: {e:?}"))?;
+                Ok(((artifact, probes, reader, steps), inventory))
+            })?;
+        Ok((
+            artifact,
+            work_history::Trace {
+                history,
+                inventory,
+                probes,
+                reader,
+            },
+            steps,
+        ))
+    }
+
     /// Prove `input_words` from the base layer to the configured target.
     pub fn prove_words(
         &mut self,
@@ -1194,6 +1584,8 @@ impl ProgramProver {
     ) -> Result<ProofArtifact, String> {
         // Base layer: the user program, unrolled, full-unsigned ISA.
         let start = Instant::now();
+        #[cfg(feature = "pow_audit")]
+        work::begin(work::Stage::App);
         let (proof, setups) = self.backend.as_dyn().prove(ProveRequest {
             batch_id,
             bin: &self.program.bin_u32,
@@ -1203,6 +1595,8 @@ impl ProgramProver {
             nd_words: input_words,
             profile: ProofProfile::Standard,
         });
+        #[cfg(feature = "pow_audit")]
+        record_work(&proof, false);
         let base_ms = elapsed_ms(start);
         let program_cycles = proof.executed_cycles();
         validate_base_exit_pc(
@@ -1214,6 +1608,8 @@ impl ProgramProver {
         log::info!("base layer proved ({program_cycles} cycles)");
 
         let base_end_params = compute_end_params(&setups, proof.final_pc);
+        #[cfg(feature = "pow_audit")]
+        work_history::finish(batch_id, base_end_params);
         let state = RecursionState {
             stage: ProofTarget::Base,
             l1: None,
@@ -1707,9 +2103,18 @@ fn verify_against_chain(
     .map_err(|error| format!("NativeVerificationFailed: {error}"))?;
     let (expected_digest, expected_state) = expected_chain.record();
     ensure_recursion_chain_binds_program(&output, &expected_digest)?;
+    #[cfg(feature = "pow_audit")]
+    let tagged_meter = chain_state;
     let (chain_state, components) =
         full_statement_verifier::native_count::Count::decode(chain_state);
     ensure_recursion_chain_state(&artifact.chain, expected_state, chain_state)?;
+    #[cfg(feature = "pow_audit")]
+    work::verified(
+        full_statement_verifier::native_count::Count::programs(chain_state) as usize,
+        components as usize,
+    );
+    #[cfg(feature = "pow_audit")]
+    work_history::verified(artifact, expected, chain_state, tagged_meter);
     log::info!(
         "NC1 components={components} programs={}",
         full_statement_verifier::native_count::Count::programs(chain_state)

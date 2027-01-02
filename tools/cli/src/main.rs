@@ -1,4 +1,6 @@
 mod native_export;
+#[cfg(feature = "pow_audit")]
+mod work_audit;
 
 use base64::Engine;
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
@@ -156,6 +158,11 @@ enum Commands {
         output_dir: String,
         #[arg(long, default_value = "proof.json")]
         output_file: String,
+        /// Consume one preassigned CPU audit directory (54 components, five programs).
+        /// Writes proof.json and work.json under ff09-attempt/complete. Never retry.
+        #[cfg(feature = "pow_audit")]
+        #[arg(long, conflicts_with_all = ["output_dir", "output_file"])]
+        ff09_audit_dir: Option<std::path::PathBuf>,
         #[arg(long, value_enum, default_value = "recursion-unified")]
         target: ProofTarget,
         #[arg(long, value_enum)]
@@ -485,6 +492,8 @@ fn run_cli() {
             input,
             output_dir,
             output_file,
+            #[cfg(feature = "pow_audit")]
+            ff09_audit_dir,
             target,
             backend,
             batch_id,
@@ -497,6 +506,12 @@ fn run_cli() {
             let input_words = fetch_input_data(&input)
                 .expect("Failed to fetch input")
                 .unwrap_or_default();
+            #[cfg(feature = "pow_audit")]
+            if let Some(dir) = ff09_audit_dir {
+                work_audit::prove(&dir, source, prover_config, batch_id, input_words)
+                    .unwrap_or_else(|e| panic!("Audited proving failed: {e}"));
+                return;
+            }
             let mut prover = ProgramProver::new(source, prover_config)
                 .unwrap_or_else(|e| panic!("Failed to create prover: {}", e));
             let artifact = prover

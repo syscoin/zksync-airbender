@@ -52,6 +52,38 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
     let config = precomputations.config(profile);
     let storage = whir_storage(profile, config);
     let twiddles = jobs.twiddles(1usize << config.whir_message_size_log2(), worker);
+    #[cfg(feature = "pow_audit")]
+    let _origin = {
+        use crate::memory_export::{bind, Family, Job};
+        let family = match circuit_type {
+            CircuitType::Unrolled(UnrolledCircuitType::Unified) => Some(Family::Unified),
+            CircuitType::Delegation(DelegationCircuitType::Blake2WithCompression) => {
+                Some(Family::Blake2WithCompression)
+            }
+            _ => None,
+        };
+        if family.is_some() {
+            let layout = &precomputations.compiled_circuit().memory_layout;
+            execution_prover::delivery::compiled(execution_prover::delivery::Geometry {
+                rows: precomputations.trace_len,
+                circuit_rows: precomputations.compiled_circuit().trace_len,
+                width: layout.total_width,
+                ram: layout.ram_access_sets.len(),
+                sets: layout.teardown_sets.len(),
+                lde: config.lde_factor(),
+                cap_size: config.cap_size,
+                separate: config.commitment_mode != CommitmentMode::MergedMemoryAndWitness,
+            });
+        }
+        bind(family.map(|family| Job {
+            batch: batch_id,
+            sequence: sequence_id,
+            family,
+        }))
+    };
+    #[cfg(all(test, feature = "delivery-test"))]
+    let comparison =
+        super::full_replay::start(batch_id, circuit_type, sequence_id, &precomputations);
     let flat_cap = match circuit_type {
         CircuitType::L1Wrap21 | CircuitType::L1Wrap22 => {
             panic!("L1Wrap requires its typed proof request")
@@ -316,6 +348,25 @@ pub(in crate::jobs) fn run<A: HostTraceAllocator>(
         }
     };
     let merkle_tree_caps = split_memory_cap(&flat_cap, config.lde_factor(), config.cap_size);
+    #[cfg(all(test, feature = "delivery-test"))]
+    if let Some(guard) = comparison {
+        let witness = super::proof::build_witness(
+            &precomputations,
+            circuit_type,
+            inits_and_teardowns.as_ref(),
+            tracing_data.as_ref(),
+            worker,
+        );
+        super::full_replay::check(
+            &precomputations,
+            (circuit_type, guard),
+            sequence_id,
+            profile,
+            witness,
+            &merkle_tree_caps,
+            worker,
+        );
+    }
     MemoryCommitmentResult {
         batch_id,
         circuit_type,

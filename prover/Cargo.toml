@@ -37,6 +37,7 @@ rand = { workspace = true, features = ["std", "thread_rng", "std_rng"]}
 proptest = "1"
 
 [features]
+pow_audit = ["transcript/pow_audit"]
 prover = ["worker", "fft", "cs/compiler", "transcript/pow", "riscv_transpiler", "proc-macro2", "quote", "serde_json", "serde_with", "sha3", "mmap-io"]
 deterministic_pow = ["transcript/deterministic_pow"]
 # Print logs related to timings only.

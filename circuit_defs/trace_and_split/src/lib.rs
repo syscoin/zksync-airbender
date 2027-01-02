@@ -1,5 +1,10 @@
 #![feature(allocator_api)]
 
+#[cfg(feature = "cell-replay")]
+pub mod cell_replay;
+#[cfg(feature = "pow_audit")]
+pub mod memory_export;
+
 use std::alloc::Global;
 
 use crate::cs::gkr_circuits::ExecutorFamilyDecoderData;
@@ -85,6 +90,12 @@ pub fn commit_memory_tree_for_unrolled_nonmem_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(
+        cell_replay::Origin::NonMemory,
+        &mem_inputs,
+        Some(witness_chunk.len()),
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -154,6 +165,12 @@ pub fn commit_memory_tree_for_unrolled_mem_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(
+        cell_replay::Origin::Memory,
+        &mem_inputs,
+        Some(witness_chunk.len()),
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -207,6 +224,8 @@ pub fn commit_memory_tree_for_inits_and_teardowns<
         evaluate_init_and_teardown_memory_witness(inits_and_teardowns, circuit, Global, Global);
 
     let mem_inputs: Vec<_> = witness_inner.iter().map(|el| &el[..]).collect();
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(cell_replay::Origin::Standalone, &mem_inputs, None);
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -287,6 +306,13 @@ pub fn commit_memory_tree_for_unified_circuits<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "pow_audit")]
+    let pending = memory_export::columns(
+        memory_export::Family::Unified,
+        witness_chunk.len(),
+        trace_len,
+        &mem_inputs,
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -297,6 +323,10 @@ pub fn commit_memory_tree_for_unified_circuits<
     );
 
     let cap = mem.get_cap();
+    #[cfg(feature = "pow_audit")]
+    if let Some(log) = pending {
+        log.finish(&cap.cap);
+    }
 
     println!("Unified memory commitment took {:?}", now.elapsed());
 
@@ -362,6 +392,19 @@ pub fn commit_memory_tree_for_delegation_circuit<
         .iter()
         .map(|el| &el[..])
         .collect();
+    #[cfg(feature = "pow_audit")]
+    let pending = memory_export::columns(
+        memory_export::Family::Blake2WithCompression,
+        witness_chunk.len(),
+        trace_len,
+        &mem_inputs,
+    );
+    #[cfg(feature = "cell-replay")]
+    cell_replay::observe(
+        cell_replay::Origin::Delegation(u32::from(D::DELEGATION_TYPE)),
+        &mem_inputs,
+        Some(witness_chunk.len()),
+    );
     let mem = commit_trace_part_for_config::<F, EF, T, _>(
         backend,
         &mem_inputs,
@@ -372,6 +415,10 @@ pub fn commit_memory_tree_for_delegation_circuit<
     );
 
     let cap = mem.get_cap();
+    #[cfg(feature = "pow_audit")]
+    if let Some(log) = pending {
+        log.finish(&cap.cap);
+    }
 
     println!("Memory commitment took {:?}", now.elapsed());
 

@@ -16,5 +16,9 @@ prover = { workspace = true, features = ["prover"] }
 riscv_transpiler = { workspace = true }
 worker = { workspace = true }
 
+[features]
+pow_audit = []
+cell-replay = []
+
 [lints]
 workspace = true

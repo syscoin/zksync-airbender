@@ -1,0 +1,406 @@
+diff --git a/prover_pipeline/src/lib.rs b/prover_pipeline/src/lib.rs
+--- a/prover_pipeline/src/lib.rs
++++ b/prover_pipeline/src/lib.rs
+@@ -25,6 +25,8 @@
+ //! recompiling picks it up.
+
+ mod artifact;
++#[cfg(all(test, feature = "pow_audit"))]
++mod ff09_parent;
+ mod guests;
+ #[cfg(feature = "pow_audit")]
+ pub mod work_dispatch;
+@@ -965,6 +967,8 @@
+
+     // === Bridge: the unrolled verifier proved in UNIFIED machine mode. ===
+     let bridge = fsv.get(FsvProgram::UnrolledRecursionLayer, SetupMachine::Unified);
++    #[cfg(all(test, feature = "pow_audit"))]
++    ff09_parent::observe(batch_id, &state.proof, &state.setups, bridge.descriptor().blake);
+     let nd_words = fsv_input(bridge, &state.setups, &state.proof);
+     let start = Instant::now();
+     #[cfg(feature = "pow_audit")]
+diff --git a/prover_pipeline/src/ff09_parent.rs b/prover_pipeline/src/ff09_parent.rs
+new file mode 100644
+--- /dev/null
++++ b/prover_pipeline/src/ff09_parent.rs
+@@ -0,0 +1,380 @@
++//! Private unit-test exporter. No CLI or library entry point.
++use super::{
++    work_dispatch::Evidence, work_history::Limits, BlakeMode, FsvProgram, ProgramProof,
++    ProgramProver, ProgramProverConfig, ProgramSource, ProverBackend, Setups,
++};
++use full_statement_verifier::program_proof::{delegation_order, riscv_order};
++use prover::transcript::pow::{audit::Quota, chain::Family};
++use std::{
++    cell::RefCell,
++    env,
++    error::Error,
++    fs::{self, File},
++    io::{BufWriter, Cursor, Seek, SeekFrom, Write},
++    path::{Path, PathBuf},
++};
++use verifier_common::gkr::flatten::flatten_gkr_proof_for_nds;
++
++type Result<T> = std::result::Result<T, Box<dyn Error>>;
++const MAGIC: u32 = u32::from_le_bytes(*b"F9PC");
++const END: u32 = u32::from_le_bytes(*b"END1");
++const BATCH: u64 = 0x1020304050607080;
++const QUOTA: Quota = Quota { programs: 5, components: 54, lookups: 54 };
++
++fn small(n: usize) -> Result<u32> {
++    Ok(u32::try_from(n)?)
++}
++
++fn words(bytes: &[u8]) -> Result<Vec<u32>> {
++    let (rows, tail) = bytes.as_chunks::<4>();
++    if !tail.is_empty() {
++        return Err("partial LE32 word".into());
++    }
++    Ok(rows.iter().copied().map(u32::from_le_bytes).collect())
++}
++
++fn put(w: &mut impl Write, xs: &[u32]) -> Result<()> {
++    for x in xs {
++        w.write_all(&x.to_le_bytes())?;
++    }
++    Ok(())
++}
++
++fn field(w: &mut impl Write, tag: u32, i: usize, xs: &[u32]) -> Result<()> {
++    put(w, &[tag, small(i)?, small(xs.len())?])?;
++    put(w, xs)
++}
++
++// The outer length includes the initial u64. Interrupted backpatches
++// cannot publish a completed capture. No per-packet u32 cast wraps.
++fn envelope<W: Write + Seek>(w: &mut W, body: impl FnOnce(&mut W) -> Result<()>) -> Result<()> {
++    if w.stream_position()? != 0 {
++        return Err("nonempty position".into());
++    }
++    w.write_all(&0u64.to_le_bytes())?;
++    put(w, &[MAGIC, 1])?;
++    body(w)?;
++    put(w, &[END])?;
++    let len = w.stream_position()?;
++    w.seek(SeekFrom::Start(0))?;
++    w.write_all(&len.to_le_bytes())?;
++    w.seek(SeekFrom::Start(len))?;
++    Ok(())
++}
++
++fn fresh(path: &Path, put_data: impl FnOnce(&mut BufWriter<File>) -> Result<()>) -> Result<()> {
++    let mut w = BufWriter::new(File::create_new(path)?);
++    put_data(&mut w)?;
++    w.flush()?;
++    w.get_ref().sync_all()?;
++    Ok(())
++}
++
++struct Parent {
++    stream: Vec<u32>,
++    cuts: Vec<u32>,
++}
++
++struct Tap {
++    dir: PathBuf,
++    result: Option<Result<Parent>>,
++}
++
++thread_local! {
++    static ACTIVE: RefCell<Option<Tap>> = const { RefCell::new(None) };
++}
++
++struct Reset;
++impl Drop for Reset {
++    fn drop(&mut self) {
++        ACTIVE.take();
++    }
++}
++
++// Only the live producer is in scope. No request ND, verifier result,
++// application component directory or acceptance bit is passed here.
++fn project(dir: &Path, p: &ProgramProof, setups: &Setups, mode: BlakeMode) -> Result<Parent> {
++    let program = FsvProgram::UnrolledRecursionLayer;
++    if !setups.keys().eq(riscv_order(program)) || p.recursion_chain_preimage.is_none() {
++        return Err("unexpected parent setup or missing chain".into());
++    }
++    fresh(&dir.join("unrolled.json"), |w| {
++        serde_json::to_writer(w, &(p, setups))?;
++        Ok(())
++    })?;
++    let stream = p.build_unrolled_stream(
++        setups.values().map(|s| s.flattened_setup_caps()), mode, program,
++    );
++    // Measure from the producer vectors, including zero-count bins.
++    let mut cuts = Vec::new();
++    for id in riscv_order(program) {
++        let ps = p.riscv_proofs.get(id).map_or(&[][..], Vec::as_slice);
++        cuts.push(small(ps.len())?);
++        for x in ps {
++            let circuit = &p.compiled_riscv_circuits[id];
++            cuts.push(small(flatten_gkr_proof_for_nds(x, circuit, mode).len())?);
++        }
++    }
++    cuts.push(small(p.inits_and_teardown_proofs.len())?);
++    for x in &p.inits_and_teardown_proofs {
++        let circuit = p.inits_and_teardowns_circuit.as_ref().ok_or("missing I/T circuit")?;
++        cuts.push(small(flatten_gkr_proof_for_nds(x, circuit, mode).len())?);
++    }
++    for id in delegation_order(program) {
++        let ps = p.delegation_proofs.get(id).map_or(&[][..], Vec::as_slice);
++        cuts.push(small(ps.len())?);
++        for x in ps {
++            let circuit = &p.compiled_delegation_circuits[id];
++            cuts.push(small(flatten_gkr_proof_for_nds(x, circuit, mode).len())?);
++        }
++    }
++    Ok(Parent { stream, cuts })
++}
++
++pub(super) fn observe(batch: u64, p: &ProgramProof, setups: &Setups, mode: BlakeMode) {
++    ACTIVE.with_borrow_mut(|state| {
++        if let Some(tap) = state {
++            tap.result = Some(if tap.result.is_some() || batch != BATCH {
++                Err("foreign or repeated producer".into())
++            } else {
++                project(&tap.dir, p, setups, mode)
++            });
++        }
++    });
++}
++
++fn aligned(producer: &[u32], consumed: &[u32]) -> Result<()> {
++    if producer.is_empty() || producer != consumed {
++        return Err("unrolled producer and bridge input differ".into());
++    }
++    Ok(())
++}
++
++// Match independently measured cuts to region counts. Leave the suffix.
++fn regions<'a>(n: usize, mut cuts: &[u32], mut data: &'a [u32]) -> Result<&'a [u32]> {
++    for _ in 0..n {
++        let (&k, sizes) = cuts.split_first().ok_or("missing cut count")?;
++        let (&m, mut body) = data.split_first().ok_or("missing region count")?;
++        if m != k {
++            return Err("region count mismatch".into());
++        }
++        let group = sizes.get(..k as usize).ok_or("missing cut")?;
++        for &len in group {
++            if len == 0 {
++                return Err("empty component".into());
++            }
++            body = body.get(len as usize..).ok_or("truncated component")?;
++        }
++        cuts = &sizes[group.len()..];
++        data = body;
++    }
++    if !cuts.is_empty() {
++        return Err("extra cuts".into());
++    }
++    Ok(data)
++}
++
++fn export(dir: &Path, e: &Evidence, parent: &Parent) -> Result<()> {
++    let tr = &e.trace;
++    let calls = &e.calls;
++    let launches = &tr.inventory.searches;
++    let log = tr.probes.log();
++    let owners = log.registrations().map_err(|_| "unavailable registrations")?;
++    let refs = owners.starts();
++    let rows = tr.probes.start_rows().map_err(|_| "unavailable start rows")?;
++    let frames = &tr.history.frames;
++    if e.artifact.batch_id != BATCH || frames.len() != calls.len()
++        || owners.upper() != calls.len() || launches.len() != refs.len()
++        || rows.len() != refs.len()
++    {
++        return Err("dispatch or start cardinality".into());
++    }
++    let mut events = Vec::new();
++    fresh(&dir.join("observations.le32"), |w| {
++        tr.probes.write_records(&mut events, w)?;
++        Ok(())
++    })?;
++    fresh(&dir.join("capture.le32"), |w| envelope(w, |w| {
++        w.write_all(&e.artifact.batch_id.to_le_bytes())?;
++        put(w, &[small(owners.upper())?, small(calls.len())?, small(launches.len())?,
++            small(log.events.len())?])?;
++        let mut snapshots = owners.snapshots();
++        for (i, call) in calls.iter().enumerate() {
++            let (id, raw) = snapshots.next().ok_or("missing registration")?;
++            let mut meta = vec![call.binary as u32, (call.binary >> 32) as u32, small(id)?];
++            meta.extend(call.header().ok_or("missing header")?);
++            field(w, 10, i, &meta)?;
++            field(w, 11, i, &call.input.bin)?;
++            field(w, 12, i, &call.input.text)?;
++            field(w, 13, i, &call.input.nd)?;
++            field(w, 14, i, &call.exit.caps)?;
++            field(w, 15, i, &call.exit.registers)?;
++            field(w, 16, i, &words(&frames[i])?)?;
++            field(w, 17, i, raw)?;
++        }
++        if snapshots.next().is_some() {
++            return Err("extra registration".into());
++        }
++        for (i, launch) in launches.iter().enumerate() {
++            let role = match launch.role {
++                "memory" => 0,
++                "lookup" => 1,
++                "whir" => 2,
++                _ => return Err("unsupported search role".into()),
++            };
++            let (family, tag, seq) = match launch.slot {
++                None => (0, 0, 0),
++                Some((Family::Machine(k), j)) => (1, k, small(j)?),
++                Some((Family::Standalone, j)) => (2, 255, small(j)?),
++                Some((Family::Delegation(k), j)) => (3, k, small(j)?),
++            };
++            field(w, 20, i, &[role, small(launch.program)?, u32::from(refs[i].is_some()),
++                small(refs[i].unwrap_or_default())?, family, tag, seq, launch.bits,
++                small(launch.winner)?])?;
++        }
++        field(w, 30, 0, rows.as_flattened())?;
++        field(w, 31, 0, &words(&events)?)?;
++        field(w, 32, 1, &parent.stream)?;
++        field(w, 33, 1, &parent.cuts)
++    }))?;
++    fresh(&dir.join("history.json"), |w| {
++        serde_json::to_writer(w, &tr.history)?;
++        Ok(())
++    })?;
++    fresh(&dir.join("proof.json"), |w| {
++        serde_json::to_writer(w, &e.artifact)?;
++        Ok(())
++    })?;
++    aligned(&parent.stream, &calls.get(2).ok_or("no bridge")?.input.nd)?;
++    let data = parent.stream.get(653..).ok_or("short producer header")?;
++    if regions(11, &parent.cuts, data)?.len() != 2 + 64 {
++        return Err("nonce or recursion preimage width".into());
++    }
++    Ok(())
++}
++
++fn env_path(name: &str) -> Result<PathBuf> {
++    Ok(env::var_os(name).ok_or_else(|| format!("missing {name}"))?.into())
++}
++
++fn limit(name: &str) -> Result<usize> {
++    let n: usize = env::var(name)?.parse()?;
++    if n == 0 {
++        return Err(format!("zero {name}").into());
++    }
++    Ok(n)
++}
++
++#[test]
++#[ignore = "one fresh reserved 5757 CPU invocation with private input and large audit storage"]
++fn real_parent() -> Result<()> {
++    let scope = env_path("FF09_PARENT_SCOPE")?;
++    let app = env_path("FF09_APP_GUEST")?;
++    let nd = words(&fs::read(env_path("FF09_APP_WORDS")?)?)?;
++    if nd.len() != 3886 {
++        return Err("wrong application input width".into());
++    }
++    let limits = Limits {
++        events: 65_536,
++        probes: limit("FF09_MAX_PROBES")?,
++        reads: limit("FF09_MAX_READS")?,
++        step_words: limit("FF09_MAX_STEPS")?,
++    };
++    let max_words = limit("FF09_MAX_DISPATCH_WORDS")?;
++    let owner_words = limit("FF09_MAX_OWNER_WORDS")?;
++    let config = ProgramProverConfig {
++        backend: ProverBackend::Cpu,
++        worker_threads: Some(2),
++        ..ProgramProverConfig::default()
++    };
++    config.validate()?;
++    let source = ProgramSource::legacy_binaries(app.join("app.bin"), app.join("app.text"));
++    let root = File::open(&scope)?;
++    let marker = scope.join("ff09-attempt");
++    fs::create_dir(&marker)?;
++    root.sync_all()?;
++    let pending = marker.join("pending");
++    fs::create_dir(&pending)?;
++    File::open(&marker)?.sync_all()?;
++    fresh(&pending.join("reservation.json"), |w| {
++        serde_json::to_writer(w, &serde_json::json!({
++            "schema": "F9PC-1", "batch": BATCH, "workers": 2,
++            "programs": QUOTA.programs, "components": QUOTA.components,
++            "lookups": QUOTA.lookups, "events": limits.events, "probes": limits.probes,
++            "reads": limits.reads, "step_words": limits.step_words,
++            "max_words": max_words, "owner_words": owner_words
++        }))?;
++        Ok(())
++    })?;
++    File::open(&pending)?.sync_all()?;
++    let mut prover = ProgramProver::new(source, config)?;
++    if ACTIVE.with_borrow(Option::is_some) {
++        return Err("nested parent tap".into());
++    }
++    ACTIVE.set(Some(Tap { dir: pending.clone(), result: None }));
++    let _reset = Reset;
++    let evidence = prover.prove_words_with_registrations(
++        BATCH, nd, limits, QUOTA, max_words, owner_words,
++    )?;
++    let parent = ACTIVE.take().and_then(|x| x.result).ok_or("missing producer")??;
++    export(&pending, &evidence, &parent)?;
++    File::open(&pending)?.sync_all()?;
++    fs::rename(&pending, marker.join("complete"))?;
++    File::open(&marker)?.sync_all()?;
++    Ok(())
++}
++
++// Framing-only control. No CPU run, owner, parent or eligible dispatch.
++// Same bytes as NativeWorkReducedCapture.emptyControl.
++fn control() -> Result<Vec<u8>> {
++    let mut out = Cursor::new(Vec::new());
++    envelope(&mut out, |w| {
++        put(w, &[0; 6])?;
++        for (tag, i) in [(30, 0), (31, 0), (32, 1), (33, 1)] {
++            field(w, tag, i, &[])?;
++        }
++        Ok(())
++    })?;
++    Ok(out.into_inner())
++}
++
++fn is_control(raw: &[u8]) -> bool {
++    let Ok(ws) = words(raw) else { return false };
++    ws == [92, 0, 0x43503946, 1, 0, 0, 0, 0, 0, 0,
++           30, 0, 0, 31, 0, 0, 32, 1, 0, 33, 1, 0, 0x31444e45]
++}
++
++#[test]
++fn framing_positive() -> Result<()> {
++    let raw = control()?;
++    assert!(is_control(&raw));
++    aligned(&[7, 11], &[7, 11])?;
++    assert_eq!(regions(2, &[2, 2, 1, 0], &[2, 7, 8, 9, 0, 5])?, &[5]);
++    let mut field_bytes = Vec::new();
++    field(&mut field_bytes, 17, 3, &[0x01020304, 5])?;
++    assert_eq!(words(&field_bytes)?, [17, 3, 2, 0x01020304, 5]);
++    Ok(())
++}
++
++#[test]
++fn framing_negative() -> Result<()> {
++    let raw = control()?;
++    for n in 0..raw.len() {
++        assert!(!is_control(&raw[..n]));
++    }
++    let mut extra = raw.clone();
++    extra.extend_from_slice(&[0; 4]);
++    assert!(!is_control(&extra));
++    let mut wrong = raw;
++    wrong[40..64].rotate_left(12);
++    assert!(!is_control(&wrong));
++    assert!(aligned(&[], &[]).is_err());
++    assert!(aligned(&[7, 11], &[11, 7]).is_err());
++    assert!(aligned(&[7, 11], &[7]).is_err());
++    assert!(words(&[1, 2, 3]).is_err());
++    assert!(regions(1, &[2, 2, 1], &[2, 7, 8]).is_err());
++    assert!(regions(1, &[2, 2, 1], &[1, 7, 8, 9, 5]).is_err());
++    assert!(regions(1, &[2, 0, 1], &[2, 7]).is_err());
++    assert!(regions(1, &[0, 0], &[0]).is_err());
++    Ok(())
++}

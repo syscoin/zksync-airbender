@@ -39,6 +39,18 @@ def schedule(name):
 
     queries, work = c("WHIR_QUERIES"), c("WHIR_POW_BITS")
     folds, folding_work = c("WHIR_FOLD_STEPS"), c("WHIR_FOLDING_POW_BITS")
+    # Locate the work sites as well as their constants. The generated
+    # initial round omits its entire fold loop on layouts with no base fold.
+    sites = re.findall(r"read_and_verify_pow::<I>\(ts, ([^,]*), nd_source\);|"
+                       r"read_ood_samples::<I>\(ts, ([^,]*),|"
+                       r"\n +((?:WHIR_FOLDING_POW_BITS\[\w+\]|FINAL_FOLDING_POW_BITS)),", whir)
+    initial = ["WHIR_FOLDING_POW_BITS[0]"] if folds[0] else []
+    assert ["".join(site) for site in sites] == [
+        "ood_pow_bits", *initial, "0", "INITIAL_POW_BITS",
+        "WHIR_FOLDING_POW_BITS[round_idx]", "round_idx", "WHIR_POW_BITS[round_idx]",
+        "FINAL_FOLDING_POW_BITS", "FINAL_POW_BITS",
+    ], f"WHIR work order for {name}"
+    assert "if ood_pow_bits > 0 {" in whir
     assert queries[0] == w("INITIAL_NUM_QUERIES") and queries[-1] == w("FINAL_NUM_QUERIES")
     assert work[0] == w("INITIAL_POW_BITS") and work[-1] == w("FINAL_POW_BITS")
     assert folding_work[-1] == w("FINAL_FOLDING_POW_BITS")
@@ -93,6 +105,71 @@ def check_lean(data, schedules):
     assert lean.count("\n".join(lines) + "\n") == 1, "Refresh the Lean WHIR schedule"
 
 
+def check_work_schedule(data, schedules):
+    """Check the ordered CPU work widths against the same generated schedules."""
+    def tag(key):
+        return "L" + key.replace("/", "_").upper()
+
+    rust = (TREE / "prover_pipeline/src/work_schedule.rs").read_text()
+    constants = re.findall(r"\bconst\s+(L\d+_\d+X)\s*:\s*&\s*\[\s*u32\s*\]\s*"
+                           r"=\s*&\s*\[([\d,\s]*)\]\s*;", rust)
+    assert sorted(k for k, _ in constants) == sorted(map(tag, schedules)), "CPU WHIR layouts"
+    arrays = dict(constants)
+    lean = ["def ff09 : Schedule"]
+    rows = {}
+    for key, params in sorted(schedules.items()):
+        base, inner = params["base_round"], params["internal_rounds"]
+        widths = [base["batching_pow_bits"]]
+        for i, row in enumerate([base, *inner]):
+            folds = row["folding_log2" if i else "fold_log2"]
+            if row["folding_pow_bits"]:
+                widths.extend([row["folding_pow_bits"]] * folds)
+            # The next round's OOD check precedes this round's queries.
+            if i < len(inner) and inner[i]["ood_pow_bits"]:
+                widths.append(inner[i]["ood_pow_bits"])
+            widths.append(row["queries_pow_bits"])
+        raw = arrays[tag(key)].rstrip().removesuffix(",")
+        assert min(widths) > 0 and json.loads(f"[{raw}]") == widths, f"CPU WHIR widths for {key}"
+
+        rounds = []
+        for i, row in enumerate([base, *inner]):
+            fields = (row["folding_log2" if i else "fold_log2"], row["folding_pow_bits"],
+                      row["queries_pow_bits"], row.get("ood_pow_bits", 0))
+            rounds.append("⟨" + ",".join(map(str, fields)) + "⟩")
+        rows[key] = f"widths {widths[0]} [" + ",".join(rounds) + "]"
+    for name, row in sorted(data["component_shapes"].items()):
+        lean.append(f"  | .{name} => {rows[row['profile']]}")
+    module = (ROOT / "proofs/NativeWorkWidths.lean").read_text()
+    assert module.count("\n".join(lean) + "\n") == 1, "CPU Lean schedule"
+
+    # Bind each tuple to its dispatch arm, including kinds sharing a layout.
+    families = {
+        "inits_and_teardowns": "Family::Standalone if program < 2",
+        "add_sub_lui_auipc_mop": "ADD_SUB_LUI_AUIPC_MOP_CIRCUIT_FAMILY_IDX",
+        "jump_branch_slt": "JUMP_BRANCH_SLT_CIRCUIT_FAMILY_IDX",
+        "shift_binop": "SHIFT_BINARY_CIRCUIT_FAMILY_IDX",
+        "unsigned_mul_div": "MUL_DIV_CIRCUIT_FAMILY_IDX if program == 0",
+        "mem_word_only": "LOAD_STORE_WORD_ONLY_CIRCUIT_FAMILY_IDX",
+        "mem_subword_only": "LOAD_STORE_SUBWORD_ONLY_CIRCUIT_FAMILY_IDX if program == 0",
+        "unified_reduced_machine": "Family::Machine(id) if id == u32::from(REDUCED_MACHINE_CIRCUIT_FAMILY_IDX)",
+        "blake2_with_extended_control": "Family::Delegation(BLAKE2S_DELEGATION_CSR_REGISTER)",
+        "bigint_with_extended_control": "BIGINT_OPS_WITH_CONTROL_CSR_REGISTER",
+        "blake2_g_function": "BLAKE2S_G_FUNCTION_DELEGATION_CSR_REGISTER",
+        "keccak_special5": "KECCAK_SPECIAL5_CSR_REGISTER",
+        "keccak_theta_rho": "KECCAK_THETA_RHO_CSR_REGISTER",
+        "keccak_column_parity": "KECCAK_COLUMN_PARITY_CSR_REGISTER",
+        "keccak_chi5": "KECCAK_CHI5_CSR_REGISTER",
+        "sha256_group4": "SHA256_GROUP4_CSR_REGISTER",
+    }
+    # rustfmt wraps long match arms in braces.
+    arms = re.findall(r'^\s*([\w():\s<=]+?)\s*=>\s*\{?\s*'
+                      r'\(\s*"(\w+)"\s*,\s*(\d+)\s*,\s*(L\d+_\d+X)\s*,?\s*\)', rust, re.M)
+    actual = [("".join(lhs.split()), name, bits, layout) for lhs, name, bits, layout in arms]
+    expected = [("".join(families[name].split()), name, str(row["ff09"]), tag(row["profile"]))
+                for name, row in data["component_shapes"].items()]
+    assert sorted(actual) == sorted(expected), "CPU family, lookup width or WHIR layout"
+
+
 def calculator(path, data):
     checkout = path.resolve(strict=True)
     git = ["git", "--no-optional-locks", "-C", checkout]
@@ -126,6 +203,7 @@ def main():
     assert schedules.keys() == floors.keys() == REGIMES.keys()
     assert sum(map(len, floors.values())) == 188
     check_lean(data, schedules)
+    check_work_schedule(data, schedules)
     print("Matched 16 generated schedules to six Lean layouts and 188 term labels")
     if len(sys.argv) == 2:
         certify, field = calculator(Path(sys.argv[1]), data)

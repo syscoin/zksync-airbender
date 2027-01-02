@@ -56,4 +56,15 @@ pub trait ExecutionBackend: Send + Sync + Sized + 'static {
     ) -> Self::Precomputations;
 
     fn submit(&self, batch: WorkBatch<Self::Allocator, Self::Precomputations>);
+
+    /// Only a backend transporting the batch identity can certify delivery.
+    #[cfg(feature = "pow_audit")]
+    fn submit_recorded(
+        &self,
+        batch: WorkBatch<Self::Allocator, Self::Precomputations>,
+        owner: crate::delivery::Batch,
+    ) {
+        owner.invalidate();
+        self.submit(batch);
+    }
 }

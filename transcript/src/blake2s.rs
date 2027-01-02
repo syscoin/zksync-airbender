@@ -1,3 +1,8 @@
+#[cfg(feature = "pow_audit")]
+use crate::pow::audit::{
+    reader::{observe, step},
+    Read,
+};
 use crate::{ChallengePointMass, Transcript};
 use blake2s_u32::*;
 use core::mem::MaybeUninit;
@@ -274,6 +279,12 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         let num_rounds = dst.len() / BLAKE2S_DIGEST_SIZE_U32_WORDS;
         unsafe {
             let mut dst_ptr: *mut u32 = dst.as_mut_ptr().cast::<u32>();
+            #[cfg(feature = "pow_audit")]
+            observe::<REDUCED_ROUNDS>(|| Read::Raw {
+                block: 0,
+                count: num_rounds,
+                words: seed.0,
+            });
             // first we can just take values from the seed
             crate::spec_memcopy_u32_nonoverlapping(
                 seed.0.as_ptr().cast::<u32>(),
@@ -282,8 +293,14 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
             );
             dst_ptr = dst_ptr.add(BLAKE2S_DIGEST_SIZE_U32_WORDS);
             // and if we need more - we will hash it with the increasing sequence counter
-            for _ in 1..(num_rounds as u32) {
+            for _block in 1..(num_rounds as u32) {
                 Self::draw_randomness_inner(hasher, seed);
+                #[cfg(feature = "pow_audit")]
+                observe::<REDUCED_ROUNDS>(|| Read::Raw {
+                    block: _block as usize,
+                    count: num_rounds,
+                    words: seed.0,
+                });
                 crate::spec_memcopy_u32_nonoverlapping(
                     seed.0.as_ptr().cast::<u32>(),
                     dst_ptr,
@@ -309,6 +326,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         hasher: &mut blake2s_u32::DelegatedBlake2sState,
         seed: &mut Seed,
     ) {
+        #[cfg(feature = "pow_audit")]
+        crate::pow::audit::advances::begin::<REDUCED_ROUNDS>(*seed);
         hasher.reset();
         // every pointer into the buffer comes from `buffer_ptr`: borrowing the buffer again
         // would invalidate the ones already derived
@@ -336,6 +355,8 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
 
             seed.0 = hasher.read_state_for_output();
         }
+        #[cfg(feature = "pow_audit")]
+        crate::pow::audit::advances::end::<REDUCED_ROUNDS>(*seed);
     }
 
     #[inline(always)]
@@ -355,9 +376,11 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
         pow_bits: u32,
     ) {
         assert!(pow_bits <= 32);
+        #[cfg(feature = "pow_audit")]
+        let event;
         unsafe {
             hasher.reset();
-            // first we can just take values from the seed
+            // Copy the seed, then use one pointer for both ends of the zero fill.
             crate::spec_memcopy_u32_nonoverlapping(
                 seed.0.as_ptr().cast::<u32>(),
                 hasher.input_buffer.as_mut_ptr().cast::<u32>(),
@@ -366,8 +389,10 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
             // LE words of nonce
             hasher.input_buffer[8] = nonce as u32;
             hasher.input_buffer[9] = (nonce >> 32) as u32;
-            // both ends come from one pointer: a second borrow of the buffer for the end
-            // would invalidate the start
+            #[cfg(feature = "pow_audit")]
+            {
+                event = crate::pow::audit::verification::<REDUCED_ROUNDS>(pow_bits, seed, nonce);
+            }
             let buffer_ptr = hasher.input_buffer.as_mut_ptr().cast::<u32>();
             crate::spec_memzero_u32(
                 buffer_ptr.add(POW_PREIMAGE_SIZE_U32_WORDS),
@@ -377,6 +402,17 @@ impl<const REDUCED_ROUNDS: bool, E> Blake2sTranscript<REDUCED_ROUNDS, E> {
             hasher.run_round_function::<REDUCED_ROUNDS>(POW_PREIMAGE_SIZE_U32_WORDS, true);
         }
 
+        #[cfg(feature = "pow_audit")]
+        if let Some(index) = event {
+            crate::pow::audit::digest(index, hasher.read_state_for_output());
+        }
+        #[cfg(feature = "pow_audit")]
+        observe::<REDUCED_ROUNDS>(|| Read::Verify {
+            seed: seed.0,
+            nonce,
+            bits: pow_bits,
+            digest: hasher.read_state_for_output(),
+        });
         // check that first element is small enough
         assert!(
             hasher.state[0] <= Self::pow_threshold(pow_bits),
@@ -552,15 +588,21 @@ impl<const REDUCED_ROUNDS: bool> TranscriptState<REDUCED_ROUNDS> {
 
     #[inline(always)]
     pub fn advance(&mut self) {
+        #[cfg(feature = "pow_audit")]
+        let old = self.seed;
         Blake2sTranscript::<REDUCED_ROUNDS>::advance_seed_using_hasher(
             &mut self.hasher,
             &mut self.seed,
         );
+        #[cfg(feature = "pow_audit")]
+        step::<REDUCED_ROUNDS>(2, &old.0, &self.seed.0);
     }
 
     /// The words `draw_raw` writes into an 8-word destination; the transcript does not advance.
     #[inline(always)]
     pub fn draw_digest(&self) -> &[u32; BLAKE2S_DIGEST_SIZE_U32_WORDS] {
+        #[cfg(feature = "pow_audit")]
+        step::<REDUCED_ROUNDS>(1, &self.seed.0, &[]);
         &self.seed.0
     }
 
@@ -620,6 +662,11 @@ impl<'a, const REDUCED_ROUNDS: bool> core::iter::Iterator
             }
 
             let word = *self.state.seed.0.get_unchecked(self.buffer_offset);
+            #[cfg(feature = "pow_audit")]
+            observe::<REDUCED_ROUNDS>(|| Read::Next {
+                offset: self.buffer_offset,
+                words: self.state.seed.0,
+            });
             self.buffer_offset += 1;
 
             Some(word)
@@ -668,6 +715,14 @@ impl<const N: usize, const REDUCED_ROUNDS: bool> CommitBuf<N, REDUCED_ROUNDS> {
             // of the capacity may not be and stays out of the view. The buffer is 64-byte
             // aligned.
             let written = unsafe { self.inner.assume_init_prefix(padded) };
+            #[cfg(feature = "pow_audit")]
+            {
+                // SAFETY: written is the initialized padded prefix above.
+                // Only the unpadded commitment words belong to the observation.
+                let initialized =
+                    unsafe { core::slice::from_raw_parts(written.as_ptr(), written.len()) };
+                step::<REDUCED_ROUNDS>(0, &seed.0, &initialized[..total]);
+            }
             Blake2sTranscript::<REDUCED_ROUNDS>::commit_with_seed_using_hasher_and_aligned_buffer(
                 hasher, seed, written, total,
             );

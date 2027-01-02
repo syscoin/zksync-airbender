@@ -43,6 +43,7 @@ default = [
 ]
 
 deterministic_pow = ["prover_pipeline/deterministic_pow"]
+pow_audit = ["prover_pipeline/pow_audit"]
 debug_logs = ["prover/debug_logs", "prover_pipeline/debug_logs"]
 # if enabled - allow GPU for proving.
 gpu = ["prover_pipeline/gpu"]

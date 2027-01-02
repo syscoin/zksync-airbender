@@ -31,6 +31,8 @@ pub struct CommitMemoryResult {
     /// associated with this commitment. Defaults to a placeholder for the inner
     /// path; the public entry point always overwrites it.
     pub(super) binary_handle: BinaryHandle,
+    #[cfg(feature = "pow_audit")]
+    pub(super) binding: Option<super::ownership::Binding>,
 }
 
 pub struct ProveResult {

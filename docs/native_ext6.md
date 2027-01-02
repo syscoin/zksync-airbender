@@ -8,10 +8,41 @@ is incompatible with the Sec100 and EVM settlement artifacts.
 
 The final verifier checks the NC1 counts in x29, including the last pair of
 components. The limits are 4,095 component proofs and 10 programs including
-the application. The recursion digest binds the program sequence. A caller
-must also match the output statement to independently committed batch inputs.
-Sec152 names the per-term parameter target. The accounting for individual
-arguments does not establish a security level for the entire protocol.
+the application. The recursion digest binds the program sequence.
+
+## How to report v33 security
+
+**The batch inputs are already committed.** The verifier's caller must match
+the statement to those inputs. Replacing the original transaction list while
+preserving its checked commitment requires matching that specific commitment.
+Soundness must also rule out a false execution claim for the original transactions.
+
+For the same batch, a prover can still vary the nonce, inspect the resulting
+challenges and choose a result. The
+[unified verifier](../verifier/src/generated/unified_reduced_machine/native140/whir.rs#L159-L171)
+also reads intermediate commitments from the proof. Its 201 initial WHIR
+openings check a separate claim from the shared memory check.
+
+| Figure | Scope |
+| --- | --- |
+| [140.403488 modeled bits](../cs_formal_verification/syscoin/LOOKUP_BUDGET.md) | Scheduled algebraic subtotal at 4,095 components and ten programs with work credit. |
+| [`q / 2^159`](../cs_formal_verification/syscoin/proofs/NativeSearchSelection.lean#L203) | Upper bound on selecting a false memory match for `q ≤ 2^64` modeled requests. Each trace must be fixed before the first answer for its key. |
+| [`q / 2^140`](../cs_formal_verification/syscoin/proofs/NativeSearchWork.lean#L58) | Conditional bound on a wrong receipt. A [fixed 2⁻¹⁴⁰ bound](../cs_formal_verification/syscoin/proofs/NativeSearchAudit.lean#L60) also requires accounting for wrong acceptances beyond the allowance. |
+
+In the uniform hash model, `q` counts all requests in the modeled streams,
+including discarded attempts. At 2¹⁹ requests the memory bound is 2⁻¹⁴⁰.
+The 19 work bits are already included.
+The component limit cannot tell us how many attempts the prover made.
+
+**Report 140 bits as the algebraic target.** `Sec152` describes individual
+terms. 128 bits is a proposed classical system target. The production
+security level remains open.
+[Standard BLAKE2s-256 collision security](https://www.rfc-editor.org/rfc/rfc7693.html#section-4)
+does not establish the cost of [matching a fixed commitment](https://csrc.nist.gov/projects/hash-functions)
+or forging a receipt. The [Lean results](../cs_formal_verification/syscoin/README.md#what-a-prover-can-choose-by-searching-nonces)
+still require production transcript and commitment binding, GKR and WHIR
+event bounds, recursive execution and a bound on all remaining errors.
+They establish no post-quantum rating.
 
 ## Build and check
 
@@ -112,9 +143,9 @@ The [FF09 ledger](../cs_formal_verification/syscoin/LOOKUP_BUDGET.md) compares
 the earlier 1,024-component limit with the 4,095-component limit. At 4,095
 components and ten programs, the scheduled algebraic terms give 140.403488
 modeled bits. With lookup work credit removed they give 138.144399. WHIR
-work and the shared 19-bit memory work credit remain fixed. The separate
-[Lean checks](../cs_formal_verification/syscoin/README.md) describe the
-assumptions and coverage.
+work and the shared 19-bit memory work credit remain fixed. See
+[how to report v33 security](#how-to-report-v33-security) for the scope
+of these figures.
 
 Both runs below used one RTX 5090, the same 320-transfer witness, the
 [34194ed6 guest](https://github.com/syscoin/zksync-os/commit/34194ed65f27c15beb460c536b4ee3474fdb641d)

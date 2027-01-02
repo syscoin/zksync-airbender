@@ -45,6 +45,16 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             self.configuration.soundness_mode,
             |circuit| binary_holder.compiled_circuit(circuit),
         );
+        #[cfg(feature = "pow_audit")]
+        let producer = if proving {
+            None
+        } else {
+            ownership::Producer::begin(
+                batch_id,
+                binary_holder.execution_kind,
+                self.configuration.soundness_mode,
+            )
+        };
         let (work_results_sender, work_results_receiver) = unbounded();
         let (work_requests_sender, work_requests_receiver) = unbounded();
         let work_batch = WorkBatch {
@@ -53,6 +63,15 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
             sender: work_results_sender.clone(),
         };
         trace!("BATCH[{batch_id}] PROVER sending work batch to backend");
+        #[cfg(feature = "pow_audit")]
+        let deliveries = producer.as_ref().and_then(|p| p.deliveries(binary_key));
+        #[cfg(feature = "pow_audit")]
+        if let Some(owner) = deliveries.clone() {
+            self.backend.submit_recorded(work_batch, owner);
+        } else {
+            self.backend.submit(work_batch);
+        }
+        #[cfg(not(feature = "pow_audit"))]
         self.backend.submit(work_batch);
         let cache_seed = seed_from_cache(
             self,
@@ -73,6 +92,10 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let machine_type = binary_holder.machine_type;
         let abort = Arc::new(AtomicBool::new(false));
         let mut acc = ResultAccumulator::new();
+        #[cfg(feature = "pow_audit")]
+        {
+            acc.deliveries = deliveries;
+        }
         acc.pending_requests_count = cache_seed.pending_requests_count;
         acc.trivial_unified_inits_and_teardowns_count =
             cache_seed.trivial_unified_inits_and_teardowns_count;
@@ -191,6 +214,8 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
                 &work_requests_sender,
                 &mut acc.pending_requests_count,
                 &mut sent_requests_count,
+                #[cfg(feature = "pow_audit")]
+                acc.deliveries.as_ref(),
             );
             maybe_close_request_sender_after_progress::<B>(
                 cache,
@@ -248,10 +273,27 @@ impl<B: ExecutionBackend> ExecutionProver<B> {
         let non_determinism_source = non_determinism_return
             .recv()
             .expect("simulation did not return its non-determinism source");
-        (
-            assemble_result(acc, proving, pow_challenge, binary_key, profile),
-            non_determinism_source,
-        )
+        #[cfg(feature = "pow_audit")]
+        let dense = producer.is_some()
+            && ownership::dense(&acc.inits_and_teardowns_memory_caps)
+            && acc
+                .circuit_families_memory_caps
+                .values()
+                .all(ownership::dense)
+            && acc
+                .delegation_circuits_memory_caps
+                .values()
+                .all(ownership::dense);
+        let result = assemble_result(acc, proving, pow_challenge, binary_key, profile);
+        #[cfg(feature = "pow_audit")]
+        let result = if let Some(pending) = producer {
+            let mut result = result.into_memory_commitment_result();
+            pending.finish(&mut result, dense);
+            ExecutionProverResult::CommitMemory(Box::new(result))
+        } else {
+            result
+        };
+        (result, non_determinism_source)
     }
 
     pub(super) fn commit_memory_inner<ND: NonDeterminismCSRSource + Send + 'static>(
@@ -410,6 +452,8 @@ fn assemble_result<A: fft::GoodAllocator>(
             num_trivial_unified_circuits: trivial_unified_inits_and_teardowns_count,
             inits_and_teardowns_top_bits,
             binary_handle: BinaryHandle(binary_key),
+            #[cfg(feature = "pow_audit")]
+            binding: None,
         };
         ExecutionProverResult::CommitMemory(Box::new(result))
     }

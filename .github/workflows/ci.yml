@@ -46,6 +46,12 @@ jobs:
           cargo test --locked -p riscv_transpiler --test sha256_group4 -- --test-threads=1
           cargo test --locked -p sha256_group4 --test proof --test witness -- --test-threads=1
           cargo test --locked -p prover --features test --lib vector_lookup_accumulates_repeated_addresses -- --test-threads=1
+      - name: Count discarded CPU work and verification calls
+        run: |
+          cargo test --locked -p transcript --features pow_audit --lib --test pow_audit
+          cargo test --locked -p transcript --features pow_audit,deterministic_pow --test pow_audit
+          cargo test --locked -p prover_pipeline --features pow_audit --test pow_chain
+          cargo test --locked -p cli --features pow_audit --bin cli work_audit
       - name: Check native proof counts and Merkle paths
         run: |
           cargo test --locked -p prover --features test --test leaf_inclusion
