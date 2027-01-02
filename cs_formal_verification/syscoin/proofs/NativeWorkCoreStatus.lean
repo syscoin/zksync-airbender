@@ -117,16 +117,15 @@ theorem unavailable (dp op : Bool) (path : ThreadPath) (w : Buf) :
       | joinFailed | outerUnwind | reserveFailed => cases h
     · cases h
   · rintro ⟨ok,rfl⟩
-    simp only [invoke,if_pos ok,Reply.status]
+    simp only [invoke,ite_eq_left ok,Reply.status]
 
 theorem propagate (carrier : Buf) (r : Reply) :
     compareCarrier carrier r = .unavailable ↔ r.status = .unavailable := by
   cases r with
   | valid bytes =>
-    unfold compareCarrier
-    split
-    · exact Iff.rfl
-    · constructor <;> intro h <;> cases h
+    by_cases h : carrier.drop 1 = List.ofFn (keccak bytes)
+    · simp [compareCarrier,Reply.status,h]
+    · simp [compareCarrier,Reply.status,h]
   | invalid => exact Iff.rfl
   | unavailable => exact Iff.rfl
 
